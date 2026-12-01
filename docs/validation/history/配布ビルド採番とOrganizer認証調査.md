@@ -528,3 +528,13 @@ AppとWidgetのVersion 1.0.0、Build 2959と証明書による署名を確認し
 AppのAPNs設定は `production`、Archiveの署名では `development`。配布時の再署名後にAPNs環境を確認する。次回用Buildは2960。証跡は `.validation/archive-2740-standard/`。[Archiveと配布時の署名](../../development/OS権限と配布設定.md#apns環境を一つの設定から渡す)
 
 標準保存先への直接作成と署名検証をもってArchive@2740を完了とする。Organizerの一覧表示は確認待ち。TestFlightへの送信、本番の通話と通知の到着は未試行。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+## 通常換算2,750コミットの区切りでiOS Build 2970を標準保存先へ作る
+
+2026-12-02。節目の到達後、デザインとユースケースの定期整理を終えた共有main `94646dc7`（第一親3,044件）から、共有の `RideIntercom` schemeのReleaseをiOS向けに作成した。Xcode 27.2で `xcodebuild archive` と `generic/platform=iOS` を使った。保存先はXcode標準の `~/Library/Developer/Xcode/Archives/2026-12-02/`。ここに `RideIntercom 2026-12-02, 5.20.xcarchive` が直接作られた。
+
+AppとWidgetのVersion 1.0.0、Build 2970、証明書の署名を照合した。AppとWebRTCのarm64実行ファイルとそれぞれのdSYMはUUIDが一致した。本番Workerの接続先、通常の保存先、Appleサインイン、共通App Groupを確認した。Watch App、CallKit・PushToTalkへの動的リンク、iCloudの権限は含まれない。カメラ参照の検査と、採番・Archive・カメラ参照の回帰25件に合格した。
+
+AppのAPNs設定は `production`、Archiveの署名では `development`。配布時の再署名後にAPNs環境を確認する。共有schemeの後処理で次回用Buildは2971に進んだ。証跡は `.validation/archive-2750-standard/`。[Archiveと配布時の署名](../../development/OS権限と配布設定.md#apns環境を一つの設定から渡す)
+
+標準保存先への直接作成と署名検証をもってArchive@2750を完了とする。Organizerの一覧表示は確認待ち。TestFlightへの送信、本番の通話と通知の到着は未試行。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
