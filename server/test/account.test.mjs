@@ -985,8 +985,9 @@ test('a signed contact invitation admits an offline reply before its author open
         const unopenedSlot = replySlot(), stale = await permit(unopenedSlot);
         const renewed = await signIn(r, await challenge(r, a.deviceID), { sub: memberID });
         assert.equal(renewed.status, 200);
+        const renewedDevice = await renewed.json();
         assert.equal((await accept({ slot: unopenedSlot, admission: stale })).status, 401);
-        assert.equal((await inbox(await renewed.json(), unopenedSlot)).status, 404);
+        assert.equal((await inbox(renewedDevice, unopenedSlot)).status, 404);
     } finally { await r.dispose(); }
 });
 
