@@ -61,6 +61,16 @@ class PeriodicWorkTests(unittest.TestCase):
         due = dict(due_rows(self.record, 2460, 2600, now, lambda _: "## 確認", (5, 10)))
         self.assertTrue({"Xcode@2455", "Archive@2590", "全体監査@2600"} <= due.keys())
 
+    def test_small_bug_rounds_start_at_2730_and_count_only_ordinary_commits(self) -> None:
+        def rounds(ordinary: int) -> list[str]:
+            pending = due_rows(self.record, 2440, ordinary + 12, self.now, lambda _: "## 確認", (0, 12))
+            return [key for key, _ in pending if key.startswith("小規模バグ@")]
+
+        self.assertEqual(rounds(2729), [])
+        self.assertEqual(rounds(2760), ["小規模バグ@2730", "小規模バグ@2760"])
+        self.record += "小規模バグ\t2730\t完了\tdocs/report.md\t確認\n"
+        self.assertEqual(rounds(2760), ["小規模バグ@2760"])
+
     def test_archive_switches_to_ten_after_the_scheduled_round(self) -> None:
         for current, target in ((2630, 2670), (2669, 2670), (2670, 2680), (2680, 2690)):
             lines = gate.upcoming(2440, current + 12, self.now, (0, 12))

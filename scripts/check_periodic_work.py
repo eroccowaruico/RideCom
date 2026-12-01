@@ -17,14 +17,15 @@ PROJECT = "RideIntercom.xcodeproj/project.pbxproj"
 # Intervals match the acceptance table in the development policy.
 RULES = {"重要度": ("build", 10), "バックログ": ("build", 20), "Xcode": ("build", 20),
          "コード整理": ("build", 30), "コードと文書": ("commit", 20),
-         "Archive": ("commit", 30), "全体監査": ("commit", 100), "資源と費用": ("time", 6)}
+         "小規模バグ": ("commit", 30), "Archive": ("commit", 30), "全体監査": ("commit", 100), "資源と費用": ("time", 6)}
 
 # Existing obligations through this shared snapshot retain their original identifiers.
 CUTOVER = "a0a6001a593139a0cfe687a05a483cceff40cde5"
 CUTOVER_BUILD = 2427
 CUTOVER_COMMITS = 2528
+FIRST_SMALL_BUG_ROUND = 2730
 CADENCE = {"重要度": (10, 0), "バックログ": (20, 5), "Xcode": (20, 15), "コード整理": (60, 0),
-           "コードと文書": (50, 25), "Archive": (10, 0), "全体監査": (100, 0)}
+           "コードと文書": (50, 25), "小規模バグ": (30, 0), "Archive": (10, 0), "全体監査": (100, 0)}
 
 
 def git(*args: str) -> str:
@@ -66,6 +67,8 @@ def next_point(current: int, interval: int, phase: int) -> int:
 
 
 def next_milestone(name: str, current: int) -> int:
+    if name == "小規模バグ" and current < FIRST_SMALL_BUG_ROUND:
+        return FIRST_SMALL_BUG_ROUND
     # Keep the previously scheduled Archive rounds through ordinary commit 2670.
     if name == "Archive" and current < 2670:
         return next_point(current, 40, 30)
@@ -108,7 +111,7 @@ def due_rows(record: str, build: int, commits: int, now: datetime,
         rows[name][point] = state
     pending = []
     for name, (axis, step) in RULES.items():
-        if not rows[name]:
+        if not rows[name] and name != "小規模バグ":
             raise ValueError(f"{name}: 初回の記録が必要です")
         if axis == "time":
             start = datetime.strptime(min(rows[name]), "%Y%m%d%H").replace(tzinfo=JST)
@@ -117,7 +120,7 @@ def due_rows(record: str, build: int, commits: int, now: datetime,
             count = int((now - start) // timedelta(hours=step)) + 1
             points = [(start + timedelta(hours=i * step)).strftime("%Y%m%d%H") for i in range(count)]
         else:
-            start = min(map(int, rows[name]))
+            start = FIRST_SMALL_BUG_ROUND if name == "小規模バグ" else min(map(int, rows[name]))
             if start % step:
                 raise ValueError(f"{name}: 倍数の節目を指定してください")
             limit, cut, excluded = ((build, CUTOVER_BUILD, overhead[0]) if axis == "build"
