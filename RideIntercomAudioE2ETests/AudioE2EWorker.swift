@@ -26,7 +26,7 @@ actor AudioE2EWorker {
     private let allowedPeers: Set<String>
     private let iceServer: WebRTCIceServer
     private let checksInternetRecovery: Bool
-    private let checksCredentialRecovery: Bool
+    private let credentialRejectionStage: AudioE2ECredentialRejectionStage?
     private var participants: [String: Participant] = [:]
     private var sockets: [String: NWConnection] = [:]
     private var connections: [ObjectIdentifier: NWConnection] = [:]
@@ -50,7 +50,7 @@ actor AudioE2EWorker {
 
     init(port: UInt16, run: String, room: String, checksInternetRecovery: Bool = false,
          holdsInternetSignaling: Bool = false, leavesICEUnanswered: Bool = false,
-         checksCredentialRecovery: Bool = false,
+         credentialRejectionStage: AudioE2ECredentialRejectionStage? = nil,
          iceServer: WebRTCIceServer = .init(urls: ["stun:127.0.0.1:9"])) throws {
         let parameters = NWParameters.tcp
         let localPort = try XCTUnwrap(NWEndpoint.Port(rawValue: port))
@@ -59,7 +59,7 @@ actor AudioE2EWorker {
         token = run; self.room = room
         allowedPeers = Set(["a", "b"].map { "e2e-\($0)-\(run.prefix(8))" })
         self.checksInternetRecovery = checksInternetRecovery
-        self.checksCredentialRecovery = checksCredentialRecovery
+        self.credentialRejectionStage = credentialRejectionStage
         self.holdsInternetSignaling = holdsInternetSignaling
         self.leavesICEUnanswered = leavesICEUnanswered
         self.iceServer = iceServer
@@ -178,20 +178,8 @@ private extension AudioE2EWorker {
         let path = String(request.path.dropFirst("/api/rooms/\(room)/".count))
         let parts = path.split(separator: "/").map(String.init)
         let operation = parts.first == "sessions" ? parts.dropFirst(2).first ?? "delete" : parts.first ?? ""
-        let authorization = request.headers["authorization"]
-        let replacement = "Bearer \(AudioE2ECredentialRecovery.replacementToken(run: token))"
-        if checksCredentialRecovery && isRecoveringSignaling(request, path: path) {
-            guard authorization == replacement else {
-                if authorization == "Bearer \(AudioE2ECredentialRecovery.rejectedToken(run: token))" {
-                    requests["credential-rejected", default: 0] += 1
-                }
-                try await HTTP.respond(connection, status: 401, body: ["error": "fixture credential rejected"])
-                return false
-            }
-            requests["replacement-" + operation, default: 0] += 1
-        }
-        guard authorization == "Bearer \(token)" || (checksCredentialRecovery && authorization == replacement)
-        else { throw Failure.invalidRequest }
+        guard try await authorize(request, operation: operation, parts: parts, connection: connection)
+        else { return false }
         requests[operation, default: 0] += 1
         switch operation {
         case "test-waiting-participant":
@@ -208,10 +196,40 @@ private extension AudioE2EWorker {
         return false
     }
 
-    private func isRecoveringSignaling(_ request: HTTP.Request, path: String) -> Bool {
-        let recoveringPeer = "e2e-a-\(token.prefix(8))"
-        return request.method == "POST" && (path == "ice/" + recoveringPeer
-            || (path == "join" && request.body["participantId"] as? String == recoveringPeer))
+    private var rejectedAuthorization: String {
+        "Bearer \(AudioE2ECredentialRecovery.rejectedToken(run: token))"
+    }
+
+    private func authorize(
+        _ request: HTTP.Request, operation: String, parts: [String], connection: NWConnection
+    ) async throws -> Bool {
+        let authorization = request.headers["authorization"]
+        if let stage = credentialRejectionStage {
+            let peer = "e2e-a-\(token.prefix(8))"
+            let opening = request.method == "POST" && (parts == ["ice", peer]
+                || (parts == ["join"] && request.body["participantId"] as? String == peer))
+            if authorization == "Bearer \(AudioE2ECredentialRecovery.replacementToken(run: token))" {
+                if opening { requests["replacement-" + operation, default: 0] += 1 }
+                return true
+            }
+            let usesOldCredential = authorization == rejectedAuthorization
+            if stage == .publish, usesOldCredential, opening { return true }
+            if stage == .publish, usesOldCredential, let session = participants[peer]?.sessionID {
+                if request.method == "DELETE", parts == ["sessions", session] { return true }
+                if request.method == "POST", parts == ["sessions", session, "publish"] {
+                    return try await rejectCredential(connection, recordsRejection: true)
+                }
+            }
+            if opening { return try await rejectCredential(connection, recordsRejection: usesOldCredential) }
+        }
+        guard authorization == "Bearer \(token)" else { throw Failure.invalidRequest }
+        return true
+    }
+
+    private func rejectCredential(_ connection: NWConnection, recordsRejection: Bool) async throws -> Bool {
+        if recordsRejection { requests["credential-rejected", default: 0] += 1 }
+        try await HTTP.respond(connection, status: 401, body: ["error": "fixture credential rejected"])
+        return false
     }
 
     private func handlePairStage(_ request: HTTP.Request, connection: NWConnection) async throws {
@@ -324,13 +342,21 @@ private extension AudioE2EWorker {
             await publishMembership()
             return true
         case "delete":
-            guard request.method == "DELETE" else { throw Failure.invalidRequest }
-            participants[id] = nil; sockets.removeValue(forKey: id)?.cancel()
-            participant.task.cancel(); await participant.engine.close()
-            try await HTTP.respond(connection, body: [:]); await publishMembership()
+            try await endSession(participant, request: request, connection: connection)
         default: throw Failure.invalidRequest
         }
         return false
+    }
+
+    private func endSession(_ participant: Participant, request: HTTP.Request, connection: NWConnection) async throws {
+        guard request.method == "DELETE" else { throw Failure.invalidRequest }
+        let id = participant.peer.id.rawValue
+        participants[id] = nil; sockets.removeValue(forKey: id)?.cancel()
+        participant.task.cancel(); await participant.engine.close()
+        if request.headers["authorization"] == rejectedAuthorization {
+            requests["rejected-session-ended", default: 0] += 1
+        }
+        try await HTTP.respond(connection, body: [:]); await publishMembership()
     }
 
     private func renew(_ participant: Participant) throws -> [String: Any] {

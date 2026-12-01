@@ -166,7 +166,7 @@ struct AudioE2ENetworkRun {
     let startsFromSavedGroup: Bool
     let startsFromSavedContact: Bool
     let delaysInternetRegistration: Bool
-    let recoversRejectedCredential: Bool
+    let credentialRejectionStage: AudioE2ECredentialRejectionStage?
     let checksCredentialContinuation: Bool
     let waitsForInternet: Bool
     let standaloneReceiver: Bool
@@ -184,6 +184,7 @@ struct AudioE2ENetworkRun {
     let measuresIsolationNoise: Bool
 
     var mixed: Bool { transport == "mixed" }
+    var recoversRejectedCredential: Bool { credentialRejectionStage != nil }
     var rejectsInitialCredential: Bool { recoversRejectedCredential && role == "a" }
     var initialInternetToken: String {
         rejectsInitialCredential ? AudioE2ECredentialRecovery.rejectedToken(run: identifier) : identifier
@@ -217,7 +218,12 @@ struct AudioE2ENetworkRun {
         startsFromSavedGroup = env["AUDIO_E2E_SAVED_GROUP_START"] == "1"
         startsFromSavedContact = env["AUDIO_E2E_SAVED_CONTACT_START"] == "1"
         delaysInternetRegistration = env["AUDIO_E2E_REGISTRATION_RECOVERY"] == "1"
-        recoversRejectedCredential = env["AUDIO_E2E_CREDENTIAL_RECOVERY"] == "1"
+        if let stage = env["AUDIO_E2E_CREDENTIAL_RECOVERY"] {
+            credentialRejectionStage = stage == "1" ? .ice : try XCTUnwrap(
+                AudioE2ECredentialRejectionStage(rawValue: stage))
+        } else {
+            credentialRejectionStage = nil
+        }
         checksCredentialContinuation = env["AUDIO_E2E_CREDENTIAL_CONTINUATION"] == "1"
         waitsForInternet = env["AUDIO_E2E_UNANSWERED_INTERNET"] == "1"
         standaloneReceiver = env["AUDIO_E2E_STANDALONE_RECEIVER"] == "1"

@@ -41,7 +41,9 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --credential-reco
 
 保存済みの相手を両端で一度だけ選ぶ。ループバックの中継は片側の端末資格で届いた最初のICE準備にHTTP 401を返す。その端末は合成の本人確認を使って資格と端末証明を再取得し、同じ発信のWebRTCを再開する。その端末のICE準備と入室には再発行した資格が必要になる。OSから回線を利用できると通知する箇所は試験から呼ぶ。交換と証明のHTTP応答は試験内で代替する。WebRTCの接続、発話の送受信、再生の測定は実際に行う。
 
-Xcodeからは既存の2台の設定に `AUDIO_E2E_CREDENTIAL_RECOVERY=1` を加える。資格の拒否と再登録がそれぞれ一度であること、発信とその切断期限が同一であること、資格の拒否が解消した後に再生まで届くことを確かめる。音声は既存の連続性と125 msの基準で判定する。[検証結果](../validation/history/Cloudflare検証.md#資格拒否後に同じ発信で双方向の音声を再生する)
+入室が成功した後に配信だけを401で拒否するには `--credential-recovery-stage publish` を加える。古い資格で確保したセッションを一度回収してから、新しい資格で入室することも確かめる。指定を省くとICE準備で拒否する。
+
+Xcodeからは既存の2台の設定に `AUDIO_E2E_CREDENTIAL_RECOVERY=ice` または `AUDIO_E2E_CREDENTIAL_RECOVERY=publish` を加える。資格の拒否と再登録がそれぞれ一度であること、発信とその切断期限が同一であること、資格の拒否が解消した後に再生まで届くことを確かめる。音声は既存の連続性と125 msの基準で判定する。[検証結果](../validation/history/Cloudflare検証.md#資格拒否後に同じ発信で双方向の音声を再生する)
 
 ### 資格の期限後も同じWebRTCセッションで発話を続ける
 

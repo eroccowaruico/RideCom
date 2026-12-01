@@ -276,6 +276,8 @@ def main() -> int:
                              help='Start with a rejected Internet credential and measure duplex audio after registration')
     credentials.add_argument('--credential-continuation', action='store_true',
                              help='Measure duplex audio while an established WebRTC session needs continuation')
+    parser.add_argument('--credential-recovery-stage', choices=['ice', 'publish'],
+                        help='Reject the old credential during ICE preparation (default) or after joining')
     parser.add_argument('--unanswered-internet', action='store_true', help='Keep both Internet connection requests pending during saved-group Local audio')
     parser.add_argument('--matrix', choices=['smoke', 'quick', 'full', 'identity', 'isolation'], default='quick')
     parser.add_argument('--scenario', metavar='ID', action='append', default=[],
@@ -325,6 +327,8 @@ def main() -> int:
         or standalone or args.cleanup_only or args.background_recovery is not None
     ):
         parser.error('Credential tests require --transport webrtc --matrix smoke --two-simulators')
+    if args.credential_recovery_stage is not None and not args.credential_recovery:
+        parser.error('--credential-recovery-stage requires --credential-recovery')
     if args.background and not (args.credential_continuation or args.registration_recovery):
         parser.error('--background requires --credential-continuation or --registration-recovery')
     if args.speech_pair == 'conversation' and args.seconds < 20:
@@ -531,7 +535,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             if args.registration_recovery:
                 environment['AUDIO_E2E_REGISTRATION_RECOVERY'] = '1'
             if args.credential_recovery:
-                environment['AUDIO_E2E_CREDENTIAL_RECOVERY'] = '1'
+                environment['AUDIO_E2E_CREDENTIAL_RECOVERY'] = args.credential_recovery_stage or 'ice'
             if args.credential_continuation:
                 environment['AUDIO_E2E_CREDENTIAL_CONTINUATION'] = '1'
             if args.unanswered_internet:

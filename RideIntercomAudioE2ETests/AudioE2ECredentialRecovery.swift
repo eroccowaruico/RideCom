@@ -5,6 +5,8 @@ import Synchronization
 import XCTest
 @testable import RideIntercom
 
+nonisolated enum AudioE2ECredentialRejectionStage: String { case ice, publish }
+
 nonisolated enum AudioE2ECredentialRecovery {
     static func rejectedToken(run: String) -> String { run + "-expired" }
     static func replacementToken(run: String) -> String {
@@ -133,6 +135,9 @@ extension AudioE2EEndpoint {
         }
         let counts = await service.measurements()["requests"] as? [String: Int]
         XCTAssertEqual(counts?["credential-rejected"], 1)
+        if run.credentialRejectionStage == .publish {
+            XCTAssertEqual(counts?["rejected-session-ended"], 1)
+        }
         XCTAssertEqual(AudioE2ECredentialRecovery.requests, [
             "/api/auth/apple/challenge", "/api/auth/apple/session", "/api/auth/identity"
         ])

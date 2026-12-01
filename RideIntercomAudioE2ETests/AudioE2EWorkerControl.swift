@@ -28,7 +28,7 @@ extension AudioE2ETests {
             port: UInt16(try XCTUnwrap(url.port)), run: options.identifier, room: room,
             checksInternetRecovery: options.checksInternetRecovery,
             holdsInternetSignaling: options.startsBeforeInternet, leavesICEUnanswered: options.waitsForInternet,
-            checksCredentialRecovery: options.recoversRejectedCredential
+            credentialRejectionStage: options.credentialRejectionStage
         )
         try await fixture.start()
         addTeardownBlock { await fixture.stop() }

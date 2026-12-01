@@ -3,6 +3,29 @@ import Testing
 @testable import RTC
 
 extension CloudflareClientTests {
+    @Test func publicationCredentialRejectionReleasesTheJoinedSession() async throws {
+        SFUHTTPStub.reset(rejectedStage: "publish", rejectedStatus: 401)
+        let client = makeClient()
+        var events = client.events.makeAsyncIterator()
+        await client.connect(try request())
+        guard case .iceServers = await events.next() else { Issue.record("Expected ICE"); return }
+        #expect(await events.next() == .connected)
+        await client.sendOffer(.init(kind: .offer, sdp: "offer"), to: .init(rawValue: "cloudflare-sfu"))
+        guard case .dataChannels = await events.next(), case .answer = await events.next() else {
+            Issue.record("Expected the joined session")
+            return
+        }
+        await client.startPublishing()
+
+        #expect(await events.next() == .blocked(.deviceCredentialRejected))
+        let calls = SFUHTTPStub.requests
+        #expect(calls.map(\.httpMethod) == ["POST", "POST", "POST", "DELETE"])
+        let publication = try #require(calls.first { $0.url?.path.hasSuffix("/publish") == true })
+        #expect(calls.last?.url?.appendingPathComponent("publish") == publication.url)
+        await client.disconnect()
+        #expect(SFUHTTPStub.requests.count == calls.count)
+    }
+
     @Test(arguments: ["ice", "join", "publish"], [true, false])
     func onlyRequestFrequencyLimitProvidesRetryDelay(stage: String, frequencyLimit: Bool) async throws {
         SFUHTTPStub.reset(delayFirstDelete: frequencyLimit, rejectedStage: stage, rejectedStatus: 429,
