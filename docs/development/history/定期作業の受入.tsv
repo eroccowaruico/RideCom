@@ -114,3 +114,4 @@ Xcode	2675	完了	docs/development/history/バックログの優先順位と進�
 小規模バグ	2730	完了	docs/validation/history/Cloudflare検証.md	配信開始で頻度制限を受けたときも待機する
 Archive	2730	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,730コミットの区切りでiOS Build 2950を標準保存先へ作る
 バックログ	2685	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2685ビルドで通話の検証結果と試験候補を照合する
+重要度	2690	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2690ビルドで本番試験の残る準備を選ぶ
