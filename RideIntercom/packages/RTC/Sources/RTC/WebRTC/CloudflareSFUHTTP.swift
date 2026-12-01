@@ -118,7 +118,8 @@ extension CloudflareRealtimeSignalingClient {
         case (409, "account_in_use"): return .accountInUse
         case (403, "peer_snapshot_changed") where path?.hasSuffix("/pull") == true: return .peerSnapshotChanged
         case (503, "call_service_paused"): return .servicePaused
-        case (429, "api_rate_limited") where path?.hasSuffix("/renew") == true:
+        case (429, "api_rate_limited")
+            where path?.hasSuffix("/renew") == true || path?.hasSuffix("/pull") == true:
             if let value = response.value(forHTTPHeaderField: "Retry-After"), let seconds = Int(value), seconds > 0 {
                 return .rateLimited(retryAfter: seconds)
             }

@@ -219,13 +219,15 @@ struct WorkerPairTests {
         await bob.client.disconnect()
         try await eventually { alice.members.isEmpty }
         await bob.join(request)
-        try await eventually {
+        // The rate limit, stale snapshot and transport failures each reopen signaling.
+        try await eventually(attempts: 480) {
             let current = alice.channelIDs(from: "bob")
             let rejoined = alice.members == ["bob"] && bob.members == ["alice"] && bob.answers == 2
             return !alice.failures.isEmpty || (rejoined && !current.isEmpty && current != originalChannels)
         }
         try #require(alice.failures.isEmpty)
         #expect(RejoinPullFailures.injectedAll)
+        #expect(try #require(RejoinPullFailures.rateLimitWait) >= .seconds(2))
         #expect(alice.answers == originalAnswers)
         // No new offer for the listener: server reused its existing receiving mid.
         await bob.client.sendApplicationData(.init(namespace: "pair", payload: Data("after-rejoin".utf8)), to: nil)
@@ -288,46 +290,6 @@ private final class PairEndpoint: @unchecked Sendable {
         await client.sendOffer(.init(kind: .offer, sdp: Self.sdp), to: .init(rawValue: "cloudflare-sfu"))
         await client.startPublishing()
     }
-}
-
-private final class RejoinPullFailures: URLProtocol, @unchecked Sendable {
-    private enum State: Equatable { case idle, staleSnapshot, connectionLoss(remaining: Int), finished }
-    private static let state = Mutex(State.idle)
-    static var injectedAll: Bool { state.withLock { $0 == .finished } }
-    static func arm() { state.withLock { $0 = .staleSnapshot } }
-
-    override static func canInit(with request: URLRequest) -> Bool {
-        request.url?.path.hasSuffix("/pull") == true && state.withLock { $0 != .idle && $0 != .finished }
-    }
-
-    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let state = Self.state.withLock { state in
-            let previous = state
-            switch previous {
-            case .staleSnapshot: state = .connectionLoss(remaining: 3)
-            case .connectionLoss(let remaining):
-                state = remaining > 1 ? .connectionLoss(remaining: remaining - 1) : .finished
-            case .idle, .finished: break
-            }
-            return previous
-        }
-        if case .connectionLoss = state {
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-            return
-        }
-        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: 403,
-            httpVersion: nil, headerFields: ["Content-Type": "application/json"]) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
-            return
-        }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(#"{"code":"peer_snapshot_changed"}"#.utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
 }
 
 private final class ScopedRenewalResponse: URLProtocol, @unchecked Sendable {

@@ -158,6 +158,8 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             throw error
         } catch Failure.deviceCredentialRejected {
             throw Failure.deviceCredentialRejected
+        } catch let error as Failure where error.rateLimitWait != nil {
+            throw error
         } catch {
             await fail(error, generation: generation)
             return false
@@ -303,7 +305,8 @@ private extension CloudflareRealtimeSignalingClient {
                         continue
                     }
                     // Signaling can reconnect without replacing SFU media. Lease renewal still bounds lifetime.
-                    try? await Task.sleep(for: .seconds(retry)); retry = min(10, retry * 2)
+                    let wait = max(retry, (error as? Failure)?.rateLimitWait ?? 0)
+                    try? await Task.sleep(for: .seconds(wait)); retry = min(10, retry * 2)
                 }
             }
         }

@@ -9,6 +9,11 @@ extension CloudflareRealtimeSignalingClient {
             self = httpStatus == 401 ? .deviceCredentialRejected : .http(httpStatus)
         }
 
+        var rateLimitWait: Int? {
+            guard case .rateLimited(let seconds) = self else { return nil }
+            return seconds
+        }
+
         static func renewalDelay(after error: Error, backoff: Double) -> Double? {
             switch error {
             case Failure.rateLimited(let retryAfter): max(backoff, Double(retryAfter))
