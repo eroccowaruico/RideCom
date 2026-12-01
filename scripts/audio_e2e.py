@@ -128,6 +128,11 @@ def measurements(folder: Path, expected_ids: Sequence[str], role: str, transport
         raise ValueError('Speech measurements belong to a different endpoint or transport')
     if background is not None and any(row.get('background') is not background for row in rows):
         raise ValueError('Speech measurements do not match the endpoint background condition')
+    if background is not None and role == 'b':
+        first_speech = next((row for row in rows if row.get('scenario') in ('late-internet', 'late-local')), None)
+        capture_time = first_speech.get('restartedSpeechCaptureTime') if first_speech is not None else None
+        if not isinstance(capture_time, (int, float)) or not math.isfinite(capture_time) or capture_time <= 0:
+            raise ValueError('Late participant speech must be recorded from its first input frame')
     return rows
 
 

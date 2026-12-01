@@ -99,7 +99,8 @@ extension AudioE2ETests {
         print("Audio E2E: Authenticated remote over \(run.transport) after \(joiningStarted.duration(to: .now))")
         try await verifyPairedAudio(pair, trace: trace, expectation: .init(
             scenario: run.usesInternet ? "late-internet" : "late-local",
-            expectsRemoteSpeech: run.mutedWait == 0 || run.role == "a"
+            expectsRemoteSpeech: run.mutedWait == 0 || run.role == "a",
+            resume: run.mutedWait > 0 ? ("b", waiting.reference) : nil
         ))
         if run.checksBackgroundSilence || run.checksBackgroundMute {
             try await verifyBackgroundQuietAndResumedAudio(pair, trace: trace)

@@ -355,7 +355,7 @@ extension AudioE2ETests {
             if run.recordsStartupAudio { viewModel.audioPipeline.onTransmitPacket = originalTransmit }
         }
         let waiting = AudioE2EWaitingCall(viewModel: viewModel)
-        if run.mutedWait > 0, run.role == "a" {
+        if run.mutedWait > 0 {
             XCTAssertTrue(viewModel.setCallMuted(true, for: waiting.reference))
         }
         if run.movesToBackground {
