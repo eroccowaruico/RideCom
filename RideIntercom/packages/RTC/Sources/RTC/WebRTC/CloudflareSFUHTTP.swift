@@ -80,6 +80,21 @@ extension CloudflareRealtimeSignalingClient {
         return try await operation()
     }
 
+    func endpoint(_ request: WebRTCSignalingConnectRequest, path: String) throws -> URL {
+        guard let credential = request.call.credential else { throw Failure.invalidConfiguration }
+        return request.cloudflare.workerURL.appendingPathComponent("api/rooms/\(credential.groupHash)/\(path)")
+    }
+    func http(
+        _ connect: WebRTCSignalingConnectRequest, path: String, method: String = "POST",
+        body: [String: Any]? = nil, totalTimeout: Duration = .seconds(25), establishmentPeers: Set<PeerID> = []
+    ) async throws -> Data {
+        try await Self.fetch(
+            connect.cloudflare, url: try endpoint(connect, path: path), method: method,
+            body: try body.map { try JSONSerialization.data(withJSONObject: $0) }, session: session,
+            retryConnectionLoss: path.hasSuffix("/pull"), totalTimeout: totalTimeout,
+            establishmentPeers: establishmentPeers)
+    }
+
     private static func fetchAttempts(
         _ initialRequest: URLRequest, session: URLSession, deadline: ContinuousClock.Instant,
         retryConnectionLoss: Bool
@@ -118,8 +133,7 @@ extension CloudflareRealtimeSignalingClient {
         case (409, "account_in_use"): return .accountInUse
         case (403, "peer_snapshot_changed") where path?.hasSuffix("/pull") == true: return .peerSnapshotChanged
         case (503, "call_service_paused"): return .servicePaused
-        case (429, "api_rate_limited")
-            where path?.hasSuffix("/renew") == true || path?.hasSuffix("/pull") == true:
+        case (429, "api_rate_limited"):
             if let value = response.value(forHTTPHeaderField: "Retry-After"), let seconds = Int(value), seconds > 0 {
                 return .rateLimited(retryAfter: seconds)
             }

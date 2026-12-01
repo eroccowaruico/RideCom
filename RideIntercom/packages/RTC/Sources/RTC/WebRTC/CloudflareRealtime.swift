@@ -75,7 +75,7 @@ public enum WebRTCSignalingEvent: Equatable, Sendable {
     case disconnected
     case answer(WebRTCSessionDescription, from: PeerID)
     case receivedApplicationData(ReceivedApplicationData)
-    case failed(String)
+    case failed(String, retryAfter: Int? = nil)
     /// The same attempt must not be retried until the cause has been resolved.
     case blocked(ConnectionBlockReason)
 }

@@ -5,7 +5,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
     public nonisolated var events: AsyncStream<WebRTCSignalingEvent> { source.stream }
     private nonisolated let source = EventSource<WebRTCSignalingEvent>(
         overflowEvent: .failed("Control event queue overflow"))
-    private let session: URLSession
+    let session: URLSession
     private let currentConfiguration: @Sendable () -> CloudflareRealtimeConfiguration?
     private var request: WebRTCSignalingConnectRequest?
     private var sessionID: String?
@@ -250,6 +250,12 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
         case (_, Failure.accountInUse):
             source.yield(.blocked(.manualRecovery(message)))
         case (_, Failure.servicePaused): source.yield(.failed(message))
+        case (let step?, Failure.rateLimited(let seconds)):
+            let cleanup = UUID()
+            await disconnect(generation: cleanup)
+            guard self.generation == cleanup else { return }
+            source.yield(.failed("\(step) · HTTP 429", retryAfter: seconds))
+            return
         case (let step?, Failure.http(let code)): source.yield(.failed("\(step) · HTTP \(code)"))
         default: source.yield(.failed(step.map { "\($0) · \(message)" } ?? message))
         }
@@ -382,18 +388,4 @@ extension CloudflareRealtimeSignalingClient {
         renewalWait?.cancel()
     }
 
-    private func endpoint(_ request: WebRTCSignalingConnectRequest, path: String) throws -> URL {
-        guard let credential = request.call.credential else { throw Failure.invalidConfiguration }
-        return request.cloudflare.workerURL.appendingPathComponent("api/rooms/\(credential.groupHash)/\(path)")
-    }
-    private func http(
-        _ connect: WebRTCSignalingConnectRequest, path: String, method: String = "POST",
-        body: [String: Any]? = nil, totalTimeout: Duration = .seconds(25), establishmentPeers: Set<PeerID> = []
-    ) async throws -> Data {
-        try await Self.fetch(
-            connect.cloudflare, url: try endpoint(connect, path: path), method: method,
-            body: try body.map { try JSONSerialization.data(withJSONObject: $0) }, session: session,
-            retryConnectionLoss: path.hasSuffix("/pull"), totalTimeout: totalTimeout,
-            establishmentPeers: establishmentPeers)
-    }
 }

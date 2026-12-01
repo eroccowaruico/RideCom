@@ -57,7 +57,7 @@ struct CloudflareClientTests {
             #expect(await events.next() == .connected)
             await client.sendOffer(.init(kind: .offer, sdp: "offer"), to: .init(rawValue: "cloudflare-sfu"))
         }
-        guard case .failed(let message) = await events.next() else {
+        guard case .failed(let message, nil) = await events.next() else {
             Issue.record("Expected a recoverable connection failure"); return
         }
         switch (code, stage) {
@@ -267,6 +267,7 @@ struct CloudflareClientTests {
         #expect(SFUHTTPStub.requests.isEmpty)
     }
 }
+
 final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var recorded: [URLRequest] = []
@@ -284,6 +285,8 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
     }
     nonisolated(unsafe) private static var transient = false
     nonisolated(unsafe) private static var delayFirstDelete = false
+    nonisolated(unsafe) private static var finishedDelete = false
+    static var didFinishDelete: Bool { lock.withLock { finishedDelete } }
     nonisolated(unsafe) private static var rejectedStage: String?
     nonisolated(unsafe) private static var rejectedStatus = 409
     nonisolated(unsafe) private static var rejectedCode = "account_in_use"
@@ -296,6 +299,7 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
     ) {
         lock.withLock {
             recorded = []; recordedRenewalTimes = []
+            finishedDelete = false
             self.transient = transient; self.delayFirstDelete = delayFirstDelete
             self.rejectedStage = rejectedStage
             self.rejectedStatus = rejectedStatus
@@ -349,7 +353,9 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
         }
         let finish: @Sendable () -> Void = { [self] in
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: responseData); client?.urlProtocolDidFinishLoading(self)
+            client?.urlProtocol(self, didLoad: responseData)
+            if captured.httpMethod == "DELETE" { Self.lock.withLock { Self.finishedDelete = true } }
+            client?.urlProtocolDidFinishLoading(self)
         }
         if delayed { DispatchQueue.global().asyncAfter(deadline: .now() + 0.5, execute: finish) } else { finish() }
     }

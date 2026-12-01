@@ -276,6 +276,8 @@ private extension RouteManager {
         case .receivedApplicationData(let kind, let data):
             await handleApplicationData(data, from: kind)
         case .metricsChanged(let metrics): emit(.metricsChanged(metrics))
+        case .connectionRateLimited(let kind, let seconds):
+            await handleStateChange(.failed, for: kind, minimumRetryDelay: Double(seconds))
         case .connectionBlocked, .deviceCredentialUpdated, .error:
             await handleConnectionFailure(event)
         }
@@ -296,7 +298,9 @@ private extension RouteManager {
         }
     }
 
-    func handleStateChange(_ state: RouteConnectionState, for kind: RouteKind) async {
+    func handleStateChange(
+        _ state: RouteConnectionState, for kind: RouteKind, minimumRetryDelay: TimeInterval = 0
+    ) async {
         guard blocked[kind] == nil || state == .failed else { return }
         let previous = routeStates.updateValue(state, forKey: kind)
         if kind == .webRTC { relay?.internetReady = state == .mediaReady }
@@ -307,11 +311,7 @@ private extension RouteManager {
             if becameAvailable || previous != state { await broadcast(.presence) }
         } else if state == .failed || state == .disconnected {
             availableRoutes.remove(kind); routeMembers[kind] = []
-            // Several state events can report the same outage while a retry is already scheduled.
-            if started.contains(kind), blocked[kind] == nil, retries[kind]?.deadline.isFinite != true {
-                retries[kind] = ConnectionRetry(after: retries[kind],
-                    at: ProcessInfo.processInfo.systemUptime, policy: .connectionRecovery)
-            }
+            scheduleRetry(for: kind, minimumDelay: minimumRetryDelay)
         }
         updateState(routeStateDidChange: true)
     }

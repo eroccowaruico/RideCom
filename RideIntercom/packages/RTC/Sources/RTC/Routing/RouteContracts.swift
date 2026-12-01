@@ -15,6 +15,8 @@ public enum RouteEvent: Equatable, Sendable {
     case receivedApplicationData(RouteKind, ReceivedApplicationData)
     case metricsChanged(RouteMetrics)
     case error(RouteKind, CallSessionError)
+    /// The attempt has ended. Delay automatic recovery for at least this many seconds.
+    case connectionRateLimited(RouteKind, retryAfter: Int)
     /// Stops retries until the blocking condition has been addressed.
     case connectionBlocked(RouteKind, ConnectionBlockReason)
     /// The old attempt was cleaned up and a replacement credential is ready.

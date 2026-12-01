@@ -308,7 +308,7 @@ func replacingRejectedCredentialRestartsOnlyInternetInTheSameSession(localAvaila
     await route.stopConnection()
 }
 
-private final class FakeWebRTCEngine: NativeWebRTCEngine, @unchecked Sendable {
+final class FakeWebRTCEngine: NativeWebRTCEngine, @unchecked Sendable {
     override var isAvailable: Bool { true }
     override var events: AsyncStream<WebRTCEngineEvent> { eventSource.stream }
 
@@ -339,7 +339,7 @@ private final class FakeWebRTCEngine: NativeWebRTCEngine, @unchecked Sendable {
     }
 }
 
-private final class FakeWebRTCSignalingClient:
+final class FakeWebRTCSignalingClient:
     WebRTCSignalingClient, AuthenticatedInternetPeerObserving, @unchecked Sendable {
     var events: AsyncStream<WebRTCSignalingEvent> { eventSource.stream }
 
@@ -389,7 +389,7 @@ private final class FakeWebRTCSignalingClient:
     }
 }
 
-private func makeCloudflareConfiguration() throws -> CloudflareRealtimeConfiguration {
+func makeCloudflareConfiguration() throws -> CloudflareRealtimeConfiguration {
     CloudflareRealtimeConfiguration(
         workerURL: try #require(URL(string: "https://realtime.cloudflare.test")),
         accessToken: "test-token"

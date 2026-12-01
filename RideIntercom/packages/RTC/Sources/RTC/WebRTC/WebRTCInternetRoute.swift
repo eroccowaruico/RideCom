@@ -130,7 +130,7 @@ public actor WebRTCInternetRoute: RTCCallRoute {
         await stopConnection(finalState: .disconnected)
     }
 
-    private func stopConnection(finalState: RouteConnectionState) async {
+    private func stopConnection(finalState: RouteConnectionState, retryAfter: Int? = nil) async {
         generation = UUID()
         let generation = generation
         connecting = false
@@ -144,7 +144,11 @@ public actor WebRTCInternetRoute: RTCCallRoute {
         guard self.generation == generation else { return }
         await signalingClient.disconnect()
         guard self.generation == generation else { return }
-        eventSource.yield(.stateChanged(kind, finalState))
+        if let retryAfter {
+            eventSource.yield(.connectionRateLimited(kind, retryAfter: retryAfter))
+        } else {
+            eventSource.yield(.stateChanged(kind, finalState))
+        }
     }
 
     @discardableResult
@@ -219,8 +223,8 @@ extension WebRTCInternetRoute {
             forwardApplicationData(data)
         case .blocked(let reason):
             await blockConnection(reason, configuration: configuration, generation: generation)
-        case .failed(let message):
-            await fail(message, generation: generation)
+        case .failed(let message, let retryAfter):
+            await fail(message, generation: generation, retryAfter: retryAfter)
         }
     }
 
@@ -268,10 +272,10 @@ extension WebRTCInternetRoute {
         eventSource.yield(.receivedApplicationData(kind, data))
     }
 
-    private func fail(_ message: String, generation: UUID) async {
+    private func fail(_ message: String, generation: UUID, retryAfter: Int? = nil) async {
         guard self.generation == generation else { return }
         eventSource.yield(.error(kind, .connectionFailed(kind, message)))
-        await stopConnection(finalState: .failed)
+        await stopConnection(finalState: .failed, retryAfter: retryAfter)
     }
 
     private func bindEngineEvents() {

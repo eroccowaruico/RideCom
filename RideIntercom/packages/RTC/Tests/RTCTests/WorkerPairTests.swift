@@ -265,7 +265,7 @@ private final class PairEndpoint: @unchecked Sendable {
         }
         return []
     }
-    var failures: [String] { values.compactMap { if case .failed(let reason) = $0 { return reason }; return nil } }
+    var failures: [String] { values.compactMap { if case .failed(let reason, _) = $0 { return reason }; return nil } }
     var blockedReasons: [ConnectionBlockReason] {
         values.compactMap { if case .blocked(let reason) = $0 { return reason }; return nil }
     }
