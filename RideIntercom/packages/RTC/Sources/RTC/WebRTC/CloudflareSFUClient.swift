@@ -120,7 +120,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             localChannels += result.channels
             source.yield(.dataChannels(localChannels))
             startSocket(request, id: sessionID, generation: generation)
-        } catch { await failStartup(error, generation: generation) }
+        } catch { await failStartup(error, generation: generation, step: String(localized: "Audio publishing")) }
     }
     public func sendApplicationData(_ message: ApplicationDataMessage, to peerID: PeerID?) async {
         guard peerID == nil, let socket else { return }
@@ -258,7 +258,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
 }
 
 private extension CloudflareRealtimeSignalingClient {
-    func failStartup(_ error: Error, generation: UUID, step: String? = nil) async {
+    func failStartup(_ error: Error, generation: UUID, step: String) async {
         guard self.generation == generation else { return }
         guard let failure = error as? Failure, let seconds = failure.rateLimitWait else {
             await fail(error, generation: generation, step: step)
@@ -267,7 +267,7 @@ private extension CloudflareRealtimeSignalingClient {
         let cleanup = UUID()
         await disconnect(generation: cleanup)
         guard self.generation == cleanup else { return }
-        source.yield(.failed(step.map { "\($0) · HTTP 429" } ?? failure.description, retryAfter: seconds))
+        source.yield(.failed("\(step) · HTTP 429", retryAfter: seconds))
     }
 
     func startRenewing(_ request: WebRTCSignalingConnectRequest, generation: UUID) {

@@ -34,7 +34,7 @@ extension CloudflareClientTests {
         let expectations = [
             "ice": ("\(String(localized: "ICE preparation")) · HTTP 429", 1),
             "join": ("\(String(localized: "Call join")) · HTTP 429", 2),
-            "publish": ("Cloudflare Worker rejected request (HTTP 429)", 3)
+            "publish": ("\(String(localized: "Audio publishing")) · HTTP 429", 3)
         ]
         let (message, posts) = try #require(expectations[stage])
         #expect(await events.next() == .failed(message, retryAfter: frequencyLimit ? 60 : nil))

@@ -992,6 +992,17 @@
         }
       }
     },
+    "Audio publishing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声の配信開始"
+          }
+        }
+      }
+    },
     "Audio recording processing failed" : {
       "extractionState" : "manual",
       "localizations" : {
