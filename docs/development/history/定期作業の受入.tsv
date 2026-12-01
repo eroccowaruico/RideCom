@@ -124,3 +124,4 @@ Archive	2750	完了	docs/validation/history/配布ビルド採番とOrganizer認
 資源と費用	2026120206	完了	docs/development/history/バックログの優先順位と進捗の記録.md	2026年12月2日6時のサーバー資源と費用の点検
 重要度	2710	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2710ビルドで背景通話と本番受入の次の作業を選ぶ
 Xcode	2715	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2715ビルドで共有設定と通話試験の登録を照合する
+重要度	2720	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2720ビルドで招待の自動継続と残る通話の試験を照合する
