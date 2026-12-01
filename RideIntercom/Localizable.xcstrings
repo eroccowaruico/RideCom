@@ -2199,6 +2199,17 @@
         }
       }
     },
+    "Could not verify this device to share the invitation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この端末を確認できず、招待を共有できませんでした。"
+          }
+        }
+      }
+    },
     "Could not verify your saved Internet account. Your data has been preserved. Reconnect Internet calling with Apple in Settings, then try again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7193,7 +7204,7 @@
       }
     },
     "Verify your account in Internet Connection before sharing a new individual call invitation." : {
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ja" : {
           "stringUnit" : {

@@ -78,7 +78,18 @@ extension AccountDirectCallTests {
         #expect(firstPeer.viewModel.localAccountPrincipal?.userID == String(repeating: "a", count: 64))
         #expect(firstPeer.viewModel.selectUser(try #require(firstPeer.viewModel.savedRemoteUsers.first).id))
         #expect(firstPeer.viewModel.selectedGroup?.accountPair != nil)
+        let call = firstPeer.viewModel.currentCallReference
+        let deadline = firstPeer.viewModel.callDisconnectDeadline
+        let saved = firstPeer.groupStore.snapshot
+        let groupID = try #require(firstPeer.viewModel.selectedGroup?.id)
+        let recovery = GroupCallIssue.crossedDirectInvitation(groupID: groupID)
+        firstPeer.viewModel.groupCallIssue = recovery
         #expect(firstPeer.viewModel.makeSelectedGroupInviteURL() == nil)
+        #expect(firstPeer.viewModel.groupErrorMessage == "Could not verify this device to share the invitation.")
+        #expect(firstPeer.viewModel.crossedDirectCallToShare?.id == groupID)
+        #expect(firstPeer.viewModel.currentCallReference == call)
+        #expect(firstPeer.viewModel.callDisconnectDeadline == deadline)
+        #expect(firstPeer.groupStore.snapshot == saved)
         #expect(firstPeer.viewModel.groupStorageIssue == nil)
         #expect(throws: (any Error).self) { try firstPeer.viewModel.internetSettingsStore.loadIdentity(memberID: "a") }
         #expect(
@@ -87,9 +98,28 @@ extension AccountDirectCallTests {
         #expect(throws: (any Error).self) {
             try firstPeer.viewModel.internetSettingsStore.loadPrincipal(memberID: "different")
         }
+        try refreshInvitationIdentity(for: firstPeer.viewModel, in: testFixture)
+        #expect(firstPeer.viewModel.makeSelectedGroupInviteURL() != nil)
+        #expect(firstPeer.viewModel.groupErrorMessage == recovery.message)
+        #expect(firstPeer.viewModel.currentCallReference == call)
+        #expect(firstPeer.viewModel.callDisconnectDeadline == deadline)
         try firstPeer.viewModel.internetSettingsStore.save(
             url: "https://account.test", token: "replacement-without-identity")
         #expect(try firstPeer.viewModel.internetSettingsStore.loadPrincipal(memberID: "a") == nil)
+    }
+
+    private func refreshInvitationIdentity(for model: IntercomViewModel, in fixture: AccountCallFixture) throws {
+        let store = model.internetSettingsStore
+        let configuration = try #require(try store.load())
+        let memberID = model.localMemberIdentity.memberID
+        let principal = try #require(model.localAccountPrincipal)
+        let key = try store.deviceSigningKey()
+        let certificate = try testIdentityCertificate(signer: fixture.issuer, userID: principal.userID,
+            deviceID: store.accountDeviceID(), memberID: memberID,
+            deviceKey: IdentityEncoding.encode(key.publicKey.x963Representation), origin: fixture.origin)
+        let identity = try certificate.verify(origin: configuration.workerURL, trustedIssuerKey: certificate.issuerKey)
+        try store.save(
+            url: configuration.workerURL.absoluteString, token: configuration.accessToken, identity: identity)
     }
 
     @Test(arguments: [false, true]) func signedOutInternetRegistrationKeepsOfflineCallIdentityAfterNativeLogin(

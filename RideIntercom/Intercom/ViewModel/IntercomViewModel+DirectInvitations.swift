@@ -9,7 +9,7 @@ extension IntercomViewModel {
     }
 
     var crossedDirectCallToShare: IntercomGroup? {
-        guard case .crossedDirectInvitation(let groupID) = groupCallIssue,
+        guard case .crossedDirectInvitation(let groupID, _) = groupCallIssue,
               let group = selectedGroup, group.id == groupID, group.kind == .direct,
               canShareSelectedGroup else { return nil }
         return group
@@ -59,15 +59,26 @@ extension IntercomViewModel {
                 startOrdinaryGroupReplyExchange(invitation)
                 requestInvitationInternetReply(restart: true)
             }
+            reportInvitationVerification(for: group.id, failed: false)
             return url
         } catch GroupInviteTokenError.accountVerificationRequired {
-            groupErrorMessage =
-                "Verify your account in Internet Connection before sharing a new individual call invitation."
+            reconcileAutomaticInternetEnrollment()
+            reportInvitationVerification(for: group.id, failed: true)
             return nil
         } catch GroupInviteTokenError.activeOrdinaryGroupInvitationLimit {
             groupErrorMessage = "Too many active group invitation links. Try again after an earlier link expires."
             return nil
         } catch { reportGroupStorageError(error); return nil }
+    }
+
+    private func reportInvitationVerification(for groupID: UUID, failed: Bool) {
+        if case .crossedDirectInvitation(let recoveryID, _) = groupCallIssue, recoveryID == groupID {
+            groupCallIssue = .crossedDirectInvitation(groupID: groupID, verificationFailed: failed)
+        } else if failed {
+            groupErrorMessage = GroupCallIssue.invitationVerificationFailure
+        } else if groupErrorMessage == GroupCallIssue.invitationVerificationFailure {
+            groupErrorMessage = nil
+        }
     }
 
     func ordinaryGroupInviterSigner(for invitation: DirectInvitationContext) -> DeviceIdentitySigner? {
