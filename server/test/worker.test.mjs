@@ -173,46 +173,56 @@ async function establishWithPeer(instance, id, path, credential, usesTurn = fals
     return establishedAt;
 }
 
-test('an ordinary call renewal survives a temporary failure to record its establishment', async t => {
-    const initialTime = Date.now();
-    const instance = await makeRuntime({}, {
-        adjustableClock: true, fixedNowMs: initialTime, failFirstCallRenewalRecord: true,
+for (const failure of ['check', 'record']) {
+    test(`ordinary call renewal survives a temporary failure to ${failure} establishment`, async t => {
+        const initialTime = Date.now();
+        const instance = await makeRuntime({}, {
+            adjustableClock: true, fixedNowMs: initialTime, callRenewalFailure: failure,
+        });
+        t.after(() => instance.dispose());
+        const credential = await callTestCredential(instance);
+        const beforeCall = 30 * 86400000 - 360000;
+        await instance.advanceClock(beforeCall);
+        const joined = await join('waiting', room, instance, credential);
+        assert.equal(joined.status, 200);
+        const { sessionId, expiresAt } = await joined.json();
+        const path = `/api/rooms/${room}/sessions/${sessionId}`;
+        assert.equal((await call(`${path}/publish`, {}, 'POST', instance, credential)).status, 200);
+        const peer = await prepareReciprocalSubscriptions(instance, 'waiting', path, credential);
+
+        const beforeConfirmation = 310000;
+        await instance.advanceClock(beforeConfirmation);
+        if (failure === 'check') {
+            const accounts = await instance.getDurableObjectNamespace('USER_ACCOUNT');
+            const account = accounts.get(accounts.idFromString(credential.split('.')[1]));
+            await account.failAuthenticationAt(1);
+            assert.equal((await confirm(path, credential, 'confirmation-partner', instance)).status, 503);
+            // This request passes the endpoint's access check and fails the room's establishment check.
+            await account.failAuthenticationAt(2);
+        }
+        const first = await confirm(path, credential, 'confirmation-partner', instance);
+        assert.equal(first.status, 200);
+        const ordinary = await first.json();
+        assert.equal(ordinary.sessionId, sessionId);
+        assert.ok(ordinary.expiresAt > expiresAt);
+        assert.equal(ordinary.establishedAt, undefined);
+        assert.equal(ordinary.continuationOnly, undefined);
+
+        await instance.advanceClock(10000);
+        const retry = await confirm(path, credential, 'confirmation-partner', instance);
+        assert.equal(retry.status, 200);
+        assert.equal((await retry.json()).establishedAt, initialTime + beforeCall + beforeConfirmation + (failure === 'check' ? 10000 : 0));
+
+        await instance.advanceClock(40000);
+        const continued = await call(`${path}/renew`, {}, 'POST', instance, credential);
+        assert.equal(continued.status, 200);
+        const lease = await continued.json();
+        assert.equal(lease.sessionId, sessionId);
+        assert.equal(lease.continuationOnly, true);
+        assert.equal((await call(path, undefined, 'DELETE', instance, credential)).status, 200);
+        assert.equal((await call(peer.path, undefined, 'DELETE', instance, peer.credential)).status, 200);
     });
-    t.after(() => instance.dispose());
-    const credential = await callTestCredential(instance);
-    const beforeCall = 30 * 86400000 - 360000;
-    await instance.advanceClock(beforeCall);
-    const joined = await join('waiting', room, instance, credential);
-    assert.equal(joined.status, 200);
-    const { sessionId, expiresAt } = await joined.json();
-    const path = `/api/rooms/${room}/sessions/${sessionId}`;
-    assert.equal((await call(`${path}/publish`, {}, 'POST', instance, credential)).status, 200);
-    const peer = await prepareReciprocalSubscriptions(instance, 'waiting', path, credential);
-
-    const beforeConfirmation = 310000;
-    await instance.advanceClock(beforeConfirmation);
-    const first = await confirm(path, credential, 'confirmation-partner', instance);
-    assert.equal(first.status, 200);
-    const ordinary = await first.json();
-    assert.equal(ordinary.sessionId, sessionId);
-    assert.ok(ordinary.expiresAt > expiresAt);
-    assert.equal(ordinary.establishedAt, undefined);
-    assert.equal(ordinary.continuationOnly, undefined);
-
-    await instance.advanceClock(10000);
-    const retry = await confirm(path, credential, 'confirmation-partner', instance);
-    assert.equal(retry.status, 200);
-    assert.equal((await retry.json()).establishedAt, initialTime + beforeCall + beforeConfirmation);
-
-    await instance.advanceClock(40000);
-    const continued = await call(`${path}/renew`, {}, 'POST', instance, credential);
-    assert.equal(continued.status, 200);
-    const lease = await continued.json();
-    assert.equal(lease.sessionId, sessionId);
-    assert.equal(lease.continuationOnly, true);
-    assert.equal((await call(path, undefined, 'DELETE', instance, credential)).status, 200);
-    assert.equal((await call(peer.path, undefined, 'DELETE', instance, peer.credential)).status, 200);
-});
+}
 
 test('an established call renews only its own lease after the device credential expires', async () => {
     const instance = await makeRuntime({}, { adjustableClock: true });

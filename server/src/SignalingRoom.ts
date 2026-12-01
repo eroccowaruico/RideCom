@@ -50,7 +50,8 @@ export class SignalingRoom implements DurableObject {
         if (matches.length === 0) return
         const [userID, deviceID] = member.owner.split(':')
         const account = this.env.USER_ACCOUNT.get(this.env.USER_ACCOUNT.idFromString(accountID))
-        const identity = await account.authenticate(deviceID, tokenHash)
+        // The ordinary renewal has passed authentication. This check grants only the continuation record.
+        const identity = await account.authenticate(deviceID, tokenHash).catch(() => null)
         const now = Date.now()
         if (identity?.userID !== userID || member.expiresAt <= now || !matches.some(peer => peer.expiresAt > now)) return
         member.establishedAt ??= now
