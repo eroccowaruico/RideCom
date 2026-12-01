@@ -71,13 +71,26 @@ extension IntercomViewModel {
         } catch { reportGroupStorageError(error); return nil }
     }
 
+    func refreshInvitationVerificationNotice() {
+        guard let groupID = groupCallIssue?.invitationVerificationFailureGroupID,
+              canShareGroup(groupID), let localAccountPrincipal,
+              let identity = try? internetSettingsStore.loadIdentity(memberID: localMemberIdentity.memberID),
+              localAccountPrincipal == AccountPrincipal(issuer: identity.issuer, userID: identity.userID)
+        else { return }
+        reportInvitationVerification(for: groupID, failed: false)
+    }
+
     private func reportInvitationVerification(for groupID: UUID, failed: Bool) {
-        if case .crossedDirectInvitation(let recoveryID, _) = groupCallIssue, recoveryID == groupID {
-            groupCallIssue = .crossedDirectInvitation(groupID: groupID, verificationFailed: failed)
+        if case .crossedDirectInvitation(let recoveryID, let failedVerificationGroupID) = groupCallIssue {
+            if failed && failedVerificationGroupID != groupID {
+                groupCallIssue = .crossedDirectInvitation(groupID: recoveryID, failedVerificationGroupID: groupID)
+            } else if !failed && failedVerificationGroupID == groupID {
+                groupCallIssue = .crossedDirectInvitation(groupID: recoveryID)
+            }
         } else if failed {
-            groupErrorMessage = GroupCallIssue.invitationVerificationFailure
-        } else if groupErrorMessage == GroupCallIssue.invitationVerificationFailure {
-            groupErrorMessage = nil
+            groupCallIssue = .invitationVerificationFailed(groupID: groupID)
+        } else if groupCallIssue?.invitationVerificationFailureGroupID == groupID {
+            groupCallIssue = nil
         }
     }
 

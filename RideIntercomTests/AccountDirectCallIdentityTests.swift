@@ -70,7 +70,8 @@ extension AccountDirectCallTests {
                 != recipient.viewModel.groupRepository.credential(for: oldID))
     }
 
-    @Test func expiredLocalCertificateKeepsStableIdentityButCannotIssueNewAccountInvitation() throws {
+    @Test(arguments: [false, true])
+    func expiredLocalCertificateKeepsStableIdentityButCannotIssueNewAccountInvitation(showsConflict: Bool) throws {
         let testFixture = AccountCallFixture(); defer { testFixture.disconnect() }
         let firstPeer = try testFixture.peer("a", account: "a", at: Date().addingTimeInterval(-3600))
         let secondPeer = try testFixture.peer("b", account: "b")
@@ -83,10 +84,12 @@ extension AccountDirectCallTests {
         let saved = firstPeer.groupStore.snapshot
         let groupID = try #require(firstPeer.viewModel.selectedGroup?.id)
         let recovery = GroupCallIssue.crossedDirectInvitation(groupID: groupID)
-        firstPeer.viewModel.groupCallIssue = recovery
+        if showsConflict { firstPeer.viewModel.groupCallIssue = recovery }
         #expect(firstPeer.viewModel.makeSelectedGroupInviteURL() == nil)
         #expect(firstPeer.viewModel.groupErrorMessage == "Could not verify this device to share the invitation.")
-        #expect(firstPeer.viewModel.crossedDirectCallToShare?.id == groupID)
+        firstPeer.viewModel.synchronizeInternetServices()
+        #expect(firstPeer.viewModel.groupErrorMessage == "Could not verify this device to share the invitation.")
+        #expect(firstPeer.viewModel.crossedDirectCallToShare?.id == (showsConflict ? groupID : nil))
         #expect(firstPeer.viewModel.currentCallReference == call)
         #expect(firstPeer.viewModel.callDisconnectDeadline == deadline)
         #expect(firstPeer.groupStore.snapshot == saved)
@@ -99,13 +102,49 @@ extension AccountDirectCallTests {
             try firstPeer.viewModel.internetSettingsStore.loadPrincipal(memberID: "different")
         }
         try refreshInvitationIdentity(for: firstPeer.viewModel, in: testFixture)
+        firstPeer.viewModel.synchronizeInternetServices()
+        let readyNotice = showsConflict ? recovery.message : nil
+        #expect(firstPeer.viewModel.groupErrorMessage == readyNotice)
         #expect(firstPeer.viewModel.makeSelectedGroupInviteURL() != nil)
-        #expect(firstPeer.viewModel.groupErrorMessage == recovery.message)
+        #expect(firstPeer.viewModel.groupErrorMessage == readyNotice)
+        firstPeer.viewModel.groupErrorMessage = "Another notice"
+        firstPeer.viewModel.synchronizeInternetServices()
+        #expect(firstPeer.viewModel.groupErrorMessage == "Another notice")
         #expect(firstPeer.viewModel.currentCallReference == call)
         #expect(firstPeer.viewModel.callDisconnectDeadline == deadline)
         try firstPeer.viewModel.internetSettingsStore.save(
             url: "https://account.test", token: "replacement-without-identity")
         #expect(try firstPeer.viewModel.internetSettingsStore.loadPrincipal(memberID: "a") == nil)
+    }
+
+    @Test func otherInvitationVerificationDoesNotReplaceTheCurrentShareTarget() throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let local = try fixture.peer("alice", account: "a", at: Date().addingTimeInterval(-3600))
+        let other = try fixture.peer("bob", account: "b")
+        let current = try fixture.peer("charlie", account: "c")
+        try fixture.introduce(other, to: local)
+        try fixture.introduce(current, to: local)
+        let model = local.viewModel
+        let otherUser = try #require(model.savedRemoteUsers.first { $0.memberIDs.contains("bob") })
+        let currentUser = try #require(model.savedRemoteUsers.first { $0.memberIDs.contains("charlie") })
+        try #require(model.selectUser(otherUser.id, connectIfIdle: false))
+        let otherID = try #require(model.selectedGroup?.id)
+        try #require(model.selectUser(currentUser.id, connectIfIdle: false))
+        let currentID = try #require(model.selectedGroup?.id)
+        let recovery = GroupCallIssue.crossedDirectInvitation(groupID: currentID)
+        model.groupCallIssue = recovery
+        let call = model.currentCallReference
+
+        #expect(model.makeGroupInviteURL(for: otherID) == nil)
+        #expect(model.groupErrorMessage == "Could not verify this device to share the invitation.")
+        #expect(model.crossedDirectCallToShare?.id == currentID)
+        try refreshInvitationIdentity(for: model, in: fixture)
+        model.synchronizeInternetServices()
+
+        #expect(model.groupErrorMessage == recovery.message)
+        #expect(model.crossedDirectCallToShare?.id == currentID)
+        #expect(model.currentCallReference == call)
+        #expect(model.makeGroupInviteURL(for: otherID) != nil)
     }
 
     private func refreshInvitationIdentity(for model: IntercomViewModel, in fixture: AccountCallFixture) throws {

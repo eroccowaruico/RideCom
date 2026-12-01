@@ -10,16 +10,26 @@ import VADGate
 
 enum GroupCallIssue {
     case notice(String)
-    case crossedDirectInvitation(groupID: UUID, verificationFailed: Bool = false)
+    case crossedDirectInvitation(groupID: UUID, failedVerificationGroupID: UUID? = nil)
+    case invitationVerificationFailed(groupID: UUID)
 
     static let invitationVerificationFailure = "Could not verify this device to share the invitation."
 
     var message: String {
         switch self {
         case .notice(let message): message
-        case .crossedDirectInvitation(_, let verificationFailed):
-            verificationFailed ? Self.invitationVerificationFailure
+        case .invitationVerificationFailed: Self.invitationVerificationFailure
+        case .crossedDirectInvitation(_, let failedVerificationGroupID):
+            failedVerificationGroupID != nil ? Self.invitationVerificationFailure
                 : "You both created a call invitation. Share this call's invitation so you use the same call."
+        }
+    }
+
+    var invitationVerificationFailureGroupID: UUID? {
+        switch self {
+        case .crossedDirectInvitation(_, let groupID): groupID
+        case .invitationVerificationFailed(let groupID): groupID
+        case .notice: nil
         }
     }
 }
