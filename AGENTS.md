@@ -11,7 +11,7 @@
 
 [通常作業で使える環境と権限](docs/policies/開発方針.md#通常作業で使える環境と権限)をすべての担当者に適用する。
 
-すべての作業で最初に[常設セキュリティ監査](.agents/skills/security-audit/SKILL.md)を適用し、出力先を決めてから調査し、変更の受入・外部送信前に最新の Astra で判定する。
+すべての作業で最初に[常設セキュリティ監査](.agents/skills/security-audit/SKILL.md)を適用し、出力先を決めてから調査し、変更の受入・外部送信前に、同スキルで選んだモデルの判定を受ける。
 
 すべての作業で[efficient-work](.agents/skills/efficient-work/SKILL.md)を必ず適用する。まずスキルの入口だけを読み、参照先は今回の作業・担当に必要な節だけを読む。
 

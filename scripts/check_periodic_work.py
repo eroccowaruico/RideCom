@@ -176,9 +176,10 @@ def main() -> int:
     if args.commit:
         paths = git("diff", "--cached", "--no-renames", "--name-only", "-z").split("\0")[:-1]
         mode = os.environ.get("RIDE_WORK", "")
-        governance = {"AGENTS.md", "docs/development/開発環境.md", LEDGER, ".githooks/pre-commit", ".githooks/prepare-commit-msg", "scripts/check_periodic_work.py",
+        governance = {"AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", "docs/development/開発環境.md", LEDGER, ".githooks/pre-commit", ".githooks/prepare-commit-msg", "scripts/check_periodic_work.py",
                       ".githooks/commit-msg", "scripts/tests/test_rule_review_hook.py",
-                      "scripts/tests/test_periodic_work.py", "scripts/tests/test_language_lint.py"}
+                      "scripts/tests/test_periodic_work.py", "scripts/tests/test_language_lint.py",
+                      "scripts/tests/test_security_audit.py"}
         if mode == "文書" and paths and all(p.startswith(("docs/policies/", "docs/backlog/", ".agents/skills/"))
                                            or p in governance for p in paths):
             return 0
