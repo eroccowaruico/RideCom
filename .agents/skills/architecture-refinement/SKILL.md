@@ -1,6 +1,6 @@
 ---
 name: architecture-refinement
-description: RideIntercomの全作業で変更の影響を判断し、機能・UI・プラグインの責務と利用用途の整合を保つ。責務分離の見直しは指定範囲で最低二巡行う。
+description: RideIntercomの製品設計・実装やコード整理で変更の影響を判断し、機能・UI・プラグインの責務と利用用途の整合を保つ。責務分離の見直しは指定範囲で最低二巡行う。
 ---
 
 # RideIntercomの責務分離と共通化
