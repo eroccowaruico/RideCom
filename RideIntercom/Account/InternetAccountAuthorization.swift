@@ -42,7 +42,7 @@ nonisolated struct InternetAccountClient: Sendable {
     enum Failure: Error {
         case invalidAddress, rejected, forbidden, notFound, invalidResponse, deviceLimitReached, deletionPending,
             deletionReauthenticationRequired, appleEnrollmentRejected
-        case serviceUnavailable
+        case deviceSessionRejected, serviceUnavailable
         case groupInvitationAwaitingSender
         case rateLimited(retryAfter: Int)
     }
@@ -225,6 +225,7 @@ nonisolated struct InternetAccountClient: Sendable {
 
     private func rejection(status: Int, method: String, path: String) -> Failure {
         if status == 401, method == "POST", path == "api/auth/apple/session" { return .appleEnrollmentRejected }
+        if status == 401, method == "GET", path == "api/auth/session" { return .deviceSessionRejected }
         let enrollmentPaths = ["api/auth/apple/challenge", "api/auth/apple/session", "api/auth/identity"]
         let canRetry = (method == "POST" && enrollmentPaths.contains(path))
             || (path == "api/auth/session" && method != "DELETE")

@@ -53,11 +53,24 @@ extension IntercomViewModel {
                     synchronizeInternetServices()
                 }
                 return
+            } catch InternetAccountClient.Failure.deviceSessionRejected {
+                recoverRejectedIdleInternetCredential(configuration, principal: principal)
+                return
             } catch {
                 guard !Task.isCancelled, canRenewInternetCredential,
                       let delay = enrollmentRetryDelay(for: error) else { return }
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
         }
+    }
+
+    private func recoverRejectedIdleInternetCredential(
+        _ configuration: CloudflareRealtimeConfiguration, principal: AccountPrincipal
+    ) {
+        guard !Task.isCancelled, canRenewInternetCredential, activeGroupID == nil,
+              callMicrophonePermissionRequest == nil, contactInvitationSession == nil,
+              localAccountPrincipal == principal, (try? internetSettingsStore.load()) == configuration
+        else { return }
+        recoverRejectedInternetCredential()
     }
 }

@@ -57,7 +57,7 @@ sequenceDiagram
 |---|---|
 | POST `/api/auth/apple/challenge` | UUIDの`deviceID`を受け、5分有効の`challengeID`・`nonce`・`expiresAt`を返す。従来の登録画面ではAppleの認証要求にnonceを渡す。通常のサインインの証明を使う場合は、回線が使える時点で確認要求を取得する |
 | POST `/api/auth/apple/session` | `challengeID`と最大16KiBの`identityToken`を照合し、`userID`・`deviceID`・`expiresAt`・`accessToken`を返す。nonceは並行再送でも1回だけ消費する。1つのchallengeの検証試行は5回までで、外部鍵取得前に回数を永続化する。上限後は新しいchallengeが必要 |
-| GET `/api/auth/session` | 端末Bearerを照合し、ユーザーID・端末ID・期限だけ返す |
+| GET `/api/auth/session` | 端末Bearerが有効ならユーザーID・端末ID・期限だけ返す。無効・期限切れ・失効は401。更新用の署名は受け取らない |
 | POST `/api/auth/session` | 有効な端末資格と登録時の鍵による署名を確認し、残り48時間以内なら期限を更新する。[更新条件](#端末資格の期限を延ばす) |
 | DELETE `/api/auth/session` | そのBearerの端末資格だけを失効。他の端末は維持。通話サービス停止中も操作できる |
 | 同一人物 | Apple subjectのハッシュでユーザーDOを解決する。DO内で256bit乱数の公開`userID`を保存し、同じAppleユーザーの複数端末・再ログイン・全端末の資格期限切れでも維持する。アカウント削除だけで破棄し、再登録時は新しいIDへ対応する。表示名やメールによる統合はしない |

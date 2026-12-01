@@ -261,3 +261,79 @@ struct InternetAccountTests {
         #expect(AccountHTTPStub.requests.last?.httpMethod == "DELETE")
     }
 }
+
+extension InternetAccountTests {
+    enum ExpiredInternetSession: CaseIterable {
+        case rejectedWhileIdle, rejectedDuringCall, forbiddenWhileIdle
+    }
+
+    @Test(arguments: ExpiredInternetSession.allCases)
+    func expiredInternetSessionRecoversOnlyAfterIdleAuthorizationRejection(
+        condition: ExpiredInternetSession
+    ) async throws {
+        let account = AccountFixture()
+        let fixture = InternetAccountTestFixture()
+        defer { account.remove(); fixture.remove() }
+        _ = try completeOrdinarySignIn(account.session)
+        let store = try storeWithExpiredIdentity(fixture)
+
+        let harness = try makeAutomaticEnrollmentHarness(account.session, fixture: fixture)
+        let model = harness.viewModel
+        defer { model.disconnect() }
+        model.groupDeliveryNetworkPathChanged(isAvailable: false)
+        let originalCredential = try #require(try store.load())
+        try #require(model.hasInternetCredentials)
+        if condition == .rejectedDuringCall {
+            let group = try #require(model.groups.first)
+            try #require(model.startCall(to: .group(group.id), accountAccessID: model.accountAccessID))
+            let peer = try #require(group.members.first { $0.id != model.localMemberIdentity.memberID })
+            harness.callSession.authenticate([peer.id])
+            try #require(model.setCallMuted(true, for: model.currentCallReference))
+        }
+        let call = model.currentCallReference
+        let deadline = model.callDisconnectDeadline
+        let disconnects = harness.callSession.disconnectCallCount
+        let status = condition == .forbiddenWhileIdle ? 403 : 401
+        AccountHTTPStub.respond(status: status, path: "/api/auth/session")
+
+        model.groupDeliveryNetworkPathChanged(isAvailable: true)
+        let renewal = try #require(model.automaticInternetEnrollment.task)
+        await renewal.value
+        if let enrollment = model.automaticInternetEnrollment.task { await enrollment.value }
+
+        #expect(AccountHTTPStub.requests.first?.httpMethod == "GET")
+        #expect(AccountHTTPStub.requests.first?.url?.path == "/api/auth/session")
+        let credential = try store.load()
+        let retainedCredential = credential == originalCredential
+        if condition == .rejectedWhileIdle {
+            #expect(!retainedCredential && model.hasInternetCredentials)
+            #expect(harness.callSession.connectCallCount == 0 && model.activeGroupID == nil)
+            #expect(AccountHTTPStub.requests.map { $0.url?.lastPathComponent }
+                == ["session", "challenge", "session", "identity"])
+        } else {
+            #expect(retainedCredential)
+            #expect(AccountHTTPStub.requests.count == 1)
+            if condition == .rejectedDuringCall {
+                #expect(model.currentCallReference == call && model.callDisconnectDeadline == deadline)
+                #expect(harness.callSession.disconnectCallCount == disconnects)
+                #expect(model.isMuted && !model.authenticatedPeerIDs.isEmpty)
+            }
+        }
+    }
+
+    private func storeWithExpiredIdentity(
+        _ fixture: InternetAccountTestFixture
+    ) throws -> InternetConnectionSettingsStore {
+        let origin = try #require(URL(string: "https://account.test"))
+        let store = InternetConnectionSettingsStore(keychain: fixture.keychain, namespace: fixture.namespace,
+                                                    fixedWorkerOrigin: origin)
+        let memberID = try #require(IntercomSeedData.recentGroups.first?.members.first?.id)
+        let issuedAt = Date().addingTimeInterval(-3600)
+        let certificate = try testIdentityCertificate(
+            deviceID: fixture.deviceID, memberID: memberID,
+            deviceKey: IdentityEncoding.encode(fixture.signingKey.publicKey.x963Representation), now: issuedAt)
+        let identity = try certificate.verify(origin: origin, trustedIssuerKey: certificate.issuerKey, now: issuedAt)
+        try store.save(url: origin.absoluteString, token: fixture.credential.accessToken, identity: identity)
+        return store
+    }
+}

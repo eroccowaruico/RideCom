@@ -151,7 +151,11 @@ extension IntercomViewModel {
 
     func handleInternetRouteBlock(_ reason: RTC.ConnectionBlockReason) {
         internetTransportFailure = .blocked(reason)
-        guard reason == .deviceCredentialRejected, hasInternetCredentials, internetSettingsStore.permitsServiceAccess,
+        if reason == .deviceCredentialRejected { recoverRejectedInternetCredential() }
+    }
+
+    func recoverRejectedInternetCredential() {
+        guard hasInternetCredentials, internetSettingsStore.permitsServiceAccess,
               internetSettingsStore.fixedWorkerOrigin != nil else { return }
         internetSettingsStore.rejectCurrentCredential()
         internetCredentialState = .missing
