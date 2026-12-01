@@ -59,6 +59,29 @@ struct AccountDirectCallTests {
         #expect(model.activeGroupID == nil)
     }
 
+    @Test func expiredRecipientProofDoesNotReportAnotherRecipient() throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let author = try fixture.peer("alice-phone", account: "a")
+        let recipient = try fixture.peer("bob-phone", account: "b")
+        try fixture.introduce(recipient, to: author)
+        author.viewModel.disconnect()
+        let contact = try #require(author.viewModel.savedRemoteUsers.first)
+        try #require(author.viewModel.selectUser(contact.id, connectIfIdle: false))
+        let url = try #require(author.viewModel.makeSelectedGroupInviteURL())
+
+        let expired = try fixture.peer("bob-old-phone", account: "b", at: Date().addingTimeInterval(-3600))
+        let model = expired.viewModel
+        let principal = try #require(recipient.viewModel.localAccountPrincipal)
+        try #require(model.localAccountPrincipal == principal)
+        let signer = try model.internetSettingsStore.invitationSigner(memberID: model.localMemberIdentity.memberID)
+        try #require(signer.principal == nil)
+        let snapshot = expired.groupStore.snapshot
+        #expect(throws: GroupInviteTokenError.accountVerificationRequired) { try model.acceptInviteURL(url) }
+        #expect(model.groupErrorMessage == "Internet calling must be set up before you can open this invitation.")
+        #expect(expired.groupStore.snapshot == snapshot)
+        #expect(model.activeGroupID == nil)
+    }
+
     @Test func onlyTheOtherAccountCanEnrollADeviceAndRemovalEndsTheAccountCall() throws {
         let testFixture = AccountCallFixture(); defer { testFixture.disconnect() }
         let firstPeer = try testFixture.peer("a", account: "a"), secondPeer = try testFixture.peer("b", account: "b")

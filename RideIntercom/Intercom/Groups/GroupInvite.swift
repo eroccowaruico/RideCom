@@ -132,10 +132,11 @@ struct GroupInviteToken: Codable, Equatable {
         guard !isExpired(now: now) else { throw GroupInviteTokenError.expired }
         let inviter = try verifyInviterProof(trust: trust, now: Date(timeIntervalSince1970: now))
         if let recipientAccount {
-            guard signer.principal == recipientAccount else { throw GroupInviteTokenError.wrongRecipient }
             guard inviter.principal == grant.context.inviterAccount else {
                 throw GroupInviteTokenError.invalidSignature
             }
+            guard let principal = signer.principal else { throw GroupInviteTokenError.accountVerificationRequired }
+            guard principal == recipientAccount else { throw GroupInviteTokenError.wrongRecipient }
         }
         let receipt = try DirectInvitationReceipt.make(
             grant: grant, signer: signer, inviteeMemberID: signer.memberID, displayName: displayName)
