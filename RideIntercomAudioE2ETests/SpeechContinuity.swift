@@ -58,12 +58,19 @@ struct SpeechContinuity: Codable, Sendable {
         let fineOffset = refineOffset(max(0, offset * 10 - 15)...latest, reference: repeated,
                                       referenceRate: referenceRate, output: output, outputRate: outputRate)
         let sampleOffset = Int(Double(fineOffset) * referenceRate / 1000)
-        let referenceRMS = rms(Array(repeated.dropFirst(sampleOffset)), rate: referenceRate)
+        let referenceRMS = rms(repeated, rate: referenceRate, firstSample: sampleOffset)
         let outputRMS = rms(output, rate: outputRate)
-        let length = min(out.count, outputRMS.count, referenceRMS.count)
-        let activeThreshold = (referenceRMS.max() ?? 0) * 0.08
-        let active = (0..<length).map { referenceRMS[$0] > activeThreshold }
-        let (activeCount, missingBins) = missingSpeech(referenceRMS: referenceRMS, outputRMS: outputRMS, active: active)
+        let active = activeBins(referenceRMS, count: min(out.count, outputRMS.count))
+        // Keep steady-state RMS bins on the reference clock. Startup traces
+        // retain the first output sample so an opening dropout stays visible.
+        let leadMilliseconds = startsAtBeginning ? 0 : (10 - fineOffset % 10) % 10
+        let missingReference = leadMilliseconds == 0 ? referenceRMS : rms(repeated, rate: referenceRate,
+            firstSample: Int(Double(fineOffset + leadMilliseconds) * referenceRate / 1000))
+        let missingOutput = leadMilliseconds == 0 ? outputRMS : rms(output, rate: outputRate,
+            firstSample: Int(Double(leadMilliseconds) * outputRate / 1000))
+        let missingActive = activeBins(missingReference, count: min(out.count, missingOutput.count))
+        let (activeCount, missingBins) = missingSpeech(
+            referenceRMS: missingReference, outputRMS: missingOutput, active: missingActive)
         let missingCount = missingBins.reduce(0) { $0 + $1.count }
         let longest = missingBins.map(\.count).max() ?? 0
         let windows = matchedWindows(reference: ref, output: out, active: active, offset: offset)
@@ -76,7 +83,8 @@ struct SpeechContinuity: Codable, Sendable {
             longestMissingSeconds: Double(longest) / 100, activeSeconds: Double(activeCount) / 100,
             windows: windows, missingIntervals: missingBins.map {
                 MissingInterval(
-                    startSeconds: Double($0.lowerBound) / 100, endSeconds: Double($0.upperBound) / 100
+                    startSeconds: Double(leadMilliseconds + $0.lowerBound * 10) / 1000,
+                    endSeconds: Double(leadMilliseconds + $0.upperBound * 10) / 1000
                 )
             }
         )
@@ -107,15 +115,22 @@ struct SpeechContinuity: Codable, Sendable {
     }
 
     // 10 ms RMS bins distinguish reference pauses from newly missing speech.
-    private static func rms(_ samples: [Float], rate: Double, binsPerSecond: Double = 100) -> [Float] {
-        let count = Int(Double(samples.count) * binsPerSecond / rate)
+    private static func rms(
+        _ samples: [Float], rate: Double, binsPerSecond: Double = 100, firstSample: Int = 0
+    ) -> [Float] {
+        let count = Int(Double(samples.count - firstSample) * binsPerSecond / rate)
         return (0..<count).map { index in
             // Each boundary belongs to the original clock. Truncating a
             // 44.1-sample millisecond to 44 every time drifts 45 ms in 20 s.
-            let start = Int(Double(index) * rate / binsPerSecond)
-            let end = min(samples.count, max(start + 1, Int(Double(index + 1) * rate / binsPerSecond)))
+            let start = firstSample + Int(Double(index) * rate / binsPerSecond)
+            let end = min(samples.count, max(start + 1, firstSample + Int(Double(index + 1) * rate / binsPerSecond)))
             return sqrt(samples[start..<end].reduce(0) { $0 + $1 * $1 } / Float(end - start))
         }
+    }
+
+    private static func activeBins(_ referenceRMS: [Float], count: Int) -> [Bool] {
+        let threshold = (referenceRMS.max() ?? 0) * 0.08
+        return referenceRMS.prefix(count).map { $0 > threshold }
     }
 
     // Refine the ONE global offset using a 1 ms energy envelope. A native
@@ -210,6 +225,26 @@ extension AudioE2ETests {
             output: dropped, outputRate: 48_000, startsAtBeginning: true)
         XCTAssertGreaterThan(missing.longestMissingSeconds, 0.06)
         XCTAssertTrue(missing.missingIntervals.allSatisfy { $0.startSeconds >= 0.1 && $0.endSeconds <= 0.2 })
+    }
+
+    func testContinuityMeasuresTheSameGapFromDifferentRecordingStarts() throws {
+        let reference = try SpeechFileInput(name: "reply-ja").samples
+        let samplesPerMillisecond = 48
+        let fixtureStart = 7_532 * samplesPerMillisecond
+        let gapStart = 9_158 * samplesPerMillisecond
+        var recording = (0..<576_000).map { reference[(fixtureStart + $0) % reference.count] }
+        for index in gapStart..<(gapStart + 80 * samplesPerMillisecond) { recording[index] = 0 }
+
+        for startMilliseconds in [0, 1, 2, 4, 6, 8, 9] {
+            let measurement = SpeechContinuity.measure(reference: reference, referenceRate: 48_000,
+                output: Array(recording.dropFirst(startMilliseconds * samplesPerMillisecond)), outputRate: 48_000)
+            XCTAssertFalse(measurement.passed)
+            XCTAssertEqual(measurement.longestMissingSeconds, 0.08, accuracy: 0.001)
+            let gap = try XCTUnwrap(measurement.missingIntervals.first)
+            XCTAssertEqual(measurement.missingIntervals.count, 1)
+            XCTAssertEqual(gap.startSeconds + measurement.referenceOffsetSeconds, 16.69, accuracy: 0.001)
+            XCTAssertEqual(gap.endSeconds + measurement.referenceOffsetSeconds, 16.77, accuracy: 0.001)
+        }
     }
 
     func testContinuityRejectsGapsRepeatsAndMissingSpeech() throws {
