@@ -151,10 +151,15 @@ extension AccountDirectCallTests {
         let original = firstPeer.groupStore.snapshot
         try firstPeer.viewModel.saveInternetConnection(
             url: "https://account.test", token: "manual-without-account-identity")
-        #expect(firstPeer.viewModel.localAccountPrincipal == nil)
-        #expect(!firstPeer.viewModel.selectUser(user.id))
+        let model = firstPeer.viewModel
+        try #require(model.hasInternetCredentials && model.localAccountPrincipal == nil)
+        #expect(!model.needsInternetEnrollment)
+        let connections = firstPeer.callSession.connectCallCount
+        #expect(!model.selectUser(user.id))
         #expect(firstPeer.groupStore.snapshot == original)
-        #expect(firstPeer.viewModel.groupErrorMessage?.contains("Verify your account") == true)
+        #expect(firstPeer.callSession.connectCallCount == connections)
+        #expect(model.activeGroupID == nil)
+        #expect(model.groupErrorMessage == "The call could not be started.")
     }
 
     @Test(arguments: ["current", "signed-out", "manual"])
