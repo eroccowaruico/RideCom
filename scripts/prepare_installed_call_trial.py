@@ -75,11 +75,7 @@ def check_device(device: str) -> tuple[dict[str, str | None], int]:
     return report, 1 if 'missing' in report.values() else 0
 
 
-def verify_runner_provisioning(runner: Path, device: str) -> None:
-    hardware = read_device_info(device, 'details').get('hardwareProperties')
-    udid = hardware.get('udid') if isinstance(hardware, dict) else None
-    if not isinstance(udid, str) or not udid:
-        raise RunnerUnavailableError('Cannot read the target device')
+def verify_runner_provisioning(runner: Path, device: str | None) -> None:
     try:
         decoded = subprocess.run(
             ['/usr/bin/security', 'cms', '-D', '-i', str(runner / 'embedded.mobileprovision')],
@@ -97,6 +93,12 @@ def verify_runner_provisioning(runner: Path, device: str) -> None:
         expiration = expiration.replace(tzinfo=timezone.utc)
     if expiration <= datetime.now(timezone.utc):
         raise RunnerUnavailableError('The iPhoneOS test runner provisioning profile has expired')
+    if device is None:
+        return
+    hardware = read_device_info(device, 'details').get('hardwareProperties')
+    udid = hardware.get('udid') if isinstance(hardware, dict) else None
+    if not isinstance(udid, str) or not udid:
+        raise RunnerUnavailableError('Cannot read the target device')
     if udid.casefold() not in {value.casefold() for value in devices}:
         raise RunnerUnavailableError('The iPhoneOS test runner provisioning profile does not include the target device')
 
@@ -126,8 +128,7 @@ def verify_runner(products: Path, device: str | None = None) -> None:
     expected = f'@objc {test_bundle.stem}.{SELECTOR.replace("/", ".")}() '.encode()
     if not any(name.startswith(expected) for name in names.stdout.splitlines()):
         raise RunnerUnavailableError('The iPhoneOS test runner does not contain the required test')
-    if device is not None:
-        verify_runner_provisioning(runner, device)
+    verify_runner_provisioning(runner, device)
 
 
 def prepare(source: Path, destination: Path, trial_id: UUID, *, device: str | None = None) -> None:

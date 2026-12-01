@@ -52,12 +52,13 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         self.test_bundle.mkdir(parents=True)
         self.write_source()
         original = self.source.read_bytes()
-        run.side_effect = self.verified_runner_responses()
+        run.side_effect = self.provisioning_responses(datetime(2099, 1, 1), ['synthetic-hardware-udid'])[:-1]
         installed_trial.prepare(self.source, self.destination, self.trial)
-        signature_call, symbols_call, demangle_call = run.call_args_list
+        signature_call, symbols_call, demangle_call, profile_call = run.call_args_list
         self.assertIn(str(self.runner), signature_call.args[0])
         self.assertIn(str(self.test_bundle / self.test_bundle.stem), symbols_call.args[0])
         self.assertEqual(demangle_call.kwargs['input'], b'synthetic symbols')
+        self.assertEqual(profile_call.args[0][:3], ['/usr/bin/security', 'cms', '-D'])
         self.assertTrue(all(call.kwargs['capture_output'] for call in run.call_args_list))
         result = plistlib.loads(self.destination.read_bytes())
         target, = result['TestConfigurations'][0]['TestTargets']
@@ -115,7 +116,7 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         self.test_bundle.mkdir(parents=True)
         self.write_source()
         original = self.source.read_bytes()
-        run.side_effect = self.verified_runner_responses()
+        run.side_effect = self.provisioning_responses(datetime(2099, 1, 1), ['synthetic-hardware-udid'])[:-1]
         with self.assertRaises(FileExistsError):
             installed_trial.prepare(self.source, self.source, self.trial)
         self.assertEqual(self.source.read_bytes(), original)
@@ -127,7 +128,7 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         run.side_effect = self.provisioning_responses(datetime(2099, 1, 1), ['synthetic-hardware-udid'])
         installed_trial.prepare(self.source, self.destination, self.trial, device='synthetic-destination')
         self.assertTrue(self.destination.is_file())
-        detail_call, profile_call = run.call_args_list[-2:]
+        profile_call, detail_call = run.call_args_list[-2:]
         self.assertEqual(profile_call.args[0], [
             '/usr/bin/security', 'cms', '-D', '-i', str(self.runner / 'embedded.mobileprovision'),
         ])
@@ -137,12 +138,12 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
 
     def provisioning_responses(self, expiration: datetime, devices: list[str]) -> list:
         return self.verified_runner_responses() + [
-            subprocess.CompletedProcess([], 0, json.dumps({
-                'result': {'hardwareProperties': {'udid': 'SYNTHETIC-HARDWARE-UDID'}},
-            }), 'synthetic-device-error'),
             subprocess.CompletedProcess([], 0, plistlib.dumps({
                 'ExpirationDate': expiration, 'ProvisionedDevices': devices,
             }), b'synthetic-profile-error'),
+            subprocess.CompletedProcess([], 0, json.dumps({
+                'result': {'hardwareProperties': {'udid': 'SYNTHETIC-HARDWARE-UDID'}},
+            }), 'synthetic-device-error'),
         ]
 
     @patch('scripts.prepare_installed_call_trial.subprocess.run')
@@ -160,14 +161,23 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
                 self.assertFalse(self.destination.exists())
 
     @patch('scripts.prepare_installed_call_trial.subprocess.run')
+    def test_refuses_expired_profile_without_a_connected_device(self, run: Mock) -> None:
+        self.test_bundle.mkdir(parents=True)
+        self.write_source()
+        run.side_effect = self.provisioning_responses(datetime(2000, 1, 1), ['synthetic-hardware-udid'])[:-1]
+        with self.assertRaisesRegex(ValueError, 'profile has expired'):
+            installed_trial.prepare(self.source, self.destination, self.trial)
+        self.assertFalse(self.destination.exists())
+
+    @patch('scripts.prepare_installed_call_trial.subprocess.run')
     def test_refuses_unreadable_device_or_profile_without_echoing_details(self, run: Mock) -> None:
         self.test_bundle.mkdir(parents=True)
         self.write_source()
         verified_runner = self.verified_runner_responses()
-        hardware = self.provisioning_responses(datetime(2099, 1, 1), [])[-2]
+        profile = self.provisioning_responses(datetime(2099, 1, 1), ['synthetic-hardware-udid'])[-2]
         for responses, message in [
-            ([subprocess.TimeoutExpired('synthetic-private-device', 1)], 'Cannot read the target device'),
-            ([hardware, subprocess.CompletedProcess([], 0, b'synthetic-private-profile', b'')],
+            ([profile, subprocess.TimeoutExpired('synthetic-private-device', 1)], 'Cannot read the target device'),
+            ([subprocess.CompletedProcess([], 0, b'synthetic-private-profile', b'')],
              'Cannot read the iPhoneOS test runner provisioning profile'),
         ]:
             with self.subTest(message=message):
