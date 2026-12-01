@@ -117,3 +117,4 @@ Archive	2730	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	2690	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2690ビルドで本番試験の残る準備を選ぶ
 Archive	2740	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,740コミットの区切りでiOS Build 2959を標準保存先へ作る
 Xcode	2695	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2695ビルドでXcodeの共有設定と追加テストを照合する
+重要度	2700	進行中	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2700ビルドで背景待機と本番受入の優先順を照合する
