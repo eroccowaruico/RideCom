@@ -62,6 +62,21 @@ class StagedAuditTests(unittest.TestCase):
         self.assertEqual(self.check(1), {'state': 'review', 'signals': [
             'opaque', 'sensitive-file']})
 
+    def test_batch_handles_empty_binary_and_multiline_objects(self) -> None:
+        self.stage('01-empty', b'')
+        self.stage('02-binary', b'\x00\xff\n' + b'ignored content')
+        self.stage('03-text', b'\n\ncontact: ' + EMAIL.encode() + b'\n\n')
+        self.stage('04-copy', b'\n\ncontact: ' + EMAIL.encode() + b'\n\n')
+        expected = {'state': 'review', 'signals': ['opaque', 'personal-data']}
+        self.assertEqual(self.check(1), expected)
+        self.commit()
+        self.assertEqual(self.check(1, '--project'), expected)
+
+    def test_batch_with_missing_staged_object_is_unavailable(self) -> None:
+        self.stage('present', b'safe content')
+        self.git('update-index', '--add', '--cacheinfo', '100644', 'f' * 40, 'missing')
+        self.assertEqual(self.check(2), {'state': 'unavailable', 'signals': []})
+
     def test_project_covers_unchanged_files_and_keeps_worktree_out_of_release(self) -> None:
         self.stage('unchanged.md', b'contact: ' + EMAIL.encode())
         self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid',

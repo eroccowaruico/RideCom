@@ -10,6 +10,7 @@ from collections.abc import Iterator, Sequence
 from typing import Literal, TypedDict
 
 MAX_BYTES = 2 * 1024 * 1024
+BATCH_BYTES = 4 * MAX_BYTES
 # Flags are review signals. Unknown formats and operational controls need separate evidence.
 PATTERNS = {
     'private-key': re.compile(rb'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----'),
@@ -35,14 +36,15 @@ class Report(ReportDetails):
     state: Literal['empty', 'review', 'checked', 'matches', 'changed', 'unavailable']
 
 
-def git(*args: str | bytes) -> bytes:
+def git(*args: str | bytes, requests: bytes | None = None) -> bytes:
     # No inherited tokens, tracing, replacement objects, external diff or lazy network fetch.
     return subprocess.run(
         ['/usr/bin/git', '--no-replace-objects', '-c', 'core.fsmonitor=false', *args],
         env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'GIT_CONFIG_NOSYSTEM': '1',
              'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_ALLOW_PROTOCOL': '', 'GIT_NO_LAZY_FETCH': '1',
              'GIT_TERMINAL_PROMPT': '0', 'GIT_OPTIONAL_LOCKS': '0'},
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        input=requests, stdin=subprocess.DEVNULL if requests is None else None,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         check=True, timeout=30).stdout
 
 
@@ -105,9 +107,72 @@ def area(path: bytes) -> str:
             b'RideIntercomWatchUITests': 'tests'}.get(top, 'other')
 
 
+def resolve_blob_sizes(blobs: dict[bytes, int | None]) -> dict[bytes, int]:
+    sizes = {oid: size for oid, size in blobs.items() if size is not None}
+    unknown = [oid for oid, size in blobs.items() if size is None]
+    if unknown:
+        response = git('cat-file', '--batch-check', requests=b'\n'.join(unknown) + b'\n')
+        for oid, row in zip(unknown, response.splitlines(), strict=True):
+            prefix = oid + b' blob '
+            size = row[len(prefix):]
+            if not row.startswith(prefix) or not size.isdigit():
+                raise ValueError
+            sizes[oid] = int(size)
+    return sizes
+
+
+def read_blob_batch(batch: dict[bytes, int]) -> Iterator[bytes]:
+    response = git('cat-file', '--batch', requests=b'\n'.join(batch) + b'\n')
+    offset = 0
+    for oid, size in batch.items():
+        header = oid + b' blob ' + str(size).encode() + b'\n'
+        if not response.startswith(header, offset):
+            raise ValueError
+        start = offset + len(header)
+        end = start + size
+        if response[end:end + 1] != b'\n':
+            raise ValueError
+        yield response[start:end]
+        offset = end + 1
+    if offset != len(response):
+        raise ValueError
+
+
+def inspect_blobs(blobs: dict[bytes, int | None], signals: set[str]) -> None:
+    batch: dict[bytes, int] = {}
+    batch_size = 0
+
+    def inspect(batch: dict[bytes, int]) -> None:
+        for blob in read_blob_batch(batch):
+            try:
+                blob.decode('utf-8')
+            except UnicodeDecodeError:
+                signals.add('opaque')
+                continue
+            if b'\0' in blob:
+                signals.add('opaque')
+                continue
+            detect(blob, signals)
+
+    for oid, size in resolve_blob_sizes(blobs).items():
+        if size > MAX_BYTES:
+            signals.add('opaque')
+            continue
+        entry_size = size + len(oid) + 32
+        if batch_size + entry_size > BATCH_BYTES:
+            inspect(batch)
+            batch.clear()
+            batch_size = 0
+        batch[oid] = size
+        batch_size += entry_size
+    if batch:
+        inspect(batch)
+
+
 def inspect_snapshot(option: str | None, revisions: Sequence[str]) -> Report:
     signals: set[str] = set()
     changes: dict[str, set[str]] = {}
+    blobs: dict[bytes, int | None] = {}
     seen = False
     for path, mode, oid, status, size in snapshot_entries(option, revisions):
         seen = True
@@ -125,21 +190,8 @@ def inspect_snapshot(option: str | None, revisions: Sequence[str]) -> Report:
             continue
         if not re.fullmatch(rb'[a-f0-9]{40}|[a-f0-9]{64}', oid):
             raise ValueError
-        if size is None:
-            size = int(git('cat-file', '-s', oid))
-        if size > MAX_BYTES:
-            signals.add('opaque')
-            continue
-        blob = git('cat-file', 'blob', oid)
-        try:
-            blob.decode('utf-8')
-        except UnicodeDecodeError:
-            signals.add('opaque')
-            continue
-        if b'\0' in blob:
-            signals.add('opaque')
-            continue
-        detect(blob, signals)
+        blobs[oid] = size
+    inspect_blobs(blobs, signals)
     report: Report = {'state': 'empty' if not seen else 'review' if signals else 'checked',
                       'signals': sorted(signals)}
     if option == '--changes':
