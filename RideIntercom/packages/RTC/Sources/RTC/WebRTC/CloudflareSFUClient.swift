@@ -54,7 +54,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             }
             source.yield(.iceServers(ice.iceServers))
             source.yield(.connected)
-        } catch { await fail(error, generation: generation, step: String(localized: "ICE preparation")) }
+        } catch { await failStartup(error, generation: generation, step: String(localized: "ICE preparation")) }
     }
     public func disconnect() async { await disconnect(generation: UUID()) }
     private func disconnect(generation: UUID) async {
@@ -104,7 +104,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             source.yield(.answer(.init(kind: .answer, sdp: description.sdp), from: Self.sfuID))
             currentLease = lease
             startRenewing(request, generation: generation)
-        } catch { await fail(error, generation: generation, step: String(localized: "Call join")) }
+        } catch { await failStartup(error, generation: generation, step: String(localized: "Call join")) }
     }
 
     public func startPublishing() async {
@@ -120,7 +120,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             localChannels += result.channels
             source.yield(.dataChannels(localChannels))
             startSocket(request, id: sessionID, generation: generation)
-        } catch { await fail(error, generation: generation) }
+        } catch { await failStartup(error, generation: generation) }
     }
     public func sendApplicationData(_ message: ApplicationDataMessage, to peerID: PeerID?) async {
         guard peerID == nil, let socket else { return }
@@ -250,12 +250,6 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
         case (_, Failure.accountInUse):
             source.yield(.blocked(.manualRecovery(message)))
         case (_, Failure.servicePaused): source.yield(.failed(message))
-        case (let step?, Failure.rateLimited(let seconds)):
-            let cleanup = UUID()
-            await disconnect(generation: cleanup)
-            guard self.generation == cleanup else { return }
-            source.yield(.failed("\(step) · HTTP 429", retryAfter: seconds))
-            return
         case (let step?, Failure.http(let code)): source.yield(.failed("\(step) · HTTP \(code)"))
         default: source.yield(.failed(step.map { "\($0) · \(message)" } ?? message))
         }
@@ -264,6 +258,18 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
 }
 
 private extension CloudflareRealtimeSignalingClient {
+    func failStartup(_ error: Error, generation: UUID, step: String? = nil) async {
+        guard self.generation == generation else { return }
+        guard let failure = error as? Failure, let seconds = failure.rateLimitWait else {
+            await fail(error, generation: generation, step: step)
+            return
+        }
+        let cleanup = UUID()
+        await disconnect(generation: cleanup)
+        guard self.generation == cleanup else { return }
+        source.yield(.failed(step.map { "\($0) · HTTP 429" } ?? failure.description, retryAfter: seconds))
+    }
+
     func startRenewing(_ request: WebRTCSignalingConnectRequest, generation: UUID) {
         renewalTask = Task { [weak self] in
             while !Task.isCancelled, let lease = await self?.currentLease {

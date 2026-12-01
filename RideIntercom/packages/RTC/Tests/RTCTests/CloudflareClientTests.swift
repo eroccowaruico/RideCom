@@ -328,6 +328,7 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
             (request.httpMethod == "GET" && Self.rejectedStage == "status" && path == "/api/status")
                 || (request.httpMethod == "POST" && (Self.rejectedStage == "ice" && path.contains("/ice/")
                     || Self.rejectedStage == "join" && path.hasSuffix("/join")
+                    || Self.rejectedStage == "publish" && path.hasSuffix("/publish")
                     || Self.rejectedStage == "firstRenewal" && renewing && renewals == 1))
         }
         let status =
@@ -374,7 +375,6 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
         }
         return captured
     }
-
     private func data(path: String, sessionID: String, rejected: Bool) -> Data {
         let missingAnswer = Self.lock.withLock { Self.missingAnswer }
         let answer = missingAnswer ? "" : ",\"sessionDescription\":{\"type\":\"answer\",\"sdp\":\"answer\"}"

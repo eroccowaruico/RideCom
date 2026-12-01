@@ -111,3 +111,4 @@ Xcode	2655	完了	docs/development/history/バックログの優先順位と進�
 Archive	2710	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,710コミットの区切りでiOS Build 2937を標準保存先へ作る
 Archive	2720	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,720コミットの区切りでiOS Build 2946を標準保存先へ作る
 Xcode	2675	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2675ビルドで発信と通知のXcodeテスト登録を照合する
+小規模バグ	2730	進行中	docs/validation/history/Cloudflare検証.md	配信開始で頻度制限を受けたときも待機する
