@@ -84,6 +84,9 @@ extension IntercomViewModel {
         guard !token.isExpired(now: now) else {
             throw GroupInviteTokenError.expired
         }
+        if token.recipientAccount != nil, localAccountPrincipal == nil {
+            throw GroupInviteTokenError.accountVerificationRequired
+        }
         guard token.isAddressed(to: localMemberIdentity.memberID, principal: localAccountPrincipal) else {
             throw GroupInviteTokenError.wrongRecipient
         }

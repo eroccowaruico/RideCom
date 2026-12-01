@@ -3134,6 +3134,17 @@
         }
       }
     },
+    "Internet calling must be set up before you can open this invitation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この招待を開くには、インターネット通話の端末登録が必要です。"
+          }
+        }
+      }
+    },
     "Internet Connection" : {
       "extractionState" : "manual",
       "localizations" : {

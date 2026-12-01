@@ -37,6 +37,28 @@ struct AccountDirectCallTests {
         #expect(thirdPeer.groupStore.snapshot == snapshot)
     }
 
+    @Test func accountInvitationWithoutDeviceRegistrationDoesNotReportAnotherRecipient() throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let author = try fixture.peer("alice-phone", account: "a")
+        let recipient = try fixture.peer("bob-phone", account: "b")
+        let authorModel = author.viewModel
+        try fixture.introduce(recipient, to: author)
+        authorModel.disconnect()
+        let contact = try #require(authorModel.savedRemoteUsers.first)
+        try #require(authorModel.selectUser(contact.id, connectIfIdle: false))
+        let url = try #require(authorModel.makeSelectedGroupInviteURL())
+
+        let unregistered = AppTestSupport.makeHarness(groups: [], localMemberID: "bob-new-phone")
+        let model = unregistered.viewModel
+        defer { model.disconnect() }
+        try #require(model.hasCurrentAccountAccess && model.localAccountPrincipal == nil)
+        let snapshot = unregistered.groupStore.snapshot
+        #expect(throws: GroupInviteTokenError.accountVerificationRequired) { try model.acceptInviteURL(url) }
+        #expect(model.groupErrorMessage == "Internet calling must be set up before you can open this invitation.")
+        #expect(unregistered.groupStore.snapshot == snapshot)
+        #expect(model.activeGroupID == nil)
+    }
+
     @Test func onlyTheOtherAccountCanEnrollADeviceAndRemovalEndsTheAccountCall() throws {
         let testFixture = AccountCallFixture(); defer { testFixture.disconnect() }
         let firstPeer = try testFixture.peer("a", account: "a"), secondPeer = try testFixture.peer("b", account: "b")

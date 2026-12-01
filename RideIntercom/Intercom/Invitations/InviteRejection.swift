@@ -40,6 +40,8 @@ enum InviteRejection: String {
         case .unsupportedVersion:
             "This invitation uses a different app version. Update RideCom and ask for a new invitation."
         case .unverified: "This invitation could not be verified. Ask the sender for a new invitation."
+        case .accountVerificationRequired:
+            "Internet calling must be set up before you can open this invitation."
         case .wrongRecipient: "This call invitation is addressed to another rider."
         case .incompatibleCall: "This invitation cannot change an individual call into a group."
         case .activeGroupKeyChanged: "This invitation changes the active group key. Disconnect before opening it again."
