@@ -179,13 +179,9 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
                     return false
                 }
                 let remaining = continuation ?? lease.expiresAt / 1000 - Date().timeIntervalSince1970
-                let retryable = switch error {
-                case Failure.servicePaused: true
-                case Failure.http(let code): (500..<600).contains(code)
-                default: error is URLError
-                }
-                guard retryable, remaining > delay else { await fail(error, generation: generation); return false }
-                try? await Task.sleep(for: .seconds(delay))
+                guard let wait = Failure.renewalDelay(after: error, backoff: delay), remaining > wait
+                else { await fail(error, generation: generation); return false }
+                try? await Task.sleep(for: .seconds(wait))
                 delay = min(10, delay * 2)
             }
         }

@@ -3,10 +3,20 @@ import Foundation
 extension CloudflareRealtimeSignalingClient {
     enum Failure: Error, LocalizedError {
         case invalidConfiguration, invalidResponse, accountInUse, deviceCredentialRejected
-        case peerSnapshotChanged, servicePaused, http(Int)
+        case peerSnapshotChanged, servicePaused, rateLimited(retryAfter: Int), http(Int)
 
         init(httpStatus: Int) {
             self = httpStatus == 401 ? .deviceCredentialRejected : .http(httpStatus)
+        }
+
+        static func renewalDelay(after error: Error, backoff: Double) -> Double? {
+            switch error {
+            case Failure.rateLimited(let retryAfter): max(backoff, Double(retryAfter))
+            case Failure.servicePaused: backoff
+            case Failure.http(let code) where (500..<600).contains(code): backoff
+            case is URLError: backoff
+            default: nil
+            }
         }
 
         var errorDescription: String? { description }
@@ -20,6 +30,7 @@ extension CloudflareRealtimeSignalingClient {
             case .peerSnapshotChanged: "Cloudflare peer snapshot changed"
             case .servicePaused: String(localized: "Internet calling is paused.")
             case .deviceCredentialRejected: "Device credential rejected"
+            case .rateLimited: "Cloudflare Worker rejected request (HTTP 429)"
             case .http(let code): "Cloudflare Worker rejected request (HTTP \(code))"
             }
         }

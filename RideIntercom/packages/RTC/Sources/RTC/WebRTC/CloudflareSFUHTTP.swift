@@ -99,14 +99,7 @@ extension CloudflareRealtimeSignalingClient {
                     throw Failure.invalidResponse
                 }
                 if (200..<300).contains(response.statusCode) { return data }
-                let code = data.count <= 32768 ? (try? JSONDecoder().decode(Rejection.self, from: data))?.code : nil
-                switch (response.statusCode, code) {
-                case (409, "account_in_use"): throw Failure.accountInUse
-                case (403, "peer_snapshot_changed") where request.url?.path.hasSuffix("/pull") == true:
-                    throw Failure.peerSnapshotChanged
-                case (503, "call_service_paused"): throw Failure.servicePaused
-                default: throw Failure(httpStatus: response.statusCode)
-                }
+                throw rejection(for: response, body: data, path: request.url?.path)
             } catch let error as URLError
                 where retryConnectionLoss && error.code == .networkConnectionLost && retries < 2 {
                 // Pull reconciles the requested subscriptions idempotently. A lost
@@ -117,6 +110,21 @@ extension CloudflareRealtimeSignalingClient {
                 try await Task.sleep(for: .milliseconds(retries * 100))
             }
         }
+    }
+
+    private static func rejection(for response: HTTPURLResponse, body: Data, path: String?) -> Failure {
+        let code = body.count <= 32768 ? (try? JSONDecoder().decode(Rejection.self, from: body))?.code : nil
+        switch (response.statusCode, code) {
+        case (409, "account_in_use"): return .accountInUse
+        case (403, "peer_snapshot_changed") where path?.hasSuffix("/pull") == true: return .peerSnapshotChanged
+        case (503, "call_service_paused"): return .servicePaused
+        case (429, "api_rate_limited") where path?.hasSuffix("/renew") == true:
+            if let value = response.value(forHTTPHeaderField: "Retry-After"), let seconds = Int(value), seconds > 0 {
+                return .rateLimited(retryAfter: seconds)
+            }
+        default: break
+        }
+        return .init(httpStatus: response.statusCode)
     }
 }
 

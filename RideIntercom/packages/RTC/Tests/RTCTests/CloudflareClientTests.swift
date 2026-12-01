@@ -149,21 +149,27 @@ struct CloudflareClientTests {
         #expect(failed.withLock { $0 })
         await client.disconnect()
     }
-    @Test(arguments: [false, true])
-    func temporaryRenewalFailureKeepsTheExistingSessionAndRetries(paused: Bool) async throws {
-        SFUHTTPStub.reset(transient: true, rejectedStage: paused ? "firstRenewal" : nil,
-                          rejectedStatus: 503, rejectedCode: "call_service_paused")
+    @Test(arguments: [nil, "call_service_paused", "api_rate_limited"] as [String?])
+    func temporaryRenewalFailureKeepsTheExistingSessionAndRetries(code: String?) async throws {
+        let limited = code == "api_rate_limited"
+        SFUHTTPStub.reset(transient: true, rejectedStage: code == nil ? nil : "firstRenewal",
+                          rejectedStatus: limited ? 429 : 503, rejectedCode: code ?? "",
+                          retryAfter: limited ? "2" : nil)
         let client = makeClient()
         await client.connect(try request())
         await client.sendOffer(.init(kind: .offer, sdp: "audio-offer"), to: .init(rawValue: "cloudflare-sfu"))
-        // A third renewal proves the recovered session entered its next renewal cycle.
-        let calls = await SFUHTTPStub.waitForRequests { calls in
-            calls.filter { $0.url?.path.hasSuffix("/renew") == true }.count >= 3
+        let calls = await SFUHTTPStub.waitForRequests {
+            $0.filter { $0.url?.path.hasSuffix("/renew") == true }.count >= 3
+                || $0.contains { $0.httpMethod == "DELETE" }
         }
-        #expect(calls.filter { $0.url?.path.hasSuffix("/join") == true }.count == 1)
-        #expect(calls.filter { $0.url?.path.hasSuffix("/renew") == true }.count >= 3)
-        #expect(!calls.contains { $0.httpMethod == "DELETE" })
         await client.disconnect()
+        let renewals = calls.filter { $0.url?.path.hasSuffix("/renew") == true }
+        #expect(calls.filter { $0.url?.path.hasSuffix("/join") == true }.count == 1)
+        #expect(renewals.count >= 3)
+        #expect(Set(renewals.compactMap { $0.url?.path }).count == 1)
+        #expect(!calls.contains { $0.httpMethod == "DELETE" })
+        let times = SFUHTTPStub.renewalTimes
+        if limited && times.count >= 2 { #expect(times[0].duration(to: times[1]) >= .seconds(2)) }
     }
 
     @Test func cancelledReconnectCannotIssueCredentialsAfterOldCleanupFinishes() async throws {
@@ -265,6 +271,8 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var recorded: [URLRequest] = []
     static var requests: [URLRequest] { lock.withLock { recorded } }
+    nonisolated(unsafe) private static var recordedRenewalTimes: [ContinuousClock.Instant] = []
+    static var renewalTimes: [ContinuousClock.Instant] { lock.withLock { recordedRenewalTimes } }
     static func waitForRequests(_ ready: ([URLRequest]) -> Bool) async -> [URLRequest] {
         let deadline = ContinuousClock.now.advanced(by: .seconds(10))
         var calls = requests
@@ -279,17 +287,20 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var rejectedStage: String?
     nonisolated(unsafe) private static var rejectedStatus = 409
     nonisolated(unsafe) private static var rejectedCode = "account_in_use"
+    nonisolated(unsafe) private static var retryAfter: String?
     nonisolated(unsafe) private static var missingAnswer = false
     static func reset(
         transient: Bool = false, delayFirstDelete: Bool = false,
         rejectedStage: String? = nil, rejectedStatus: Int = 409, rejectedCode: String = "account_in_use",
-        missingAnswer: Bool = false
+        missingAnswer: Bool = false, retryAfter: String? = nil
     ) {
         lock.withLock {
-            recorded = []; self.transient = transient; self.delayFirstDelete = delayFirstDelete
+            recorded = []; recordedRenewalTimes = []
+            self.transient = transient; self.delayFirstDelete = delayFirstDelete
             self.rejectedStage = rejectedStage
             self.rejectedStatus = rejectedStatus
             self.rejectedCode = rejectedCode
+            self.retryAfter = retryAfter
             self.missingAnswer = missingAnswer
         }
     }
@@ -302,12 +313,13 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
             return
         }
         let path = url.path
+        let renewing = path.hasSuffix("/renew")
         let renewals = Self.lock.withLock {
             Self.recorded.append(captured)
-            return Self.recorded.filter { $0.url?.path.hasSuffix("/renew") == true }.count
+            if renewing { Self.recordedRenewalTimes.append(.now) }
+            return Self.recordedRenewalTimes.count
         }
         let transient = Self.lock.withLock { Self.transient }
-        let renewing = path.hasSuffix("/renew")
         let rejected = Self.lock.withLock {
             (request.httpMethod == "GET" && Self.rejectedStage == "status" && path == "/api/status")
                 || (request.httpMethod == "POST" && (Self.rejectedStage == "ice" && path.contains("/ice/")
@@ -318,8 +330,10 @@ final class SFUHTTPStub: URLProtocol, @unchecked Sendable {
             rejected
             ? Self.lock.withLock { Self.rejectedStatus }
             : renewing ? (transient ? (renewals == 1 ? 503 : 200) : (renewals >= 2 ? 429 : 200)) : 200
+        var headers = ["Content-Type": "application/json"]
+        if rejected { headers["Retry-After"] = Self.lock.withLock { Self.retryAfter } }
         guard let response = HTTPURLResponse(
-                url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+                url: url, statusCode: status, httpVersion: nil, headerFields: headers
         ) else {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
