@@ -9,6 +9,59 @@ extension GroupDeliveryWorkerTests {
     enum CredentialRenewalTrigger: CaseIterable { case outgoingCall, authenticatedPeer, restoredNetwork }
 
     @Test(.timeLimit(.minutes(1)))
+    func idleDeviceRegistersAgainAfterTheWorkerRejectsItsSavedSession() async throws {
+        try await withWorker {
+            let origin = try #require(URL(string: "https://delivery.test"))
+            let device = GroupDeliveryTestIdentity("idle-recovery-device", fixedWorkerOrigin: origin)
+            let account = AccountFixture()
+            defer { device.remove(); account.remove() }
+            let session = workerSession()
+            let client = InternetAccountClient(session: session)
+            try await register(device)
+            let old = try #require(try device.store.load())
+            let principal = try device.principal
+            try await client.revoke(old)
+            try retainExpiredIdentity(on: device, principal: principal, credential: old)
+            try await signInWithFixtureAppleToken(
+                account.session, subject: device.memberID, client: client, origin: origin)
+
+            let harness = AppTestSupport.makeHarness(accountSession: account.session, groups: [],
+                internetSettingsStore: device.store, localMemberID: device.memberID)
+            let model = harness.viewModel
+            defer { model.disconnect() }
+            model.automaticInternetEnrollment.client = client
+            model.groupDeliveryNetworkPathChanged(isAvailable: false)
+            try #require(model.hasInternetCredentials && model.localAccountPrincipal == principal)
+            try #require(try device.signer.identity == nil)
+            model.groupDeliveryNetworkPathChanged(isAvailable: true)
+            let check = try #require(model.automaticInternetEnrollment.task)
+            await check.value
+            if let enrollment = model.automaticInternetEnrollment.task { await enrollment.value }
+
+            let current = try #require(try device.store.load())
+            let replaced = current != old
+            #expect(replaced && model.localAccountPrincipal == principal)
+            #expect(try device.store.loadIdentity(memberID: device.memberID) != nil)
+            #expect(model.activeGroupID == nil && harness.callSession.connectCallCount == 0)
+            await model.checkInternetService(session: session)
+            #expect(model.internetCheckMessage.hasPrefix("Authorized."))
+        }
+    }
+
+    private func retainExpiredIdentity(
+        on device: GroupDeliveryTestIdentity, principal: AccountPrincipal, credential: CloudflareRealtimeConfiguration
+    ) throws {
+        let issuedAt = Date().addingTimeInterval(-3600)
+        let expired = try testIdentityCertificate(
+            userID: principal.userID, deviceID: device.store.accountDeviceID(), memberID: device.memberID,
+            deviceKey: device.signer.publicKey, origin: credential.workerURL.absoluteString, now: issuedAt)
+        let identity = try expired.verify(
+            origin: credential.workerURL, trustedIssuerKey: expired.issuerKey, now: issuedAt)
+        try device.store.save(
+            url: credential.workerURL.absoluteString, token: credential.accessToken, identity: identity)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func normalSignInEnrollsAndAdmitsTheWaitingInternetCall() async throws {
         try await withWorker {
             let origin = try #require(URL(string: "https://delivery.test"))
@@ -19,14 +72,7 @@ extension GroupDeliveryWorkerTests {
             defer { caller.remove(); account.remove() }
             let session = workerSession()
             let client = InternetAccountClient(session: session)
-            let request = ASAuthorizationAppleIDProvider().createRequest()
-            account.session.prepare(request)
-            let nonce = try #require(request.nonce)
-            let apple: [String: String] = try await client.send(
-                origin: origin, path: "fixture/apple-token", body: ["nonce": nonce, "subject": member.id])
-            let identityToken = Data(try #require(apple["identityToken"]).utf8)
-            try #require(account.session.completeSignIn(userID: member.id, state: request.state,
-                                                        identityToken: identityToken))
+            try await signInWithFixtureAppleToken(account.session, subject: member.id, client: client, origin: origin)
 
             let harness = AppTestSupport.makeHarness(accountSession: account.session, groups: [group],
                                                      internetSettingsStore: caller.store, localMemberID: member.id)
@@ -75,7 +121,7 @@ extension GroupDeliveryWorkerTests {
             let pair = AccountCallPair(try author.principal, try knownRecipient.principal)
             let client = InternetAccountClient(session: workerSession())
             let subject = outcome == .wrongAccount ? "invite-another-account" : "invite-recipient"
-            try await signInForInvitation(account.session, subject: subject, client: client, origin: origin)
+            try await signInWithFixtureAppleToken(account.session, subject: subject, client: client, origin: origin)
 
             let harness = AppTestSupport.makeHarness(accountSession: account.session, groups: [],
                 internetSettingsStore: receiver.store, localMemberID: receiver.memberID)
@@ -127,7 +173,7 @@ extension GroupDeliveryWorkerTests {
         }
     }
 
-    private func signInForInvitation(
+    private func signInWithFixtureAppleToken(
         _ session: AppleAccountSession, subject: String, client: InternetAccountClient, origin: URL
     ) async throws {
         let request = ASAuthorizationAppleIDProvider().createRequest()
