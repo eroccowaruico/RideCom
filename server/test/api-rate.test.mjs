@@ -29,7 +29,9 @@ test('API budget covers rooms and status together, separates owners, and keeps a
             assert.equal(response.status, 429, path);
             assert.equal(response.headers.get('Retry-After'), '60');
             assert.equal(response.headers.get('Cache-Control'), 'no-store');
-            assert.equal((await response.json()).code, 'api_rate_limited');
+            assert.deepEqual(await response.json(), {
+                code: 'api_rate_limited', error: 'Too many call service requests. Retry after 60 seconds.'
+            });
         }
         assert.equal(provider.requests.length, before);
         assert.equal((await request(runtime, '/api/status', undefined, 'GET', other)).status, 200);
@@ -51,7 +53,9 @@ test('missing API limiter fails closed for new work but does not block valid cle
             assert.equal(response.status, 503);
             assert.equal(response.headers.get('Retry-After'), '60');
             assert.equal(response.headers.get('Cache-Control'), 'no-store');
-            assert.equal((await response.json()).code, 'api_rate_limit_unavailable');
+            assert.deepEqual(await response.json(), {
+                code: 'api_rate_limit_unavailable', error: 'Call service request limit is unavailable. Retry after 60 seconds.'
+            });
         }
         assert.equal((await request(runtime, `/api/rooms/${room}/ice/new`, { leaseID: 'attempt' }, 'DELETE')).status, 200);
         assert.equal((await request(runtime, `/api/rooms/${room}/sessions/missing`, undefined, 'DELETE')).status, 404);

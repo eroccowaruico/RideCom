@@ -84,15 +84,19 @@ export default {
 
 // Approximate per-location abuse protection, not a billing or media-byte cap.
 async function limitCallAPI(env: Env, key: string): Promise<Response | null> {
+    let status: 429 | 503 = 503
     try {
-        if (env.CALL_API_LIMIT && (await env.CALL_API_LIMIT.limit({ key })).success) return null
-        if (env.CALL_API_LIMIT) {
-            const response = json({ code: 'api_rate_limited', error: 'Too many call service requests. Retry after 60 seconds.' }, 429)
-            response.headers.set('Retry-After', '60')
-            return response
+        const limiter = env.CALL_API_LIMIT
+        if (limiter) {
+            if ((await limiter.limit({ key })).success) return null
+            status = 429
         }
     } catch { /* An unavailable limiter must not silently admit new work. */ }
-    const response = json({ code: 'api_rate_limit_unavailable', error: 'Call service request limit is unavailable. Retry after 60 seconds.' }, 503)
-    response.headers.set('Retry-After', '60')
+    const retryAfter = 60
+    const [code, reason] = status === 429
+        ? ['api_rate_limited', 'Too many call service requests.']
+        : ['api_rate_limit_unavailable', 'Call service request limit is unavailable.']
+    const response = json({ code, error: `${reason} Retry after ${retryAfter} seconds.` }, status)
+    response.headers.set('Retry-After', String(retryAfter))
     return response
 }
