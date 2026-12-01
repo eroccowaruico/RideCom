@@ -117,6 +117,18 @@ class AudioE2ELifecycleTests(unittest.TestCase):
         self.assertFalse(args.two_simulators)
         self.assertEqual(args.background_recovery, 300)
 
+    def test_credential_continuation_can_measure_a_background_call(self) -> None:
+        argv = ['audio_e2e.py', '--output', str(self.root / 'credential-background'), '--matrix', 'smoke',
+                '--transport', 'webrtc', '--credential-continuation', '--two-simulators', '--background']
+        with patch.object(sys, 'argv', argv), patch.dict(os.environ), \
+                patch.object(audio, 'simulator_resource_root', return_value=self.root), \
+                patch.object(audio, 'execute', return_value=0) as execute:
+            self.assertEqual(audio.main(), 0)
+        args = execute.call_args.args[0]
+        self.assertTrue(args.background)
+        self.assertTrue(args.credential_continuation)
+        self.assertIsNone(args.background_recovery)
+
     def test_isolation_matrix_changes_only_the_effect_under_test(self) -> None:
         cases = audio.scenarios('isolation', 12)
         changes = ('transmitIsolation', 'masterIsolation', 'peerIsolation')
@@ -207,6 +219,7 @@ class AudioE2ELifecycleTests(unittest.TestCase):
              '1–300 second wait'),
             (['--background-recovery', '5', '--transport', 'local', '--matrix', 'smoke', '--two-simulators',
               '--configuration', 'Release'], 'Use two Simulators and Debug'),
+            (['--background'], 'requires --credential-continuation'),
         ]
         out = self.root / 'unstarted'
         for arguments, message in examples:
@@ -224,6 +237,15 @@ class AudioE2ELifecycleTests(unittest.TestCase):
         self.assertEqual(measurements(self.root, ['late-internet'], 'a', 'webrtc', background=False), [sample])
         with self.assertRaisesRegex(ValueError, 'endpoint background condition'):
             measurements(self.root, ['late-internet'], 'a', 'webrtc', background=True)
+
+    def test_background_continuation_needs_no_late_join_recording(self) -> None:
+        sample = {'scenario': 'default', 'role': 'b', 'transport': 'webrtc', 'background': True}
+        path = self.root / 'sample.json'
+        path.write_text(json.dumps(sample))
+        self.assertEqual(measurements(self.root, ['default'], 'b', 'webrtc', background=True), [sample])
+        path.write_text(json.dumps(sample | {'scenario': 'late-internet'}))
+        with self.assertRaisesRegex(ValueError, 'first input frame'):
+            measurements(self.root, ['late-internet'], 'b', 'webrtc', background=True)
 
     def test_interrupted_pair_still_recovers_both_simulators_after_an_audio_restore_error(self) -> None:
         for failure in (FileNotFoundError, TypeError):

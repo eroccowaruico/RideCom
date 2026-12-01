@@ -33,6 +33,18 @@ struct NetworkAudioCounts {
 }
 
 extension AudioE2ETests {
+    @MainActor
+    func attachEndpointStatus(_ endpoint: AudioE2EEndpoint) {
+        let viewModel = endpoint.viewModel
+        let attachment = XCTAttachment(
+            string: endpoint.status() + "\nmixer=\(viewModel.audioPipeline.snapshot)"
+                + "\nvad=\(viewModel.vadGateRuntimeSnapshot)"
+        )
+        attachment.name = "endpoint-\(endpoint.run.role)-status"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func addAudioE2EJSONAttachment(
         _ payload: [String: Any], name: String, options: JSONSerialization.WritingOptions = []
     ) throws {
@@ -202,6 +214,7 @@ extension AudioE2ETests {
         let rendered = window.rendered
         let report = viewModel.audioPipeline.codecRuntimeReport
         let measurement: [String: Any] = ["scenario": scenario.id, "role": role, "transport": transport,
+            "background": endpoint.run.movesToBackground,
             "localFixture": localFixture, "remoteFixture": remoteFixture,
             "localFixtureDurationSeconds": Double(input.samples.count) / 48_000,
             "continuity": try JSONSerialization.jsonObject(with: JSONEncoder().encode(analysis.continuity)),

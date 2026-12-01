@@ -358,23 +358,18 @@ extension AudioE2ETests {
         if run.mutedWait > 0 {
             XCTAssertTrue(viewModel.setCallMuted(true, for: waiting.reference))
         }
-        if run.movesToBackground {
+        if run.movesToBackground && run.waitsForLateParticipant {
             try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
         }
         let barrier = try endpoint.makeBarrier()
-        defer {
-            let attachment = XCTAttachment(
-                string: endpoint.status() + "\nmixer=\(viewModel.audioPipeline.snapshot)"
-                    + "\nvad=\(viewModel.vadGateRuntimeSnapshot)"
-            )
-            attachment.name = "endpoint-\(run.role)-status"
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
+        defer { attachEndpointStatus(endpoint) }
         if run.waitsForLateParticipant, run.role == "a" {
             try await verifyWaitingParticipant(endpoint, waiting: waiting)
         }
         let peerID = try await endpoint.waitForAuthenticatedPeer(joiningStarted: joiningStarted)
+        if run.movesToBackground && run.checksCredentialContinuation {
+            try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
+        }
         let pair = AudioE2EPair(endpoint: endpoint, peerID: peerID, barrier: barrier)
         if run.waitsForLateParticipant {
             try await verifyLateParticipant(pair, routes: routes, waiting: waiting, joiningStarted: joiningStarted)

@@ -54,6 +54,8 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --credential-cont
 
 Xcodeからは既存の2台の設定に `AUDIO_E2E_SAVED_CONTACT_START=1` と `AUDIO_E2E_CREDENTIAL_CONTINUATION=1` を加える。端末資格の期限切れとWorkerの応答をループバックの中継で再現し、WebRTCの送受信と音声出力は実際に行う。Workerで資格の期限を判定する試験は[ローカル結合の記録](../validation/history/Cloudflare検証.md#workerの端末資格が期限に達した後も既存の購読を保つ)を参照する。
 
+同じコマンドに `--background` を加えると、相手を認証した後、両端でiOSの設定を開いて通話アプリを背景に移す。Xcodeからは両端に `AUDIO_E2E_BACKGROUND_AFTER_START=1` を加える。背景で音声が届いていることを確認してから資格の期限切れを模擬する。以後も背景にいること、同じ通話参照と切断期限、既存のセッションでの更新と受話を確かめる。遅延の判定には前面と同じ125 msを使う。iPhone実機の画面ロックは[実機の受入](../validation/未確認事項.md#ios背景実行の調査と受入マトリクス)で扱う。
+
 ### 近距離で始めた通話に登録後のインターネット経路を加える
 
 ```sh

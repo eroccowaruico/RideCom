@@ -128,7 +128,7 @@ def measurements(folder: Path, expected_ids: Sequence[str], role: str, transport
         raise ValueError('Speech measurements belong to a different endpoint or transport')
     if background is not None and any(row.get('background') is not background for row in rows):
         raise ValueError('Speech measurements do not match the endpoint background condition')
-    if background is not None and role == 'b':
+    if background is not None and role == 'b' and {'late-internet', 'late-local'}.intersection(expected_ids):
         first_speech = next((row for row in rows if row.get('scenario') in ('late-internet', 'late-local')), None)
         capture_time = first_speech.get('restartedSpeechCaptureTime') if first_speech is not None else None
         if not isinstance(capture_time, (int, float)) or not math.isfinite(capture_time) or capture_time <= 0:
@@ -262,6 +262,8 @@ def main() -> int:
     parser.add_argument('--two-simulators', action='store_true', help='Run both network audio endpoints on iPhone Simulators')
     parser.add_argument('--background-recovery', type=int, metavar='WAIT_SECONDS',
                         help='Wait muted in the background, then measure late speech and audio after a route outage')
+    parser.add_argument('--background', action='store_true',
+                        help='With --credential-continuation, move both simulators to the background after joining')
     parser.add_argument('--cleanup-only', action='store_true', help='Recover managed devices and report old running hosts without stopping unknown owners')
     parser.add_argument('--transport', choices=['local', 'webrtc', 'mixed', 'all'], default='all')
     parser.add_argument('--saved-group-start', action='store_true', help='Start Local audio from a saved group when Apple credential verification is unavailable')
@@ -323,6 +325,8 @@ def main() -> int:
         or standalone or args.cleanup_only or args.background_recovery is not None
     ):
         parser.error('Credential tests require --transport webrtc --matrix smoke --two-simulators')
+    if args.background and not args.credential_continuation:
+        parser.error('--background requires --credential-continuation')
     if args.speech_pair == 'conversation' and args.seconds < 20:
         parser.error('Conversation coverage requires --seconds 20 or longer')
     cases = [] if standalone or args.cleanup_only else scenarios(args.matrix, args.seconds)
@@ -383,7 +387,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         'isolation': args.isolation, 'buildConfiguration': args.configuration, 'input': 'bundled synthetic speech WAV', 'transport': args.transport,
         'speechPair': args.speech_pair, 'pipelineOnly': args.pipeline_only, 'realtimeOnly': args.realtime_only, 'groupOnly': args.group_only, 'codecOnly': args.codec_only, 'switchesOnly': args.switches_only,
         'switchLimitsOnly': args.switch_limits_only, 'twoSimulators': args.two_simulators,
-        'backgroundRecoveryWaitSeconds': recovery_wait, 'expectedMeasurementIDs': measurement_ids,
+        'backgroundRecoveryWaitSeconds': recovery_wait, 'backgroundCredentialContinuation': args.background,
+        'expectedMeasurementIDs': measurement_ids,
         'output': 'system AVAudioEngine render tap'}, indent=2) + '\n')
     audio_pins = []
     leases = [SimulatorLease(runner, resource_root / name) for name in ['reusable.json', 'ephemeral.json']]
@@ -545,7 +550,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 settings, source = products_by_platform[platform]
                 purpose = 'pair-' + role if args.two_simulators else 'pair'
                 endpoint_env = environment | {'AUDIO_E2E_ROLE': role}
-                if recovery_wait and platform == 'ios':
+                if (recovery_wait or args.background) and platform == 'ios':
                     endpoint_env['AUDIO_E2E_BACKGROUND_AFTER_START'] = '1'
                     background_roles.add(role)
                 configured = configure_test_run(
@@ -583,7 +588,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 if exported:
                     try:
                         measured += measurements(folder, measurement_ids, role, transport,
-                                                 background=(role in background_roles) if recovery_wait else None)
+                                                 background=(role in background_roles) if recovery_wait or args.background else None)
                         runner.record('coverage-' + name, [], 'passed', 0, time.monotonic())
                     except (OSError, ValueError) as error:
                         runner.record('coverage-' + name, [], 'failed', 1, time.monotonic(), str(error))
