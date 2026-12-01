@@ -14,7 +14,7 @@ from pathlib import Path
 JST = timezone(timedelta(hours=9))
 LEDGER = "docs/development/history/定期作業の受入.tsv"
 PROJECT = "RideIntercom.xcodeproj/project.pbxproj"
-# Intervals match the acceptance table in the development policy.
+# Historical intervals and measurement axes for the acceptance ledger.
 RULES = {"重要度": ("build", 10), "バックログ": ("build", 20), "Xcode": ("build", 20),
          "コード整理": ("build", 30), "コードと文書": ("commit", 20),
          "小規模バグ": ("commit", 30), "Archive": ("commit", 30), "全体監査": ("commit", 100), "資源と費用": ("time", 6)}
@@ -24,8 +24,9 @@ CUTOVER = "a0a6001a593139a0cfe687a05a483cceff40cde5"
 CUTOVER_BUILD = 2427
 CUTOVER_COMMITS = 2528
 FIRST_SMALL_BUG_ROUND = 2730
+LAST_100_COMMIT_AUDIT = 2900
 CADENCE = {"重要度": (10, 0), "バックログ": (20, 5), "Xcode": (20, 15), "コード整理": (60, 0),
-           "コードと文書": (50, 25), "小規模バグ": (30, 0), "Archive": (10, 0), "全体監査": (100, 0)}
+           "コードと文書": (50, 25), "小規模バグ": (30, 0), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
 
 
 def git(*args: str) -> str:
@@ -72,6 +73,8 @@ def next_milestone(name: str, current: int) -> int:
     # Keep the previously scheduled Archive rounds through ordinary commit 2670.
     if name == "Archive" and current < 2670:
         return next_point(current, 40, 30)
+    if name == "全体監査" and current < LAST_100_COMMIT_AUDIT:
+        return next_point(current, RULES[name][1], 0)
     return next_point(current, *CADENCE[name])
 
 

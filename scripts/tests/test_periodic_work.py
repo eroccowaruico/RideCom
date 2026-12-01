@@ -79,6 +79,18 @@ class PeriodicWorkTests(unittest.TestCase):
         self.assertEqual([key for key, _ in pending if key.startswith("Archive@") and int(key[8:]) >= 2630],
                          ["Archive@2630", "Archive@2670", "Archive@2680", "Archive@2690"])
 
+    def test_security_audit_keeps_existing_rounds_and_switches_to_200(self) -> None:
+        previous = "全体監査\t2900\t完了\tdocs/report.md\t確認\n"
+        self.record += previous
+        self.assertIn("全体監査@2800", self.check(2440, 3099))
+        self.assertNotIn("全体監査@2900", self.check(2440, 3099))
+        self.assertNotIn("全体監査@3000", self.check(2440, 3099))
+        self.assertNotIn("全体監査@3100", self.check(2440, 3099))
+        self.assertIn("全体監査@3100", self.check(2440, 3100))
+        self.assertIn("全体監査@3300", self.check(2440, 3300))
+        lines = gate.upcoming(2440, 3000, self.now, (0, 15))
+        self.assertIn("全体監査: 実件数 3100（あと 100 コミット、実番号 3100）", lines)
+
     def test_hook_counts_only_the_periodic_commit_and_its_builds(self) -> None:
         hook = Path(__file__).resolve().parents[2] / ".githooks/prepare-commit-msg"
         with tempfile.TemporaryDirectory() as tmp:
