@@ -75,6 +75,8 @@ Xcodeでは `RideIntercomAudioE2E` の `testDuplexSpeechOverNetwork` を選ぶ�
 
 共有のローカル中継と試験シナリオは、通常の2台の準備に従う。
 
+両端を背景に移すには、コマンドに `--background` を加える。Xcodeからは両端に `AUDIO_E2E_BACKGROUND_AFTER_START=1` を加える。近距離で相手を認証した直後に両端でiOSの設定を開く。登録結果を渡す前と3区間の測定中は、通話アプリの背景状態を確認する。この試験では経路ごとの受信と相手の波形を判定する。発話欠落、速度、実機のロックは別の試験で扱う。
+
 ### 音声機器を使わずにWebRTCの発話を往復させる
 
 `RideIntercomAudioE2E` schemeで `AudioE2ETests/testWebRTCDuplexSpeechWithoutAudioHardware` を選び、iOS SimulatorまたはMacで実行する。CLIではテストを指定し、Macでは実行先を `platform=macOS,arch=arm64` にする。

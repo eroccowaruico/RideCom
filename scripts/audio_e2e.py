@@ -263,7 +263,7 @@ def main() -> int:
     parser.add_argument('--background-recovery', type=int, metavar='WAIT_SECONDS',
                         help='Wait muted in the background, then measure late speech and audio after a route outage')
     parser.add_argument('--background', action='store_true',
-                        help='With --credential-continuation, move both simulators to the background after joining')
+                        help='Move both simulators to the background after joining for a credential or registration recovery test')
     parser.add_argument('--cleanup-only', action='store_true', help='Recover managed devices and report old running hosts without stopping unknown owners')
     parser.add_argument('--transport', choices=['local', 'webrtc', 'mixed', 'all'], default='all')
     parser.add_argument('--saved-group-start', action='store_true', help='Start Local audio from a saved group when Apple credential verification is unavailable')
@@ -325,8 +325,8 @@ def main() -> int:
         or standalone or args.cleanup_only or args.background_recovery is not None
     ):
         parser.error('Credential tests require --transport webrtc --matrix smoke --two-simulators')
-    if args.background and not args.credential_continuation:
-        parser.error('--background requires --credential-continuation')
+    if args.background and not (args.credential_continuation or args.registration_recovery):
+        parser.error('--background requires --credential-continuation or --registration-recovery')
     if args.speech_pair == 'conversation' and args.seconds < 20:
         parser.error('Conversation coverage requires --seconds 20 or longer')
     cases = [] if standalone or args.cleanup_only else scenarios(args.matrix, args.seconds)
@@ -387,7 +387,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         'isolation': args.isolation, 'buildConfiguration': args.configuration, 'input': 'bundled synthetic speech WAV', 'transport': args.transport,
         'speechPair': args.speech_pair, 'pipelineOnly': args.pipeline_only, 'realtimeOnly': args.realtime_only, 'groupOnly': args.group_only, 'codecOnly': args.codec_only, 'switchesOnly': args.switches_only,
         'switchLimitsOnly': args.switch_limits_only, 'twoSimulators': args.two_simulators,
-        'backgroundRecoveryWaitSeconds': recovery_wait, 'backgroundCredentialContinuation': args.background,
+        'backgroundRecoveryWaitSeconds': recovery_wait, 'backgroundAfterJoining': args.background,
         'expectedMeasurementIDs': measurement_ids,
         'output': 'system AVAudioEngine render tap'}, indent=2) + '\n')
     audio_pins = []

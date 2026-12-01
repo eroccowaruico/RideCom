@@ -30,7 +30,7 @@ final class MixedRouteAudioE2E {
         try await Self.mediaTransport(XCTUnwrap(localRoute))
     }
 
-    func verify(test: XCTestCase, pair: AudioE2EPair) async throws {
+    func verify(test: AudioE2ETests, pair: AudioE2EPair) async throws {
         let local = pair.endpoint.audio.input.samples
         let peer = PeerID(rawValue: pair.peerID)
         let barrier = pair.barrier
@@ -82,7 +82,7 @@ final class MixedRouteAudioE2E {
 
 @MainActor
 private struct MixedRouteObservation {
-    let test: XCTestCase
+    let test: AudioE2ETests
     let pair: AudioE2EPair
     let media: LocalDatagramTransport
     let peer: PeerID
@@ -110,6 +110,7 @@ private struct MixedRouteObservation {
         try await measure("local-before", blocked: false, beginSpeech: true)
 
         // Stand in for the successful account-service reply. Signaling below uses the real local WebRTC fixture.
+        test.checkBackgroundIfRequested(pair.endpoint.run.movesToBackground)
         let origin = try pair.endpoint.worker.settingsOrigin()
         try viewModel.saveInternetConnection(url: origin.absoluteString, token: pair.endpoint.run.identifier)
         XCTAssertTrue(viewModel.hasInternetCredentials)
@@ -268,6 +269,7 @@ private struct MixedRouteObservation {
         if beginSpeech { input.setFrameDeliveryEnabled(true) }
         let start = ContinuousClock.now
         repeat {
+            test.checkBackgroundIfRequested(pair.endpoint.run.movesToBackground)
             XCTAssertTrue(viewModel.isAudioReady)
             XCTAssertEqual(viewModel.authenticatedPeerIDs, [peer.rawValue])
             XCTAssertNil(viewModel.audioErrorMessage)
@@ -298,7 +300,7 @@ private struct MixedRouteObservation {
         let evidence: [String: Any] = ["scenario": phase, "role": role, "transport": "mixed",
             "received": received, "decoded": decoded, "receivedLocalDatagrams": localDatagrams,
             "remoteMatch": remoteMatch, "localMatch": localMatch, "renderedSamples": render.samples.count,
-            "renderedRate": render.rate, "diagnostics": observation]
+            "renderedRate": render.rate, "diagnostics": observation, "background": pair.endpoint.run.movesToBackground]
         try attachJSON(evidence, name: "endpoint-\(role)-\(phase)-measurement")
         try await attachSpeech(render, phase: phase)
     }

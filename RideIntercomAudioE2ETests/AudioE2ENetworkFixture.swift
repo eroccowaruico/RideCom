@@ -367,7 +367,7 @@ extension AudioE2ETests {
             try await verifyWaitingParticipant(endpoint, waiting: waiting)
         }
         let peerID = try await endpoint.waitForAuthenticatedPeer(joiningStarted: joiningStarted)
-        if run.movesToBackground && run.checksCredentialContinuation {
+        if run.movesToBackground && !run.waitsForLateParticipant {
             try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
         }
         let pair = AudioE2EPair(endpoint: endpoint, peerID: peerID, barrier: barrier)

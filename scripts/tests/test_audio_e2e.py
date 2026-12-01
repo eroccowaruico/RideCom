@@ -117,17 +117,19 @@ class AudioE2ELifecycleTests(unittest.TestCase):
         self.assertFalse(args.two_simulators)
         self.assertEqual(args.background_recovery, 300)
 
-    def test_credential_continuation_can_measure_a_background_call(self) -> None:
-        argv = ['audio_e2e.py', '--output', str(self.root / 'credential-background'), '--matrix', 'smoke',
-                '--transport', 'webrtc', '--credential-continuation', '--two-simulators', '--background']
-        with patch.object(sys, 'argv', argv), patch.dict(os.environ), \
-                patch.object(audio, 'simulator_resource_root', return_value=self.root), \
-                patch.object(audio, 'execute', return_value=0) as execute:
-            self.assertEqual(audio.main(), 0)
-        args = execute.call_args.args[0]
-        self.assertTrue(args.background)
-        self.assertTrue(args.credential_continuation)
-        self.assertIsNone(args.background_recovery)
+    def test_background_can_measure_credential_continuation_and_registration_recovery(self) -> None:
+        for transport, condition in [('webrtc', 'credential-continuation'), ('mixed', 'registration-recovery')]:
+            argv = ['audio_e2e.py', '--output', str(self.root / condition), '--matrix', 'smoke',
+                    '--transport', transport, f'--{condition}', '--two-simulators', '--background']
+            with self.subTest(transport=transport), patch.object(sys, 'argv', argv), patch.dict(os.environ), \
+                    patch.object(audio, 'simulator_resource_root', return_value=self.root), \
+                    patch.object(audio, 'execute', return_value=0) as execute:
+                self.assertEqual(audio.main(), 0)
+                args = execute.call_args.args[0]
+                self.assertTrue(args.background)
+                self.assertEqual(args.credential_continuation, transport == 'webrtc')
+                self.assertEqual(args.registration_recovery, transport == 'mixed')
+                self.assertIsNone(args.background_recovery)
 
     def test_isolation_matrix_changes_only_the_effect_under_test(self) -> None:
         cases = audio.scenarios('isolation', 12)

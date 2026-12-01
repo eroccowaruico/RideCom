@@ -265,7 +265,9 @@ struct AudioE2ENetworkRun {
     }
 
     private func verifyBackgroundConfiguration() {
-        if movesToBackground { XCTAssertTrue(waitsForLateParticipant || checksCredentialContinuation) }
+        if movesToBackground {
+            XCTAssertTrue(waitsForLateParticipant || checksCredentialContinuation || delaysInternetRegistration)
+        }
         #if os(iOS)
         if recovery || checksBackgroundSilence || checksBackgroundMute { XCTAssertTrue(movesToBackground) }
         #endif
