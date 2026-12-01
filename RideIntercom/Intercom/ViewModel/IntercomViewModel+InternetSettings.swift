@@ -148,11 +148,13 @@ extension IntercomViewModel {
         internetCredentialState = .configured
         internetCheckMessage = restoringSavedCredential
             ? "Device token configured. Service not checked." : "Device token saved. Service not checked."
+        let invitation = takeWaitingAccountInvitation()
         if restoringSavedCredential && automaticInternetEnrollment.waitingCall == nil {
             callSession.updateInternetConfiguration(configuration, preservingCall: hasAnyActiveGroupConnection)
         } else {
             applyInternetConfigurationAfterEnrollment(configuration)
         }
+        if let invitation { try? acceptInviteURL(invitation) }
         synchronizeInternetServices()
     }
 

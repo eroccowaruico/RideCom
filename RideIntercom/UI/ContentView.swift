@@ -60,6 +60,7 @@ struct ContentView: View {
     }
 
     private func openInvitation(_ url: URL, in viewModel: IntercomViewModel) {
+        if url.host != "join" { viewModel.discardWaitingAccountInvitation() }
         if url.host == "contact-reply" {
             selectedTab = .users
             _ = viewModel.handleContactReplyURL(url)

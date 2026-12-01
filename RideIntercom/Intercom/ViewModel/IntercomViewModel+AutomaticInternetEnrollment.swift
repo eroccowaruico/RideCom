@@ -12,6 +12,7 @@ import RTC
     }
     @ObservationIgnored var task: Task<Void, Never>?
     var waitingCall: CallAwaitingInternetEnrollment?
+    @ObservationIgnored var waitingInvitation: AccountInvitationAwaitingEnrollment?
     @ObservationIgnored var startedCall: CallAwaitingInternetEnrollment?
     @ObservationIgnored var retryAt: Date?
     @ObservationIgnored var retryDelay = 5
@@ -178,6 +179,7 @@ extension IntercomViewModel {
         }
         let proof = accountSession.enrollmentProof(for: accountAccessID)
         let needsAppleConfirmation = proof == nil && !automaticInternetEnrollment.isSubmittingProof
+        reconcileWaitingAccountInvitation(needsAppleConfirmation: needsAppleConfirmation)
         if needsInternetEnrollment, let pending = automaticInternetEnrollment.waitingCall,
            pending.needsAppleConfirmation != needsAppleConfirmation {
             automaticInternetEnrollment.waitingCall?.needsAppleConfirmation = needsAppleConfirmation

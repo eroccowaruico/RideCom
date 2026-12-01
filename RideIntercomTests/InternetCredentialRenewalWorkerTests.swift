@@ -57,6 +57,125 @@ extension GroupDeliveryWorkerTests {
         }
     }
 
+    enum InvitationEnrollmentOutcome: CaseIterable {
+        case accepted, wrongAccount, expired, replaced, disabled, competingCall
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: InvitationEnrollmentOutcome.allCases)
+    func normalEnrollmentResolvesTheSameAccountInvitation(outcome: InvitationEnrollmentOutcome) async throws {
+        try await withWorker {
+            let origin = try #require(URL(string: "https://delivery.test"))
+            let author = GroupDeliveryTestIdentity("invite-author")
+            let knownRecipient = GroupDeliveryTestIdentity("invite-known-device")
+            let receiver = GroupDeliveryTestIdentity("invite-new-device", fixedWorkerOrigin: origin)
+            let account = AccountFixture()
+            defer { author.remove(); knownRecipient.remove(); receiver.remove(); account.remove() }
+            try await register(author)
+            try await register(knownRecipient, appleSubject: "invite-recipient")
+            let pair = AccountCallPair(try author.principal, try knownRecipient.principal)
+            let client = InternetAccountClient(session: workerSession())
+            let subject = outcome == .wrongAccount ? "invite-another-account" : "invite-recipient"
+            try await signInForInvitation(account.session, subject: subject, client: client, origin: origin)
+
+            let harness = AppTestSupport.makeHarness(accountSession: account.session, groups: [],
+                internetSettingsStore: receiver.store, localMemberID: receiver.memberID)
+            let model = harness.viewModel
+            defer { model.disconnect() }
+            model.automaticInternetEnrollment.client = client
+            model.groupDeliveryNetworkPathChanged(isAvailable: false)
+            let openedAt = Date().timeIntervalSince1970
+            try await openInvitationBeforeConnection(
+                outcome, model: model, author: author, recipient: knownRecipient, now: openedAt)
+            #expect(model.groups.isEmpty)
+            #expect(harness.callSession.connectCallCount == 0)
+            if outcome == .disabled {
+                model.setRTCTransportRoutes([.multipeer])
+                model.groupDeliveryNetworkPathChanged(isAvailable: true)
+                #expect(model.automaticInternetEnrollment.task == nil)
+                #expect(model.automaticInternetEnrollment.waitingInvitation == nil)
+                #expect(model.groupErrorMessage == nil)
+                #expect(model.groups.isEmpty)
+                return
+            }
+            if outcome == .replaced {
+                let replacement = try accountInvitationURL(
+                    from: author, to: knownRecipient, now: openedAt, secret: "new-invite-fixture")
+                try model.acceptInviteURL(replacement, now: openedAt)
+            }
+            if outcome == .competingCall { try #require(model.createTalkGroup(name: "Other call")) }
+            model.groupDeliveryNetworkPathChanged(isAvailable: true)
+            let enrollment = try #require(model.automaticInternetEnrollment.task)
+            await enrollment.value
+            #expect(model.hasInternetCredentials)
+            try verifyInvitationEnrollment(outcome, harness: harness, groupID: pair.id)
+        }
+    }
+
+    private func openInvitationBeforeConnection(
+        _ outcome: InvitationEnrollmentOutcome, model: IntercomViewModel,
+        author: GroupDeliveryTestIdentity, recipient: GroupDeliveryTestIdentity, now: TimeInterval
+    ) async throws {
+        let url = try accountInvitationURL(from: author, to: recipient, now: now,
+                                           lifetime: outcome == .expired ? 1.0 : 300)
+        try model.acceptInviteURL(url, now: now)
+        #expect(model.automaticInternetEnrollment.waitingInvitation != nil)
+        #expect(model.groupErrorMessage == AccountInvitationAwaitingEnrollment.notice)
+        if outcome == .expired {
+            try await Task.sleep(for: .milliseconds(1100))
+            #expect(model.automaticInternetEnrollment.task == nil)
+            #expect(model.automaticInternetEnrollment.waitingInvitation != nil)
+        }
+    }
+
+    private func signInForInvitation(
+        _ session: AppleAccountSession, subject: String, client: InternetAccountClient, origin: URL
+    ) async throws {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        session.prepare(request)
+        let nonce = try #require(request.nonce)
+        let apple: [String: String] = try await client.send(
+            origin: origin, path: "fixture/apple-token", body: ["nonce": nonce, "subject": subject])
+        let token = Data(try #require(apple["identityToken"]).utf8)
+        try #require(session.completeSignIn(userID: subject, state: request.state, identityToken: token))
+    }
+
+    private func verifyInvitationEnrollment(
+        _ outcome: InvitationEnrollmentOutcome, harness: AppTestSupport.Harness, groupID: UUID
+    ) throws {
+        switch outcome {
+        case .accepted, .replaced:
+            #expect(harness.viewModel.groups.map(\.id) == [groupID])
+            #expect(harness.callSession.connectCallCount == 1)
+            if outcome == .replaced {
+                #expect(try harness.viewModel.groupRepository.credential(for: groupID)?.secret == "new-invite-fixture")
+            }
+        case .wrongAccount, .expired:
+            #expect(harness.viewModel.groups.isEmpty)
+            #expect(harness.callSession.connectCallCount == 0)
+            let rejection: InviteRejection = outcome == .wrongAccount ? .wrongRecipient : .expired
+            #expect(harness.viewModel.groupErrorMessage == rejection.notice)
+        case .competingCall:
+            let saved = try #require(harness.viewModel.groups.first)
+            #expect(harness.viewModel.groups.map(\.name) == ["Other call"])
+            #expect(harness.viewModel.activeGroupID == saved.id)
+            #expect(harness.callSession.connectCallCount == 1)
+        case .disabled:
+            Issue.record("Disabled enrollment unexpectedly reached registration")
+        }
+    }
+
+    private func accountInvitationURL(
+        from author: GroupDeliveryTestIdentity, to recipient: GroupDeliveryTestIdentity, now: TimeInterval,
+        lifetime: TimeInterval = 300, secret: String = "invite-enrollment-fixture"
+    ) throws -> URL {
+        let pair = AccountCallPair(try author.principal, try recipient.principal)
+        let token = try GroupInviteToken.make(authority: testInvitationAuthority(), signer: author.signer,
+            credential: .init(groupID: pair.id, secret: secret), groupName: "Direct call",
+            inviterMemberID: author.memberID, recipientAccount: recipient.principal, issuedAt: now,
+            expiresAt: now + lifetime)
+        return try GroupInviteTokenCodec.joinURL(for: token)
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: CredentialRenewalTrigger.allCases)
     func appRenewsTheCredentialForAnExistingWorkerCall(trigger: CredentialRenewalTrigger) async throws {
         try await withWorker(credentialRenewal: true) {

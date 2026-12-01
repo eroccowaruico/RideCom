@@ -290,6 +290,7 @@ extension IntercomViewModel {
     }
 
     func disconnect() {
+        discardWaitingAccountInvitation()
         automaticInternetEnrollment.waitingCall = nil
         automaticInternetEnrollment.startedCall = nil
         callMicrophonePermissionRequest?.task.cancel()

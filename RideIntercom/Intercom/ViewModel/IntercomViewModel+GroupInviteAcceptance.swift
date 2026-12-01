@@ -1,13 +1,32 @@
+import CallControl
 import Foundation
 import Logging
 
+struct AccountInvitationAwaitingEnrollment {
+    let url: URL
+    let call: CallReference
+    let expiresAt: TimeInterval?
+
+    static let notice = "Preparing Internet calling to open this invitation."
+}
+
 extension IntercomViewModel {
     func acceptInviteURL(_ url: URL, now: TimeInterval = Date().timeIntervalSince1970) throws {
+        discardWaitingAccountInvitation()
         groupErrorMessage = nil
         inviteStatusMessage = nil
         let accepted: IntercomGroup?
         do {
-            accepted = try applyInviteURL(url, now: now)
+            guard canStartCalls else {
+                groupErrorMessage = groupStorageNotice
+                throw IntercomGroupError.storageUnavailable
+            }
+            let token = try decodeInviteURL(url, now: now)
+            if let recipient = token.recipientAccount, localAccountPrincipal == nil {
+                if waitForAccountInvitation(url, recipient: recipient, expiresAt: token.expiresAt) { return }
+                throw GroupInviteTokenError.accountVerificationRequired
+            }
+            accepted = try applyInvite(token, now: now)
         } catch {
             let rejection = InviteRejection(error)
             AppLoggers.app.warning("app.deeplink.invite.rejected", metadata: InviteDeepLinkLog.rejected(rejection))
@@ -30,13 +49,52 @@ extension IntercomViewModel {
         }
     }
 
-    /// Returns the joined group, or nil when a crossed direct invitation keeps the existing call.
-    private func applyInviteURL(_ url: URL, now: TimeInterval) throws -> IntercomGroup? {
-        guard canStartCalls else {
-            groupErrorMessage = groupStorageNotice
-            throw IntercomGroupError.storageUnavailable
+    private func waitForAccountInvitation(
+        _ url: URL, recipient: AccountPrincipal, expiresAt: TimeInterval?
+    ) -> Bool {
+        guard hasAutomaticInternetEnrollmentProof, !hasAnyActiveGroupConnection,
+              automaticInternetEnrollment.waitingCall == nil, callMicrophonePermissionRequest == nil,
+              contactInvitationSession == nil, let origin = internetSettingsStore.fixedWorkerOrigin,
+              recipient.issuer == IdentityEncoding.origin(origin) else { return false }
+        automaticInternetEnrollment.waitingInvitation = .init(
+            url: url, call: currentCallReference, expiresAt: expiresAt)
+        groupErrorMessage = AccountInvitationAwaitingEnrollment.notice
+        reconcileAutomaticInternetEnrollment()
+        return true
+    }
+
+    func discardWaitingAccountInvitation(reason: InviteRejection? = nil) {
+        guard automaticInternetEnrollment.waitingInvitation != nil else { return }
+        automaticInternetEnrollment.waitingInvitation = nil
+        if groupErrorMessage == AccountInvitationAwaitingEnrollment.notice { groupErrorMessage = reason?.notice }
+    }
+
+    func reconcileWaitingAccountInvitation(needsAppleConfirmation: Bool) {
+        guard let waiting = automaticInternetEnrollment.waitingInvitation else { return }
+        if !canPrepareInternetCredential || !canStartCalls || !matchesCurrentCall(waiting.call) {
+            discardWaitingAccountInvitation()
+        } else if let deadline = waiting.expiresAt, deadline <= Date().timeIntervalSince1970 {
+            discardWaitingAccountInvitation(reason: .expired)
+        } else if needsAppleConfirmation {
+            discardWaitingAccountInvitation(reason: .accountVerificationRequired)
         }
-        let token = try decodeInviteForLocalRecipient(url, now: now)
+    }
+
+    func takeWaitingAccountInvitation() -> URL? {
+        guard let waiting = automaticInternetEnrollment.waitingInvitation else { return nil }
+        discardWaitingAccountInvitation(reason: localAccountPrincipal == nil ? .accountVerificationRequired : nil)
+        guard canStartCalls, canPrepareInternetCredential, matchesCurrentCall(waiting.call),
+              !hasAnyActiveGroupConnection, automaticInternetEnrollment.waitingCall == nil,
+              callMicrophonePermissionRequest == nil, contactInvitationSession == nil,
+              localAccountPrincipal != nil else { return nil }
+        return waiting.url
+    }
+
+    /// Returns the joined group, or nil when a crossed direct invitation keeps the existing call.
+    private func applyInvite(_ token: GroupInviteToken, now: TimeInterval) throws -> IntercomGroup? {
+        guard token.isAddressed(to: localMemberIdentity.memberID, principal: localAccountPrincipal) else {
+            throw GroupInviteTokenError.wrongRecipient
+        }
         let kind: IntercomGroup.Kind = token.recipientMemberID == nil && token.accountPair == nil ? .group : .direct
         let existing = groups.first { $0.id == token.groupID }
         if let existing, existing.kind != kind || existing.accountPair != token.accountPair {
@@ -76,19 +134,13 @@ extension IntercomViewModel {
             token, kind: kind, accepted: accepted, inviterName: inviterName, now: now)
     }
 
-    private func decodeInviteForLocalRecipient(_ url: URL, now: TimeInterval) throws -> GroupInviteToken {
+    private func decodeInviteURL(_ url: URL, now: TimeInterval) throws -> GroupInviteToken {
         let token: GroupInviteToken
         do { token = try GroupInviteTokenCodec.decodeJoinURL(url) } catch let error as GroupInviteTokenError {
             throw error
         } catch { throw GroupInviteTokenError.invalidTokenEncoding }
         guard !token.isExpired(now: now) else {
             throw GroupInviteTokenError.expired
-        }
-        if token.recipientAccount != nil, localAccountPrincipal == nil {
-            throw GroupInviteTokenError.accountVerificationRequired
-        }
-        guard token.isAddressed(to: localMemberIdentity.memberID, principal: localAccountPrincipal) else {
-            throw GroupInviteTokenError.wrongRecipient
         }
         return token
     }

@@ -4618,6 +4618,17 @@
         }
       }
     },
+    "Preparing Internet calling to open this invitation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "招待を開くため、インターネット通話を準備しています。"
+          }
+        }
+      }
+    },
     "Preparing microphone and speaker" : {
       "extractionState" : "manual",
       "localizations" : {
