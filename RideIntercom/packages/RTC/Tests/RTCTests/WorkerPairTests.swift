@@ -21,6 +21,23 @@ struct WorkerPairTests {
         await endpoint.client.disconnect()
     }
 
+    @Test(.timeLimit(.minutes(1))) func signaling429WaitsAndReusesTheJoinedSession() async throws {
+        let request = try rejectedSignalRequest(roomVariable: "RIDEINTERCOM_PAIR_RATE_LIMITED_SIGNAL_ROOM")
+        let endpoint = PairEndpoint()
+        let listener = endpoint.listen()
+        defer { listener.cancel() }
+        let started = ContinuousClock.now
+        await endpoint.join(request)
+        try await eventually { endpoint.receivedPeerList }
+        #expect(started.duration(to: .now) >= .seconds(3))
+        #expect(endpoint.answers == 1 && endpoint.failures.isEmpty && endpoint.blockedReasons.isEmpty)
+        #expect(try await CloudflareRealtimeSignalingClient.checkService(request.cloudflare).activeSessions == 1)
+        await endpoint.client.disconnect()
+        try await eventually {
+            try await CloudflareRealtimeSignalingClient.checkService(request.cloudflare).activeSessions == 0
+        }
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func control401KeepsTheSessionWhenRenewalConfirmsContinuation(rejectsPull: Bool) async throws {
         var request = try rejectedSignalRequest()
@@ -131,11 +148,13 @@ struct WorkerPairTests {
         }
     }
 
-    private func rejectedSignalRequest() throws -> WebRTCSignalingConnectRequest {
+    private func rejectedSignalRequest(
+        roomVariable: String = "RIDEINTERCOM_PAIR_REJECTED_SIGNAL_ROOM"
+    ) throws -> WebRTCSignalingConnectRequest {
         let env = ProcessInfo.processInfo.environment
         let address = try #require(env["RIDEINTERCOM_PAIR_URL"])
         let url = try #require(URL(string: address))
-        let groupHash = try #require(env["RIDEINTERCOM_PAIR_REJECTED_SIGNAL_ROOM"])
+        let groupHash = try #require(env[roomVariable])
         let configuration = CloudflareRealtimeConfiguration(
             workerURL: url, accessToken: try #require(env["RIDEINTERCOM_PAIR_TOKEN_A"]))
         return WebRTCSignalingConnectRequest(
@@ -240,6 +259,7 @@ private final class PairEndpoint: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [WebRTCSignalingEvent] = []
     private var values: [WebRTCSignalingEvent] { lock.withLock { recorded } }
+    var receivedPeerList: Bool { values.contains { if case .members = $0 { true } else { false } } }
     var members: Set<String> {
         for event in values.reversed() { if case .members(let peers) = event { return Set(peers.map(\.id.rawValue)) } }
         return []

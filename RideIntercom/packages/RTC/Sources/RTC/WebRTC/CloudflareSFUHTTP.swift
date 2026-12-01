@@ -39,9 +39,11 @@ extension CloudflareRealtimeSignalingClient {
         do { return try await socket.receive() } catch {
             guard let response = socket.response as? HTTPURLResponse, let url = socket.originalRequest?.url,
                   response.url == url else { throw error }
-            let rejection = Failure(httpStatus: response.statusCode)
-            guard case .deviceCredentialRejected = rejection else { throw error }
-            throw rejection
+            if response.statusCode == 429, let seconds = Self.retryAfterSeconds(in: response) {
+                throw Failure.rateLimited(retryAfter: seconds)
+            }
+            guard response.statusCode == 401 else { throw error }
+            throw Failure.deviceCredentialRejected
         }
     }
 
@@ -134,12 +136,18 @@ extension CloudflareRealtimeSignalingClient {
         case (403, "peer_snapshot_changed") where path?.hasSuffix("/pull") == true: return .peerSnapshotChanged
         case (503, "call_service_paused"): return .servicePaused
         case (429, "api_rate_limited"):
-            if let value = response.value(forHTTPHeaderField: "Retry-After"), let seconds = Int(value), seconds > 0 {
+            if let seconds = retryAfterSeconds(in: response) {
                 return .rateLimited(retryAfter: seconds)
             }
         default: break
         }
         return .init(httpStatus: response.statusCode)
+    }
+
+    private static func retryAfterSeconds(in response: HTTPURLResponse) -> Int? {
+        guard let value = response.value(forHTTPHeaderField: "Retry-After"), let seconds = Int(value), seconds > 0
+        else { return nil }
+        return seconds
     }
 }
 
