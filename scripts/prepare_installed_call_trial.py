@@ -113,6 +113,19 @@ def verify_runner(products: Path, device: str | None = None) -> None:
         )
     except (OSError, subprocess.SubprocessError):
         raise RunnerUnavailableError('Cannot verify the iPhoneOS test runner signature') from None
+    try:
+        symbols = subprocess.run(
+            ['xcrun', 'nm', '-j', str(test_bundle / test_bundle.stem)],
+            capture_output=True, check=True, timeout=15,
+        )
+        names = subprocess.run(
+            ['xcrun', 'swift-demangle'], input=symbols.stdout, capture_output=True, check=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise RunnerUnavailableError('Cannot inspect the iPhoneOS test runner tests') from None
+    expected = f'@objc {test_bundle.stem}.{SELECTOR.replace("/", ".")}() '.encode()
+    if not any(name.startswith(expected) for name in names.stdout.splitlines()):
+        raise RunnerUnavailableError('The iPhoneOS test runner does not contain the required test')
     if device is not None:
         verify_runner_provisioning(runner, device)
 
