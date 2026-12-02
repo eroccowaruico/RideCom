@@ -154,5 +154,5 @@ Archive	2780	完了	docs/validation/history/配布ビルド採番とOrganizer認
 バックログ	2805	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2805ビルドで診断・本番・配布の残作業を照合する
 重要度	2810	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2810ビルドで受信80%の遅延の切り分けを選ぶ
 Xcode	2815	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2815ビルドでXcodeの共有設定と受信試験の登録を照合する
-Archive	2790	進行中	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,790コミットの区切りで署名付きiOS Build 3169を作る
+Archive	2790	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,790コミットの区切りで署名付きiOS Build 3169を作る
 小規模バグ	2790	未完	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	同じ節目の小規模バグ対応
