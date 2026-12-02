@@ -313,9 +313,11 @@ def main() -> int:
         parser.error('--two-simulators requires a network audio test')
     if args.saved_group_start and (args.transport != 'local' or standalone):
         parser.error('--saved-group-start requires --transport local with the network audio test')
-    if args.saved_contact_start and (args.transport != 'webrtc' or standalone or args.cleanup_only
-                                     or args.background_recovery is not None):
-        parser.error('--saved-contact-start requires --transport webrtc with the foreground network audio test')
+    if args.saved_contact_start:
+        if args.transport != 'webrtc' or standalone or args.cleanup_only:
+            parser.error('--saved-contact-start requires --transport webrtc with the network audio test')
+        if args.background_recovery is not None and not args.two_simulators:
+            parser.error('Use --two-simulators for background recovery from a saved contact')
     if args.unanswered_internet and (not args.saved_group_start or args.matrix != 'smoke' or args.seconds > 10):
         parser.error('--unanswered-internet requires --saved-group-start --matrix smoke and 6–10 seconds')
     if args.transport == 'mixed' and (args.configuration != 'Debug' or args.matrix != 'smoke' or standalone):

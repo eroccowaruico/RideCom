@@ -254,8 +254,9 @@ struct AudioE2ENetworkRun {
             XCTAssertTrue(transport == "local" && !standaloneReceiver && !waitsForLateParticipant)
         }
         if startsFromSavedContact {
-            XCTAssertTrue((transport == "webrtc" || delaysInternetRegistration)
-                && !standaloneReceiver && !waitsForLateParticipant)
+            XCTAssertTrue((transport == "webrtc" || delaysInternetRegistration) && !standaloneReceiver)
+            XCTAssertTrue(!waitsForLateParticipant
+                || (checksInternetRecovery && movesToBackground && checksBackgroundMute && mutedWait > 0))
         }
         if delaysInternetRegistration { XCTAssertTrue(mixed && startsFromSavedContact && !startsBeforeInternet) }
         if recoversRejectedCredential { XCTAssertTrue(transport == "webrtc" && startsFromSavedContact) }
