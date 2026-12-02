@@ -590,6 +590,32 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                 self.assertEqual(runner.results['duplex-latency']['status'], status)
                 self.assertEqual(runner.exit_code, exit_code)
 
+    def test_duplex_latency_requires_measured_timestamps(self) -> None:
+        cases = scenarios('smoke', 6)
+        samples = [
+            (0, 0, 0, 'failed'),
+            (-1, 1, 2, 'failed'),
+            (1, -1, -2, 'failed'),
+            (True, True, 0, 'failed'),
+            (1, 1, False, 'failed'),
+            (1, float('inf'), 0, 'failed'),
+            (1, float('nan'), 0, 'failed'),
+            (100, 100.114, 0, 'passed'),
+            (100, 100.116, 0, 'failed'),
+        ]
+        for index, (capture, output, offset, status) in enumerate(samples):
+            with self.subTest(capture=capture, output=output, offset=offset):
+                rows: list[Measurement] = [
+                    {'scenario': cases[0]['id'], 'role': role, 'transport': 'local', 'expectedSilence': False,
+                     'continuityPassed': True, 'firstCaptureHostTime': capture, 'firstOutputHostTime': output,
+                     'localFixtureDurationSeconds': 8, 'continuity': {'referenceOffsetSeconds': offset}}
+                    for role in ('a', 'b')
+                ]
+                runner = Runner(self.root / f'timing-{index}')
+                audio.record_duplex_latency(runner, rows, cases, ['local'])
+                self.assertEqual(runner.results['duplex-latency']['status'], status)
+                self.assertEqual(runner.exit_code, 0 if status == 'passed' else 1)
+
     def test_concurrent_runs_are_rejected_and_lock_releases_on_failure(self) -> None:
         lock = self.root / 'run.lock'
         with self.assertRaisesRegex(RuntimeError, 'injected'), exclusive_run(lock):

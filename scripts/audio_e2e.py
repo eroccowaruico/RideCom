@@ -165,6 +165,10 @@ def duplex_latencies(rows: Sequence[Mapping[str, object]]) -> list[float]:
         offset = continuity['referenceOffsetSeconds']
         if not isinstance(period, (int, float)) or not isinstance(output_time, (int, float)) or not isinstance(capture_time, (int, float)) or not isinstance(offset, (int, float)):
             raise TypeError('Invalid capture/render timing')
+        if (any(isinstance(value, bool) for value in (period, output_time, capture_time, offset))
+                or not (output_time > 0 and capture_time > 0)):
+            failures.append('Invalid capture/render timing')
+            continue
         delay = output_time - capture_time - offset
         if not math.isfinite(period) or period < 2 or not math.isfinite(delay):
             failures.append('Invalid capture/render timing')
