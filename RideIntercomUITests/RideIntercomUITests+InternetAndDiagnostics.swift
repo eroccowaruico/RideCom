@@ -15,6 +15,9 @@ extension RideIntercomUITests {
         XCTAssertEqual(transmit.value as? String, "Idle, On · Not measured")
 
         selectDiagnosticsPage("RX")
+        let participants = app.descendants(matching: .any)["receive-mix-topology"].firstMatch
+        XCTAssertEqual(participants.label, "Participants")
+        XCTAssertEqual(participants.value as? String, "0")
         let receive = app.descendants(matching: .any)["receive-pipeline-master-bus-step-summary"].firstMatch
         let scroll = app.descendants(matching: .any)["diagnosticsScrollView"].firstMatch
         for _ in 0..<6 where !receive.isHittable { scroll.swipeUp() }

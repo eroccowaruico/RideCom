@@ -30,9 +30,16 @@ struct DiagnosticsReceiveDetails: View {
 
     var body: some View {
         let members = presentation.receiveParticipants
+        let count = String(members.count)
         let states = presentation.receivePeerStates
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            Text("Participants").font(.headline).accessibilityIdentifier("receive-mix-topology")
+            DiagnosticsCardHeader("Participants", trailing: count)
+                .font(.headline)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "Participants"))
+                .accessibilityValue(Text(verbatim: count))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("receive-mix-topology")
             if members.isEmpty { Text("No participants") }
             ForEach(members.filter { states[$0.id] == nil }) { member in
                 participant(member, state: nil)

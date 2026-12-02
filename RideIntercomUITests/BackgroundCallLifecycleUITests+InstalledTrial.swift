@@ -150,6 +150,8 @@ extension BackgroundCallLifecycleUITests {
     @MainActor
     private func verifyPeerIsolationDiagnosis(_ state: String, in app: XCUIApplication) {
         let details = app.descendants(matching: .any)["diagnosticsReceiveDetails"].firstMatch
+        let participants = details.descendants(matching: .any)["receive-mix-topology"].firstMatch
+        XCTAssertEqual(participants.value as? String, "2")
         let peer = details.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Audio E2E b, ")).firstMatch
         let applied = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
