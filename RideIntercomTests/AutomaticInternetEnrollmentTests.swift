@@ -369,10 +369,7 @@ extension InternetAccountTests {
         let harness = AppTestSupport.makeHarness(
             accountSession: account, internetSettingsStore: store, callAccessNow: callAccessNow,
             requestMicrophoneAccess: requestMicrophoneAccess, callMicrophonePermission: callMicrophonePermission)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [AccountHTTPStub.self]
-        AccountHTTPStub.reset(deviceID: fixture.deviceID)
-        let client = InternetAccountClient(session: URLSession(configuration: configuration))
+        let client = InternetAccountClient(session: AccountHTTPStub.makeSession(deviceID: fixture.deviceID))
         harness.viewModel.automaticInternetEnrollment.client = client
         return harness
     }

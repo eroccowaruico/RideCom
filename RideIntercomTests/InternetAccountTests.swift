@@ -9,6 +9,7 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct InternetAccountTests {
+
     func completeOrdinarySignIn(_ account: AppleAccountSession) throws -> (nonce: String, token: Data) {
         let request = ASAuthorizationAppleIDProvider().createRequest()
         account.prepare(request)
@@ -335,5 +336,25 @@ extension InternetAccountTests {
         let identity = try certificate.verify(origin: origin, trustedIssuerKey: certificate.issuerKey, now: issuedAt)
         try store.save(url: origin.absoluteString, token: fixture.credential.accessToken, identity: identity)
         return store
+    }
+}
+
+extension InternetAccountTests {
+    @Test func requestsFromARetiredHTTPFixtureDoNotAffectTheCurrentFixture() async throws {
+        let retired = AccountHTTPStub.makeSession(deviceID: UUID().uuidString)
+        let active = AccountHTTPStub.makeSession(deviceID: UUID().uuidString)
+        defer { retired.invalidateAndCancel(); active.invalidateAndCancel() }
+        let url = try #require(URL(string: "https://account.test/api/auth/session"))
+        do {
+            _ = try await retired.data(from: url)
+            Issue.record("A retired fixture received a response from the current fixture.")
+        } catch let error as URLError {
+            #expect(error.code == .cancelled)
+        }
+        #expect(AccountHTTPStub.requests.isEmpty)
+
+        let (_, response) = try await active.data(from: url)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(AccountHTTPStub.requests.map { $0.url?.path } == [url.path])
     }
 }

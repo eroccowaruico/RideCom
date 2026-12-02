@@ -10,11 +10,8 @@ extension InternetAccountTests {
     @Test(arguments: [true, false], [true, false])
     func enrollmentRetriesOnlyWhenRejectedNativeChallengeHasExpired(expired: Bool, automatic: Bool) async throws {
         let deviceID = UUID().uuidString.lowercased()
-        AccountHTTPStub.reset(deviceID: deviceID)
+        let session = AccountHTTPStub.makeSession(deviceID: deviceID)
         AccountHTTPStub.respond(status: 401, path: "/api/auth/apple/session")
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [AccountHTTPStub.self]
-        let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         let client = InternetAccountClient(session: session)
         let challenge = InternetAccountChallenge(

@@ -30,14 +30,12 @@ final class InternetAccountTestFixture {
     func makeAuthorization(
         resolveOrigin: @escaping (String) throws -> URL = InternetAccountClient.origin
     ) throws -> InternetAccountAuthorization {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [AccountHTTPStub.self]
-        AccountHTTPStub.reset(deviceID: deviceID)
+        let session = AccountHTTPStub.makeSession(deviceID: deviceID)
         return InternetAccountAuthorization(
             expectedUserID: "apple-user", deviceID: deviceID,
             memberID: "member-fixture",
             deviceKey: IdentityEncoding.encode(try signingKey.publicKey.x963Representation),
-            client: InternetAccountClient(session: URLSession(configuration: configuration)),
+            client: InternetAccountClient(session: session),
             resolveOrigin: resolveOrigin,
             currentUser: { [unowned self] in currentUser },
             save: { [unowned self] _, value, identity in
@@ -95,6 +93,8 @@ final class InternetAccountTestKeychain: KeychainSecretStoring {
 
 final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
+    private static let fixtureHeader = "X-RideCom-Account-Test-Fixture"
+    nonisolated(unsafe) private static var activeFixture: String?
     private let loadingLock = NSLock()
     private var stopped = false
     nonisolated(unsafe) private static var recorded: [URLRequest] = []
@@ -112,8 +112,10 @@ final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var enrollmentProof: [String: String]?
     static var requests: [URLRequest] { lock.withLock { recorded } }
     static var submittedEnrollmentProof: [String: String]? { lock.withLock { enrollmentProof } }
-    static func reset(deviceID: String) {
+    static func makeSession(deviceID: String) -> URLSession {
+        let fixture = UUID().uuidString
         lock.withLock {
+            activeFixture = fixture
             recorded = []
             enrollmentProof = nil
             Self.deviceID = deviceID
@@ -128,6 +130,10 @@ final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
             identityChanges = [:]
             sessionExpiry = floor(Date().timeIntervalSince1970) + 30 * 86_400
         }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Self.self]
+        configuration.httpAdditionalHeaders = [fixtureHeader: fixture]
+        return URLSession(configuration: configuration)
     }
     static func setSessionExpiry(_ unixSeconds: TimeInterval) {
         lock.withLock { sessionExpiry = unixSeconds }
@@ -159,6 +165,8 @@ final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         do {
             try sendResponse()
+        } catch is CancellationError {
+            client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
         } catch {
             Issue.record("Could not create account HTTP stub response: \(error)")
             client?.urlProtocol(self, didFailWithError: error)
@@ -167,46 +175,43 @@ final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
 
     private func sendResponse() throws {
         let url = try #require(request.url)
-        let device = Self.lock.withLock {
+        let (deliver, isHeld, isDelayed) = try Self.lock.withLock {
+            // A request may outlive its test. Keep the next fixture's data and
+            // request history isolated, including when the URL is the same.
+            guard let fixture = request.value(forHTTPHeaderField: Self.fixtureHeader),
+                  fixture == Self.activeFixture else { throw CancellationError() }
             Self.recorded.append(request)
-            return Self.deviceID
-        }
-        if url.path == "/api/auth/apple/session",
-           var proof = Self.requestBody(request)["signInProof"] as? [String: String] {
-            proof["deviceID"] = device
-            Self.lock.withLock { Self.enrollmentProof = proof }
-        }
-        let data = try responseData(url: url, device: device)
-        let (status, retryAfter) = Self.lock.withLock {
-            (
-                Self.responsePath == nil || Self.responsePath == request.url?.path ? Self.responseStatus : 200,
-                Self.retryAfter
-            )
-        }
-        let response = try #require(
-            HTTPURLResponse(
-                url: url, statusCode: status, httpVersion: nil, headerFields: retryAfter.map { ["Retry-After": $0] }
-            )
-        )
-        let deliver: @Sendable () -> Void = { [self] in
-            guard loadingLock.withLock({ !stopped }) else { return }
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data)
-            client?.urlProtocolDidFinishLoading(self)
-        }
-        let isHeld = Self.lock.withLock {
-            guard url.path == Self.heldPath else { return false }
-            Self.heldResponse = deliver
-            return true
+            let device = Self.deviceID
+            if url.path == "/api/auth/apple/session",
+               var proof = Self.requestBody(request)["signInProof"] as? [String: String] {
+                proof["deviceID"] = device
+                Self.enrollmentProof = proof
+            }
+            let data = try responseData(url: url, device: device)
+            let status = Self.responsePath == nil || Self.responsePath == url.path ? Self.responseStatus : 200
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: nil,
+                headerFields: Self.retryAfter.map { ["Retry-After": $0] }
+            ))
+            let deliver: @Sendable () -> Void = { [self] in
+                guard loadingLock.withLock({ !stopped }) else { return }
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            let isHeld = url.path == Self.heldPath
+            if isHeld { Self.heldResponse = deliver }
+            return (deliver, isHeld, url.path == "/api/auth/apple/session" && Self.delayed)
         }
         if isHeld { return }
-        if url.path == "/api/auth/apple/session", Self.lock.withLock({ Self.delayed }) {
+        if isDelayed {
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.2, execute: deliver)
         } else {
             deliver()
         }
     }
 
+    // The caller holds Self.lock so response data stays with the same fixture.
     private func responseData(url: URL, device: String) throws -> Data {
         let account = String(repeating: "a", count: 64)
         var body: [String: Any]
@@ -217,8 +222,8 @@ final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
             ]
         } else if url.path.hasSuffix("/identity") {
             let input = Self.requestBody(request)
-            var changes: [String: Any] = Self.lock.withLock { Self.identityChanges }
-            changes["exp"] = Self.lock.withLock { Self.sessionExpiry }
+            var changes: [String: Any] = Self.identityChanges
+            changes["exp"] = Self.sessionExpiry
             guard let origin = IdentityEncoding.origin(url) else { throw URLError(.badURL) }
             let proof = try testIdentityCertificate(
                 deviceID: device, memberID: input["memberID"] as? String ?? "missing",
@@ -230,12 +235,12 @@ final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
         } else {
             body = [
                 "userID": account, "deviceID": device,
-                "expiresAt": Self.lock.withLock { Self.sessionExpiry } * 1000,
+                "expiresAt": Self.sessionExpiry * 1000,
                 "accessToken":
-                    "ri1.\(Self.lock.withLock { Self.locator }).\(device).\(String(repeating: "c", count: 64))"
+                    "ri1.\(Self.locator).\(device).\(String(repeating: "c", count: 64))"
             ]
         }
-        if let code = Self.lock.withLock({ Self.responseCode }), Self.lock.withLock({ Self.responsePath }) == url.path {
+        if let code = Self.responseCode, Self.responsePath == url.path {
             body = ["code": code]
         }
         return try JSONSerialization.data(withJSONObject: body)
