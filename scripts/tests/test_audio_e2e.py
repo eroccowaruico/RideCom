@@ -177,6 +177,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             ('limits', ['--switch-limits-only'], ['switch-limits-2000ms', 'switch-limits-1000ms', 'switch-limits-500ms'], None),
             ('standalone', ['--switches-only'], ['live-settings', 'input-mode-recovery'], None),
             ('selected', ['--scenario', 'output-mute'], ['output-mute'], ['output-mute']),
+            ('group-peer-isolation', ['--group-peer-isolation', '--transport', 'local', '--matrix', 'smoke'],
+             ['group-peer-isolation'], ['group-peer-isolation']),
             ('selected-recovery', ['--scenario', 'output-recovery'],
              ['output-mute', 'output-recovery'], ['output-mute', 'output-recovery']),
             ('mixed', ['--transport', 'mixed', '--matrix', 'smoke'],
@@ -244,6 +246,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             (['--saved-group-start', '--unanswered-internet', '--transport', 'webrtc', '--matrix', 'smoke'],
              '--unanswered-internet requires --transport local'),
             (['--background'], 'requires --credential-continuation'),
+            (['--group-peer-isolation', '--transport', 'webrtc', '--matrix', 'smoke'],
+             'requires --transport local --matrix smoke'),
         ]
         out = self.root / 'unstarted'
         for arguments, message in examples:

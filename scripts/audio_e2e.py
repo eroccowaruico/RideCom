@@ -54,6 +54,7 @@ from scripts.xcode_paths import (
 
 AUDIO_TEST_TARGET = 'RideIntercomAudioE2ETests'
 DUPLEX_TEST = 'AudioE2ETests/testDuplexSpeechOverNetwork'
+GROUP_PEER_ISOLATION_TEST = 'AudioE2ETests/testPeerIsolationLeavesOtherGroupAudioPlaying'
 
 
 def check_audio_test_selection(runner: Runner, stage: str, bundle: Path, identifiers: Sequence[str]) -> bool:
@@ -264,6 +265,8 @@ def main() -> int:
     parser.add_argument('--clean-build', action='store_true', help='Clean test products before building, preserving bundle identifiers and signing')
     parser.add_argument('--ephemeral', action='store_true', help='Delete the owned simulator after this run (CI)')
     parser.add_argument('--two-simulators', action='store_true', help='Run both network audio endpoints on iPhone Simulators')
+    parser.add_argument('--group-peer-isolation', action='store_true',
+                        help='Join a saved local group on three Simulators and switch one participant’s receive isolation')
     parser.add_argument('--background-recovery', type=int, metavar='WAIT_SECONDS',
                         help='Wait muted in the background, then measure late speech and audio after a route outage')
     parser.add_argument('--background', action='store_true',
@@ -305,6 +308,12 @@ def main() -> int:
     if len(standalone_plans) > 1:
         parser.error('Choose one standalone audio test mode')
     standalone = next(iter(standalone_plans), None)
+    if args.group_peer_isolation and (
+        args.transport != 'local' or args.matrix != 'smoke' or standalone or args.cleanup_only
+        or args.two_simulators or args.saved_contact_start or args.unanswered_internet
+        or args.background_recovery is not None or args.scenario
+    ):
+        parser.error('--group-peer-isolation requires --transport local --matrix smoke and owns all three endpoints')
     if args.matrix == 'isolation' and (standalone or args.cleanup_only or args.isolation == 'off'):
         parser.error('The isolation matrix requires a network run with independent TX and RX settings')
     if args.background_recovery is not None and (
@@ -345,7 +354,11 @@ def main() -> int:
         parser.error('--background requires --credential-continuation or --registration-recovery')
     if args.speech_pair == 'conversation' and args.seconds < 20:
         parser.error('Conversation coverage requires --seconds 20 or longer')
+    if args.group_peer_isolation:
+        args.seconds = max(args.seconds, 16)
     cases = [] if standalone or args.cleanup_only else scenarios(args.matrix, args.seconds)
+    if args.group_peer_isolation:
+        cases[0].update(id='group-peer-isolation', transmitIsolation=False)
     if args.scenario:
         if standalone or args.cleanup_only or args.transport == 'mixed':
             parser.error('--scenario requires a network audio matrix (local, webrtc, or all)')
@@ -379,6 +392,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
     run_id = str(uuid.uuid4())
     recovery_wait = args.background_recovery or 0
     recovery_route = 'internet' if args.transport == 'webrtc' else 'local'
+    simulated_endpoints = 3 if args.group_peer_isolation else 2 if args.two_simulators else 1
+    network_test = GROUP_PEER_ISOLATION_TEST if args.group_peer_isolation else DUPLEX_TEST
     for case in cases:
         if args.codec != 'default':
             case['codec'] = args.codec
@@ -399,26 +414,32 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                            f'background-{recovery_route}-recovered', f'background-{recovery_route}-duplex')
     else:
         measurement_ids = tuple(case['id'] for case in cases)
+    fixture = 'generated 600 Hz and 1100 Hz tones' if args.group_peer_isolation else 'bundled synthetic speech WAV'
     (out / 'configuration.json').write_text(json.dumps({'run': run_id, 'seconds': args.seconds, 'codec': args.codec,
-        'isolation': args.isolation, 'buildConfiguration': args.configuration, 'input': 'bundled synthetic speech WAV', 'transport': args.transport,
+        'isolation': args.isolation, 'buildConfiguration': args.configuration, 'input': fixture, 'transport': args.transport,
         'speechPair': args.speech_pair, 'pipelineOnly': args.pipeline_only, 'realtimeOnly': args.realtime_only, 'groupOnly': args.group_only, 'codecOnly': args.codec_only, 'switchesOnly': args.switches_only,
         'switchLimitsOnly': args.switch_limits_only, 'twoSimulators': args.two_simulators,
+        'groupPeerIsolation': args.group_peer_isolation,
         'backgroundRecoveryWaitSeconds': recovery_wait, 'backgroundAfterJoining': args.background,
         'expectedMeasurementIDs': measurement_ids,
         'output': 'system AVAudioEngine render tap'}, indent=2) + '\n')
     audio_pins = []
     leases = [SimulatorLease(runner, resource_root / name) for name in ['reusable.json', 'ephemeral.json']]
     lease = leases[int(args.ephemeral)]
-    peer_lease = SimulatorLease(runner, resource_root / 'audio-peer.json', stage='peer')
-    peer_reserved = False
+    peer_leases = [
+        SimulatorLease(runner, resource_root / f'audio-{stage}.json', stage=stage)
+        for stage in ('peer', 'third')
+    ]
+    reserved_peers = []
     sources = source_manifest(ROOT)
     (out / 'source-manifest.json').write_text(json.dumps(sources, indent=2) + '\n')
     try:
         def command(name: str, argv: list[str], timeout: int = 1800) -> None:
             if not runner.run(name, argv, timeout=timeout):
                 raise RuntimeError(name + ' failed; see ' + str(out))
-        if peer_lease.state and not peer_lease.cleanup('peer-recovery'):
-            raise RuntimeError('Could not recover the owned peer simulator')
+        for peer_lease in peer_leases:
+            if peer_lease.state and not peer_lease.cleanup(f'{peer_lease.stage}-recovery'):
+                raise RuntimeError('Could not recover the owned peer simulator')
         if args.cleanup_only:
             lease.prepare(None, None, delete_all=True)
         else:
@@ -435,11 +456,10 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         if args.cleanup_only:
             return runner.exit_code
         simulators = {'simulator': simulator}
-        if args.two_simulators:
+        for peer_lease in peer_leases[:simulated_endpoints - 1]:
             peer_lease.reserve('RideIntercom Validation Audio Peer ' + uuid.uuid4().hex[:8])
-            peer_reserved = True
-            peer = peer_lease.create_reserved(runtime, device_type)
-            simulators['peer-simulator'] = peer
+            reserved_peers.append(peer_lease)
+            simulators[f'{peer_lease.stage}-simulator'] = peer_lease.create_reserved(runtime, device_type)
         for prefix, device_id in simulators.items():
             command(prefix + '-boot', ['xcrun', 'simctl', 'boot', device_id], 60)
             (out / (prefix + '-id.txt')).write_text(device_id + '\n')
@@ -456,8 +476,12 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             runner.record(step, [], 'passed', 0, time.monotonic(), 'Input and output pinned to ' + device)
         ios_destination = 'platform=iOS Simulator,id=' + simulator
         mac_destination = 'platform=macOS,arch=arm64'
-        if args.two_simulators:
-            endpoints = [('a', 'ios', 'platform=iOS Simulator,id=' + peer), ('b', 'ios', ios_destination)]
+        if simulated_endpoints > 1:
+            destinations = [simulators['peer-simulator'], simulator]
+            if args.group_peer_isolation:
+                destinations.append(simulators['third-simulator'])
+            endpoints = [(role, 'ios', 'platform=iOS Simulator,id=' + device)
+                         for role, device in zip('abc', destinations, strict=False)]
         elif recovery_wait:
             endpoints = [('a', 'ios', ios_destination), ('b', 'mac', mac_destination)]
         else:
@@ -540,7 +564,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 'AUDIO_E2E_WORKER_URL': f'http://127.0.0.1:{port}', 'AUDIO_E2E_SCENARIOS': json.dumps(cases)}
             if args.matrix == 'isolation':
                 environment['AUDIO_E2E_ISOLATION_NOISE'] = '1'
-            if args.saved_group_start:
+            if args.saved_group_start or args.group_peer_isolation:
                 environment['AUDIO_E2E_SAVED_GROUP_START'] = '1'
             if args.saved_contact_start or args.registration_recovery or args.credential_recovery or args.credential_continuation:
                 environment['AUDIO_E2E_SAVED_CONTACT_START'] = '1'
@@ -564,14 +588,15 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             background_roles: set[str] = set()
             for role, platform, destination in endpoints:
                 settings, source = products_by_platform[platform]
-                purpose = 'pair-' + role if args.two_simulators else 'pair'
+                purpose = 'pair-' + role if simulated_endpoints > 1 else 'pair'
                 endpoint_env = environment | {'AUDIO_E2E_ROLE': role}
                 if (recovery_wait or args.background) and platform == 'ios':
                     endpoint_env['AUDIO_E2E_BACKGROUND_AFTER_START'] = '1'
                     background_roles.add(role)
                 configured = configure_test_run(
-                    source, purpose, platform, settings['RIDEINTERCOM_STORAGE_NAMESPACE'], endpoint_env)
-                name = transport + '-' + (platform + '-' + role if args.two_simulators else platform)
+                    source, purpose, platform, settings['RIDEINTERCOM_STORAGE_NAMESPACE'], endpoint_env,
+                    identifiers=[network_test])
+                name = transport + '-' + (platform + '-' + role if simulated_endpoints > 1 else platform)
                 result_sources[role] = (name, configured.parent)
                 commands.append(('test-' + name, ['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
                     '-destination', destination, '-parallel-testing-enabled', 'NO']))
@@ -580,7 +605,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 # The quiet interval and two speech samples follow the initial speech sample.
                 timeout += recovery_wait + 90 + 2 * cases[0]['seconds']
             run_pair(runner, commands, timeout,
-                     wait_for_first_native_setup=not args.two_simulators)
+                     wait_for_first_native_setup=simulated_endpoints == 1)
             bundles: dict[str, Path] = {}
             for role, (name, products) in result_sources.items():
                 try:
@@ -597,7 +622,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                     summary = json.loads((out / ('summary-' + name + '.log')).read_text())
                     passed = xcode_tests_passed(summary) and summary['totalTestCount'] == 1
                     runner.record('accept-' + name, [], 'passed' if passed else 'failed', 0 if passed else 1, time.monotonic())
-                check_audio_test_selection(runner, 'test-' + name, bundle, [DUPLEX_TEST])
+                check_audio_test_selection(runner, 'test-' + name, bundle, [network_test])
                 folder = out / ('attachments-' + name)
                 exported = runner.run('attachments-' + name, ['xcrun', 'xcresulttool', 'export', 'attachments',
                     '--path', str(bundle), '--output-path', str(folder)], timeout=60)
@@ -613,6 +638,9 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         elif recovery_wait:
             runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(),
                           'Background recovery checks restored speech; use a regular call to measure latency')
+        elif args.group_peer_isolation:
+            runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(),
+                          'Group receive isolation checks continued sound during a setting change')
         elif args.transport != 'mixed':
             record_duplex_latency(runner, measured, cases, transports)
         (out / 'measurements.json').write_text(json.dumps(measured, indent=2) + '\n')
@@ -634,8 +662,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
                     runner.record(prefix + '-audio-restore', [], 'failed', 1, time.monotonic(),
                                   'Could not restore Simulator audio selection: ' + type(error).__name__)
-            if peer_reserved:
-                peer_lease.cleanup('peer-cleanup')
+            for peer_lease in reversed(reserved_peers):
+                peer_lease.cleanup(f'{peer_lease.stage}-cleanup')
             if lease.acquired:
                 lease.cleanup('cleanup')
         finally:

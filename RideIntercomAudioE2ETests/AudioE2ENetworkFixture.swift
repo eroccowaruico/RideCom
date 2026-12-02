@@ -68,7 +68,7 @@ struct AudioE2ENativeAudio {
     let decodedProbe: RenderedAudioProbe
     let output: SystemAudioOutputStreamBackend
 
-    init(run: AudioE2ENetworkRun) throws {
+    init(run: AudioE2ENetworkRun, samples: [Float]? = nil) throws {
         let role = run.role
         let suffix = run.speechPair == "japanese" ? "-ja" : ""
         let fixtures = run.speechPair == "conversation"
@@ -76,9 +76,14 @@ struct AudioE2ENativeAudio {
         localFixture = fixtures[role == "a" ? 0 : 1]
         remoteFixture = fixtures[role == "a" ? 1 : 0]
         outputEngine = AVAudioEngine()
-        input = try SpeechFileInput(
-            name: localFixture, engine: outputEngine, addingIsolationNoise: run.measuresIsolationNoise && role == "a"
-        )
+        if let samples {
+            input = SpeechFileInput(samples: samples, engine: outputEngine)
+        } else {
+            input = try SpeechFileInput(
+                name: localFixture, engine: outputEngine,
+                addingIsolationNoise: run.measuresIsolationNoise && role == "a"
+            )
+        }
         if run.recordsStartupAudio { input.observeInputDelivery() }
         if run.mixed { input.setFrameDeliveryEnabled(false) }
         remote = try SpeechFileInput(name: remoteFixture)
@@ -214,13 +219,9 @@ struct AudioE2ECallStorage {
         let identity = UserDefaultsLocalMemberIdentityStore(defaults: defaults,
             makeID: { memberID }, defaultDisplayName: { "Audio E2E \(role)" })
         guard options.startsFromSavedGroup else { return (account, identity) }
-        let otherRole = role == "a" ? "b" : "a"
         let savedGroups = GroupRepository(store: FileGroupStore(directory: directory), credentials: credentials)
         _ = try savedGroups.load(localMemberID: identity.loadOrCreate().memberID)
-        let group = try IntercomGroup(id: options.groupID, name: "Audio E2E", members: [
-            GroupMember(id: memberID, displayName: "Audio E2E \(role)"),
-            GroupMember(id: options.otherMemberID, displayName: "Audio E2E \(otherRole)")
-        ])
+        let group = try IntercomGroup(id: options.groupID, name: "Audio E2E", members: options.groupMembers)
         try savedGroups.save([group], credential: .init(groupID: options.groupID, secret: options.groupSecret))
         guard options.transport == "local" else { return (account, identity) }
         let startingAccount = AppleAccountSession(keychain: accountKeychain, defaults: defaults,

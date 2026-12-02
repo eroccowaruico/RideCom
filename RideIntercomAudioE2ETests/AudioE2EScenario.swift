@@ -194,8 +194,14 @@ struct AudioE2ENetworkRun {
     var recordsStartupAudio: Bool { waitsForInternet || measuresIsolationNoise }
     var soleRoute: RouteKind { usesInternet ? .webRTC : .multipeer }
     var groupSecret: String { "fixture-only-\(identifier)" }
+    let memberRoles: [String]
     var memberID: String { memberID(for: role) }
     var otherMemberID: String { memberID(for: role == "a" ? "b" : "a") }
+    var groupMembers: [GroupMember] {
+        ([role] + memberRoles.filter { $0 != role }).map {
+            GroupMember(id: memberID(for: $0), displayName: "Audio E2E \($0)")
+        }
+    }
     var groupID: UUID {
         startsFromSavedContact ? IntercomGroup.directCallID(memberIDs: [memberID, otherMemberID]) : runID
     }
@@ -206,13 +212,14 @@ struct AudioE2ENetworkRun {
         return transport == "webrtc" ? [.webRTC] : [.multipeer]
     }
 
-    init(environment env: [String: String]) throws {
+    init(environment env: [String: String], memberRoles: [String] = ["a", "b"]) throws {
         let scenarioData = try XCTUnwrap(env["AUDIO_E2E_SCENARIOS"]?.data(using: .utf8))
         scenarios = try JSONDecoder().decode([AudioE2EScenario].self, from: scenarioData)
         initial = try XCTUnwrap(scenarios.first)
         identifier = try XCTUnwrap(env["AUDIO_E2E_RUN"], "Run scripts/audio_e2e.py; a second endpoint is required")
         role = try XCTUnwrap(env["AUDIO_E2E_ROLE"])
-        XCTAssertTrue(["a", "b"].contains(role))
+        XCTAssertTrue(memberRoles.contains(role))
+        self.memberRoles = memberRoles
         runID = try XCTUnwrap(UUID(uuidString: identifier))
         transport = env["AUDIO_E2E_TRANSPORT"] ?? "local"
         startsFromSavedGroup = env["AUDIO_E2E_SAVED_GROUP_START"] == "1"

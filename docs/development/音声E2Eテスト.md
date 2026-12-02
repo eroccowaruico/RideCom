@@ -124,6 +124,17 @@ python3 scripts/audio_e2e.py --transport local --matrix smoke --saved-group-star
 
 2台のiOS Simulatorでも`RideIntercomAudioE2E`の`testDuplexSpeechOverNetwork`を使う。両端で同じ`AUDIO_E2E_RUN`（グループのUUID）と`AUDIO_E2E_SCENARIOS`（`smoke`のJSON）を使い、`AUDIO_E2E_ROLE`には別々に`a`と`b`を指定する。両端で`AUDIO_E2E_TRANSPORT=local`と`AUDIO_E2E_SAVED_GROUP_START=1`を設定して一組で起動する。MacのBonjour探索が`NoAuth`になる環境は2台のSimulatorで確認できる。[検証環境と結果](../validation/history/近距離オフライン通信.md#保存したグループからinternetを無効にして近距離通話を始める)
 
+#### 三台で受話しながら一人の声の分離を切り替える
+
+```sh
+python3 scripts/audio_e2e.py --group-peer-isolation --transport local --matrix smoke \
+  --configuration Release --ephemeral
+```
+
+保存済みの同じグループに専用iPhone Simulator 3台を参加させる。全員がほかの2人を近距離で認証した後、2台が別々の試験音を送り続ける。受話側はマイクをミュートし、600 Hzの相手だけをオン・オフと2巡切り替える。両方の再生予約を診断で確認し、対象外の1,100 Hz成分が切替20 ms前から250 ms後の各10 ms窓で定常振幅の70%を超えることを最終出力で確認する。設定の状態と対象の定常振幅、通話を続けたことも照合する。受話側は試験音のWAV、描画時計、対象外のパケットと再生予約、振幅が最小だった窓を保存する。音が途切れて不合格になっても、この記録で受信から再生までを照合できる。合否、各端末の計測、Simulatorの回収と音声機器設定の復元は指定した出力先に残る。
+
+Xcodeからは `RideIntercomAudioE2E-LocalPair` のRun引数で、`--two-simulators` を `--group-peer-isolation` に替え、`--configuration Release` を加えて実行する。ランナーは `RideIntercomAudioE2E` の `testPeerIsolationLeavesOtherGroupAudioPlaying` を各端末で選ぶ。本番や物理端末での音、双方向の発話の連続性や遅延は、それぞれの試験で確認する。
+
 #### Internetの応答を待たずに始める
 
 ```sh
