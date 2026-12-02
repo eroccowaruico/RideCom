@@ -210,7 +210,7 @@ final class BackgroundCallLifecycleUITests: XCTestCase {
             let resume = app.buttons["resumeAudioButton"].firstMatch
             XCTAssertTrue(resume.waitForExistence(timeout: 5))
             XCTAssertTrue(resume.isEnabled)
-            if advanced { XCTAssertEqual(app.staticTexts["callPresenceLabel"].firstMatch.label, "Audio paused") }
+            if advanced { verifyPausedCallAcrossDiagnosticsPages(in: app, resume: resume) }
             resume.tap()
         }
         // No foreground wait for audio readiness or peer arrival after the operation.
@@ -272,6 +272,22 @@ final class BackgroundCallLifecycleUITests: XCTestCase {
 }
 
 extension BackgroundCallLifecycleUITests {
+    @MainActor private func verifyPausedCallAcrossDiagnosticsPages(in app: XCUIApplication, resume: XCUIElement) {
+        XCTAssertEqual(app.staticTexts["callPresenceLabel"].firstMatch.label, "Audio paused")
+        app.openDiagnosticsTab()
+        let picker = app.segmentedControls["diagnosticsPagePicker"].firstMatch
+        let notices = app.descendants(matching: .any).matching(identifier: "diagnosticsPausedCall")
+        for page in ["Overview", "TX", "RX", "Network", "Applied"] {
+            picker.buttons[page].tap()
+            let notice = notices.firstMatch
+            XCTAssertTrue(notice.waitForExistence(timeout: 3), page)
+            XCTAssertTrue(notice.isHittable && notice.label.contains("Audio paused"), page)
+            XCTAssertEqual(notices.count, 1, page)
+        }
+        app.openCurrentCall()
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+    }
+
     @MainActor @objc func testDecliningFirstMicrophonePermissionKeepsTheSavedGroup() throws {
         let app = XCUIApplication()
         defer { app.terminate() }

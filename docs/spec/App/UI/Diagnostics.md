@@ -51,7 +51,7 @@ TX/RXは従来のpipeline、Networkは、[Network診断](#network診断)のと�
 
 ### 通話の音声が一時停止したとき
 
-選択中の通話が現在の通話と一致し、`isAudioPausedForDeviceChange` が真の場合に、Overviewで送受信の判定の上に音声停止の行（`diagnosticsPausedCall`）を表示する。認証済みの相手がいれば `Connected / Audio Paused`、認証済みの相手がいなければ `Audio paused` とする。理由にはCallと同じ `audioRouteNotice` を使い、再開の失敗で通知文がない場合は `audioPauseError` を使う。送受信の判定と各段はそれぞれの観測を示す。再開の操作はCallで行い、成功後は音声停止の行が消える。[音声機器の切替・切断と復旧](../音声処理仕様.md)
+選択中の通話が現在の通話と一致し、`isAudioPausedForDeviceChange` が真の場合に、どのページでも内容の先頭に音声停止の行（`diagnosticsPausedCall`）を表示する。二列の配置では両列の上に一度表示する。認証済みの相手がいれば `Connected / Audio Paused`、認証済みの相手がいなければ `Audio paused` とする。理由にはCallと同じ `audioRouteNotice` を使い、再開の失敗で通知文がない場合は `audioPauseError` を使う。送受信の判定と各段はそれぞれの観測を示す。再開の操作はCallで行い、成功後は音声停止の行が消える。[音声機器の切替・切断と復旧](../音声処理仕様.md)
 
 ### Diagnosticsの状態と遷移
 

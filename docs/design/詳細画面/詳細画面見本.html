@@ -485,7 +485,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
     <div class="row"><span class="k"><span class="warn-t" role="img" aria-label="Waiting">Ⅱ</span> Output</span><span class="v num">Last audible PCM · 3s ago / Last render · 3s ago</span></div>
   </div>
   <p class="note">受信と復号が続く間に出力の描画が止まった例。Overviewで RX: Waiting at Output と表示する。</p>
-  <p class="note">音声機器が外れ、通話の接続を保っている間のOverview。音声停止の理由を判定の上に表示する。</p>
+  <p class="note">音声機器が外れ、通話の接続を保っている間のOverview。どのページでも内容の先頭に音声停止の理由を表示する。二列の配置では両列の上に一度表示する。</p>
   <div class="gallery">
     <figure id="audio-paused-overview">
       <div class="phone tall"><div class="screen">
@@ -496,6 +496,8 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
           <div class="card">
             <div class="vline"><span class="warn-t" aria-hidden="true">Ⅱ</span><b>Connected / Audio Paused</b></div>
             <div class="vline" style="padding-left:14px;color:var(--label2)">Audio device disconnected. Your microphone and playback are paused; the group connection and relay continue. Check your audio device, then resume.</div>
+          </div>
+          <div class="card">
             <div class="vline"><span class="d idle"></span><b>TX: Idle at Input</b></div>
             <div class="vline" style="padding-left:14px;color:var(--label2)">Not available</div>
             <div class="vline"><span class="d idle"></span><b>RX: Idle</b></div>

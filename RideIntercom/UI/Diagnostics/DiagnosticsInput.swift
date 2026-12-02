@@ -5,6 +5,13 @@ import SessionManager
 import VADGate
 
 struct DiagnosticsInput {
+    static func pausedCall(from viewModel: IntercomViewModel) -> (status: String, reason: String?)? {
+        guard viewModel.isAudioPausedForDeviceChange, let activeGroupID = viewModel.activeGroupID,
+              activeGroupID == viewModel.selectedGroup?.id else { return nil }
+        let status = viewModel.hasPresentedAuthenticatedConnection ? viewModel.callPresenceLabel : "Audio paused"
+        return (status, viewModel.audioRouteNotice ?? viewModel.audioPauseError)
+    }
+
     struct IsolationSettings {
         let transmitEnabled: Bool
         let transmitSupported: Bool
@@ -20,7 +27,6 @@ struct DiagnosticsInput {
     }
 
     var audioErrorMessage: String?
-    let pausedCall: (status: String, reason: String?)?
     var audioSessionProfile: AudioSessionProfile
     var audioSessionSnapshot: SessionManager.AudioSessionSnapshot
     var isAudioReady: Bool
@@ -87,10 +93,6 @@ struct DiagnosticsInput {
         let showsActiveCall = viewModel.activeGroupID != nil && viewModel.activeGroupID == viewModel.selectedGroup?.id
         networkDiagnostics = showsActiveCall ? viewModel.networkDiagnostics : nil
         outboundAudioDispatch = showsActiveCall ? localDispatch ?? networkDiagnostics?.outboundAudioDispatch : nil
-        pausedCall = if showsActiveCall, viewModel.isAudioPausedForDeviceChange {
-            (viewModel.hasPresentedAuthenticatedConnection ? viewModel.callPresenceLabel : "Audio paused",
-             viewModel.audioRouteNotice ?? viewModel.audioPauseError)
-        } else { nil }
         selectedGroupConnectionState = viewModel.presentedConnectionState
         selectedTransmitCodec = viewModel.selectedTransmitCodec
         // The transmitter increments this count as it collects encoded frames for delivery.

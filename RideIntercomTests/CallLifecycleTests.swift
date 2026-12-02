@@ -160,24 +160,25 @@ struct CallLifecycleTests {
             reason: .routeChanged(.oldDeviceUnavailable), snapshot: testHarness.audioSessionBackend.current)))
         #expect(testHarness.viewModel.isAudioPausedForDeviceChange)
         #expect(testHarness.viewModel.callPresenceLabel == "Connected / Audio Paused")
-        let paused = DiagnosticsInput(testHarness.viewModel)
-        #expect(paused.pausedCall?.status == "Connected / Audio Paused")
-        #expect(paused.pausedCall?.reason?.hasPrefix("Audio device disconnected.") == true)
-        #expect(TransmitPipelinePresentation(input: paused).inputStreamStep.state == .muted)
-        #expect(ReceivePipelinePresentation(input: paused).rtcReceiveStep.state == .idle)
+        let notice = DiagnosticsInput.pausedCall(from: testHarness.viewModel)
+        #expect(notice?.status == "Connected / Audio Paused")
+        #expect(notice?.reason?.hasPrefix("Audio device disconnected.") == true)
+        let input = DiagnosticsInput(testHarness.viewModel)
+        #expect(TransmitPipelinePresentation(input: input).inputStreamStep.state == .muted)
+        #expect(ReceivePipelinePresentation(input: input).rtcReceiveStep.state == .idle)
         testHarness.inputBackend.startError = AudioStreamError.engineOperationFailed("missing")
         testHarness.viewModel.resumeAudioAfterDeviceChange()
         await AppTestSupport.waitUntil { testHarness.viewModel.audioErrorMessage != nil }
         #expect(testHarness.viewModel.isAudioPausedForDeviceChange)
         #expect(!testHarness.viewModel.isAudioReady)
-        let retry = DiagnosticsInput(testHarness.viewModel).pausedCall
+        let retry = DiagnosticsInput.pausedCall(from: testHarness.viewModel)
         #expect(retry?.reason == (testHarness.viewModel.audioRouteNotice ?? testHarness.viewModel.audioPauseError))
         testHarness.inputBackend.startError = nil
         testHarness.viewModel.resumeAudioAfterDeviceChange()
         await AppTestSupport.waitUntil { testHarness.viewModel.isAudioReady }
         #expect(testHarness.viewModel.isAudioReady)
         #expect(!testHarness.viewModel.isAudioPausedForDeviceChange)
-        #expect(DiagnosticsInput(testHarness.viewModel).pausedCall == nil)
+        #expect(DiagnosticsInput.pausedCall(from: testHarness.viewModel) == nil)
         #expect(testHarness.viewModel.isMuted && testHarness.viewModel.isOutputMuted)
         #expect(testHarness.viewModel.audioRouteNotice == nil)
         testHarness.viewModel.disconnect()
@@ -195,17 +196,17 @@ struct CallLifecycleTests {
 
         viewModel.handleAudioSessionRuntimeEvent(.snapshotChanged(.init(
             reason: .routeChanged(.oldDeviceUnavailable), snapshot: harness.audioSessionBackend.current)))
-        let paused = try #require(DiagnosticsInput(viewModel).pausedCall)
+        let paused = try #require(DiagnosticsInput.pausedCall(from: viewModel))
         #expect(paused.status == "Audio paused")
         #expect(paused.reason?.hasPrefix("Audio device disconnected.") == true)
         #expect(viewModel.activeGroupID == group.id)
 
         let other = try #require(viewModel.groups.first { $0.id != group.id })
         viewModel.selectGroup(other, connectIfIdle: false)
-        #expect(DiagnosticsInput(viewModel).pausedCall == nil)
+        #expect(DiagnosticsInput.pausedCall(from: viewModel) == nil)
         #expect(viewModel.activeGroupID == group.id)
         viewModel.selectGroup(group, connectIfIdle: false)
-        #expect(DiagnosticsInput(viewModel).pausedCall?.status == "Audio paused")
+        #expect(DiagnosticsInput.pausedCall(from: viewModel)?.status == "Audio paused")
     }
 
     @Test func actualDefaultDeviceChangeRestartsBothStreamsAndInterruptsAudioCheck() async {

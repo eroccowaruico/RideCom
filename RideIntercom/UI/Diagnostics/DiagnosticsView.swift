@@ -19,25 +19,28 @@ struct DiagnosticsView: View {
             pageSelector
                 .padding(.horizontal, AppSpacing.screen)
             GeometryReader { geometry in
+                let usesTwoColumns = geometry.size.width >= AppSize.diagnosticsTwoColumnMinimumWidth
+                    && !dynamicTypeSize.isAccessibilitySize && page != .overview
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     ScrollView {
                         GlassEffectContainer(spacing: AppSpacing.large) {
-                            Group {
-                                if geometry.size.width >= AppSize.diagnosticsTwoColumnMinimumWidth
-                                    && !dynamicTypeSize.isAccessibilitySize && page != .overview {
+                            VStack(spacing: AppSpacing.large) {
+                                pausedCallNotice
+                                if usesTwoColumns {
                                     HStack(alignment: .top, spacing: AppSpacing.large) {
                                         overviewContent
                                             .frame(maxWidth: AppSize.callColumnMaxWidth, alignment: .leading)
                                         pageContent
                                             .frame(maxWidth: AppSize.callColumnMaxWidth, alignment: .leading)
                                     }
-                                    .frame(maxWidth: .infinity, alignment: .top)
                                 } else {
                                     pageContent
                                         .frame(maxWidth: AppSize.singleColumnMaxWidth, alignment: .leading)
-                                        .frame(maxWidth: .infinity)
                                 }
                             }
+                            .frame(maxWidth: usesTwoColumns
+                                ? 2 * AppSize.callColumnMaxWidth + AppSpacing.large : AppSize.singleColumnMaxWidth)
+                            .frame(maxWidth: .infinity)
                             .padding(AppSpacing.large)
                         }
                     }
@@ -123,7 +126,7 @@ struct DiagnosticsView: View {
             let input = DiagnosticsInput(viewModel, now: now, localDispatch: localDispatch)
             let steps = pipelineSteps(input)
             VStack(alignment: .leading, spacing: AppSpacing.large) {
-                verdicts(input, transmit: steps.transmit, receive: steps.receive)
+                verdicts(transmit: steps.transmit, receive: steps.receive)
                 pipelineOverview(transmit: steps.transmit, receive: steps.receive)
                 participantsOverview
                 networkOverview
@@ -145,15 +148,21 @@ extension DiagnosticsView {
         )
     }
 
-    private func verdicts(_ input: DiagnosticsInput, transmit: [PipelineStep], receive: [PipelineStep]) -> some View {
+    @ViewBuilder private var pausedCallNotice: some View {
+        if let pause = DiagnosticsInput.pausedCall(from: viewModel) {
+            GroupBox {
+                statusRow(pause.status, reason: pause.reason, state: .waiting)
+                    .accessibilityIdentifier("diagnosticsPausedCall")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func verdicts(transmit: [PipelineStep], receive: [PipelineStep]) -> some View {
         let transmitVerdict = PipelineVerdict(steps: transmit)
         let receiveVerdict = PipelineVerdict(steps: receive)
         return GroupBox {
             VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                if let pause = input.pausedCall {
-                    statusRow(pause.status, reason: pause.reason, state: .waiting)
-                        .accessibilityIdentifier("diagnosticsPausedCall")
-                }
                 statusRow("TX: \(transmitVerdict.text)", reason: transmitVerdict.reason, state: transmitVerdict.state)
                     .accessibilityIdentifier("diagnosticsVerdict-TX")
                 statusRow("RX: \(receiveVerdict.text)", reason: receiveVerdict.reason, state: receiveVerdict.state)
