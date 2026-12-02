@@ -57,6 +57,17 @@ final class ContactReplyUITests: XCTestCase {
     @MainActor private func copy() -> XCUIElement {
         app.cells.matching(NSPredicate(format: "label IN %@", ["Copy", "Copy Link", "コピー", "リンクをコピー"])).firstMatch
     }
+
+    @MainActor private func dismissNativeSharing() {
+        let copyAction: XCUIElement = copy()
+        XCTAssertTrue(copyAction.waitForExistence(timeout: 5) && copyAction.isHittable)
+        // Start in the system share sheet. An app-wide swipe can hit the call sheet beneath it.
+        let sharePoint = copyAction.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        sharePoint.press(forDuration: 0.05, thenDragTo: bottom)
+        XCTAssertTrue(copyAction.waitForNonExistence(timeout: 5))
+    }
+
     @MainActor private func copiedURL() throws -> URL {
         // Use an explicit native Paste action; iOS rejects programmatic clipboard access by a UI-test runner.
         // This is an unsaved input in the isolated validation app and is always cancelled.
@@ -123,10 +134,8 @@ final class ContactReplyUITests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 3), "The Standard call offers the action requested by the notice")
         reveal(share)
         share.tap()
-        XCTAssertTrue(copy().waitForExistence(timeout: 5))
-        let close = app.buttons["Close"].firstMatch
-        if close.exists && close.isHittable { close.tap() } else { app.swipeDown() }
-        XCTAssertTrue(copy().waitForNonExistence(timeout: 5))
+        dismissNativeSharing()
+        XCTAssertTrue(app.buttons["closeCallButton"].firstMatch.isHittable)
         XCTAssertTrue(share.isHittable, "Closing sharing keeps the user in the same call")
         share.tap()
         XCTAssertTrue(copy().waitForExistence(timeout: 5))
