@@ -53,6 +53,11 @@ extension AppTests.AudioPipelineTests {
         for _ in 0..<30 { try #require(engine.renderOffline(480, to: buffer) == .success) }
         try receive("a", sequence: 1, capturedAt: 1_000.36)
         model.refreshPackageRuntimeSnapshots()
+        try verifyPlayout(model, pipeline: pipeline) { try receive("a", sequence: 0, capturedAt: 1_001) }
+    }
+
+    private func verifyPlayout(_ model: IntercomViewModel, pipeline: AppAudioPipeline,
+                               rejoin: () throws -> Void) throws {
         let input = DiagnosticsInput(model)
         let sourceA = try #require(input.mixerBusSnapshot(id: "rx-peer-a")?.sources.first)
         let sourceB = try #require(input.mixerBusSnapshot(id: "rx-peer-b")?.sources.first)
@@ -61,13 +66,27 @@ extension AppTests.AudioPipelineTests {
         #expect(sourceA.playbackResetCount == 0)
         #expect(input.mixerBusSnapshot(id: "rx-peer-c") == nil)
         let presentation = ReceivePipelinePresentation(input: input)
-        #expect(presentation.playoutDetail(for: "a") == "Playout: 12 ms queued / Adjustments: 1 / Resets: 0")
-        #expect(presentation.playoutDetail(for: "b") == "Playout: 0 ms queued / Adjustments: 0 / Resets: 0")
-        #expect(presentation.playoutDetail(for: "c") == "Playout: Not measured")
+        #expect(presentation.peerPlayoutStep(for: "a").state == .passing)
+        #expect(presentation.peerPlayoutStep(for: "a").detail ==
+            "12 ms queued / Adjustments: 1 / Resets: 0 / Last schedule · 0s ago")
+        #expect(presentation.peerPlayoutStep(for: "b").detail ==
+            "0 ms queued / Adjustments: 0 / Resets: 0 / Last schedule · 0s ago")
+        #expect(presentation.peerPlayoutStep(for: "c").detail == "Not measured")
         #expect(presentation.receiveMixStep.detail == "2 routes → rx-master")
         #if os(iOS)
             try attachPlayout(presentation: presentation)
         #endif
+        try pipeline.stopReceivePeer("a")
+        model.refreshPackageRuntimeSnapshots()
+        var rejoined = ReceivePipelinePresentation(input: DiagnosticsInput(model, now: input.capturedAt))
+        #expect(rejoined.peerPlayoutStep(for: "a").state == .waiting)
+        #expect(rejoined.peerPlayoutStep(for: "a").detail == "Not measured")
+        #expect(rejoined.peerPlayoutStep(for: "b") == presentation.peerPlayoutStep(for: "b"))
+        try rejoin()
+        model.refreshPackageRuntimeSnapshots()
+        rejoined = ReceivePipelinePresentation(input: DiagnosticsInput(model))
+        #expect(rejoined.peerPlayoutStep(for: "a").state == .passing)
+        #expect(rejoined.peerPlayoutStep(for: "a").detail.contains("Adjustments: 0 / Resets: 0 / Last schedule"))
     }
 
     @Test func receiveDiagnosticsKeepDecodeFailureWithTheAffectedPeer() async throws {
@@ -303,9 +322,8 @@ extension AppTests.AudioPipelineTests {
     #if os(iOS)
         private func attachPlayout(presentation: ReceivePipelinePresentation) throws {
             for size: DynamicTypeSize in [.large, .accessibility5] {
-                let expandedStage = size == .large ? "receive-peers" : "a"
                 let view = DiagnosticsReceiveDetails(
-                    presentation: presentation, expandedStage: .constant(expandedStage)
+                    presentation: presentation, expandedStage: .constant("a")
                 ).frame(width: 320).padding().background(AppColorPalette.listScreenBackground).environment(
                     \.dynamicTypeSize, size)
                 let renderer = ImageRenderer(content: view)

@@ -148,7 +148,7 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 | 内訳の見出し | `receive-mix-topology` | Participants |
 | 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 表示名、経路の状態、自端末で相手の受信音に使う分離の設定と実状態。経路なしはOfflineまたはNo mixer route。経路ありは、その相手の入力に直近2秒以内のPCM再生予約があればPassing、未観測か2秒超はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（Internet／Local direct／Local relayed、未観測時はPath not measured）を表示する。同じ行（`receive-peer-rtc-step`）で、相手ごとの音声受信を状態記号とVoiceOverの状態名で示す。その次に相手のDecode、Playout、Peer Busの音量・FX要約が続く。offlineはOfflineだけを表示する。未取得値はNot measured |
 | 相手の復号 | `receive-peer-decode` | その相手のDecodeの状態を共通の行で示す。PCMと失敗の累計、最後にPCMを生成した形式と経過秒、最後の失敗からの経過秒を表示する。`packets/s` は `Not measured` と示す |
-| 相手の再生予約 | `receive-peer-playout` | PCM sourceの`bufferedDuration`を`Playout: n ms queued`、そのsourceの累計を`Adjustments: n / Resets: n`と表示する。0は観測値。受信グラフの未準備・相手の経路なし・PCM sourceなしは`Playout: Not measured`。旧snapshotで調整回数が欠ける場合は調整回数に`Not measured`を表示する。再生予約の観測と状態は同じsnapshotを使い、実出力はOutputで確認する |
+| 相手の再生予約 | `receive-peer-playout` | Decodeの次の`Playout`行で、相手のPCM再生予約を共通の記号と状態で示す。受信グラフの準備前はIdleと`Not available`。準備後は、相手の経路で最後に予約した時刻が直近2秒以内ならPassing、2秒超・未観測・経路なしはWaiting。予約があれば`Last schedule · 2s ago`のように経過秒を表示する。PCM sourceの`bufferedDuration`は`n ms queued`、そのsourceの累計は`Adjustments: n / Resets: n`と表示する。0は観測値。調整回数が欠ける場合は`Not measured`。予約量がなければ予約時刻だけを示し、両方取れなければ`Not measured`。実出力はOutputで確認する |
 | master mix row | `receive-master-mix-card` | source bus count、総 RX、master volume / mute、RX master effect summary、出力 level |
 
 ## 受信 effect chain 表示

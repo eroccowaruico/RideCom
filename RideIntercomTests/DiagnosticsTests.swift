@@ -145,7 +145,6 @@ struct DiagnosticsTests {
             .init(sourceBusID: "rx-master", destinationBusID: "rx-output")
         ]
         func presentation() -> ReceivePipelinePresentation { .init(input: input) }
-
         #expect(presentation().receiveMixStep.detail == "2 routes → rx-master")
         #expect(presentation().receiveOutputMix.sourceBusCount == 2)
         #expect(presentation().receiveMixStep.state == .waiting)
@@ -162,11 +161,13 @@ struct DiagnosticsTests {
         ]
         #expect(presentation().receivePeerStates["first"] == .waiting)
         input.audioMixerSnapshot.buses[0].sources[0].lastScheduledAt = now - 2.01
-        #expect(presentation().receivePeerStates["first"] == .waiting)
+        #expect(presentation().peerPlayoutStep(for: "first").state == .waiting)
         input.audioMixerSnapshot.buses[0].sources[0].lastScheduledAt = now - 2
-        #expect(presentation().receivePeerStates["first"] == .passing)
+        #expect(presentation().peerPlayoutStep(for: "first").state == .passing)
+        #expect(presentation().peerPlayoutStep(for: "first").detail == "Last schedule · 2s ago")
         #expect(presentation().receivePeerStates["second"] == .waiting)
         #expect(presentation().receiveMixStep.state == .passing)
+        #expect(presentation().outputStep.state == .waiting)
 
         input.audioMixerSnapshot.routes.removeFirst()
         #expect(presentation().receivePeerStates["first"] == nil)

@@ -10,31 +10,40 @@ import Foundation
 struct ReceivePipelinePresentation {
     private static let peerBusPrefix = "rx-peer-"
     let input: DiagnosticsInput
-    let receivePeerStates: [String: PipelineStepState]
+    private let playoutObservations: [String: (state: PipelineStepState, elapsed: String?)]
+    var receivePeerStates: [String: PipelineStepState] { playoutObservations.mapValues { $0.state } }
 
     init(input: DiagnosticsInput) {
         self.input = input
-        var states: [String: PipelineStepState] = [:]
+        var observations: [String: (state: PipelineStepState, elapsed: String?)] = [:]
         if input.isAudioReady {
             for route in input.audioMixerSnapshot.routes
                 where route.destinationBusID == "rx-master" && route.sourceBusID.hasPrefix(Self.peerBusPrefix) {
                 let peerID = String(route.sourceBusID.dropFirst(Self.peerBusPrefix.count))
                 let bus = input.mixerBusSnapshot(id: route.sourceBusID)
                 let lastScheduledAt = bus?.sources.compactMap(\.lastScheduledAt).max()
-                states[peerID] = input.observation(lastScheduledAt).state
+                observations[peerID] = input.observation(lastScheduledAt)
             }
         }
-        receivePeerStates = states
+        playoutObservations = observations
     }
 
-    func playoutDetail(for peerID: String) -> String {
-        guard receivePeerStates[peerID] != nil,
-              let bus = input.mixerBusSnapshot(id: Self.peerBusPrefix + peerID),
+    func peerPlayoutStep(for peerID: String) -> PipelineStep {
+        receiveMixerStep(identity: ("peer-playout", "waveform"), title: "Playout",
+            detail: playoutDetail(for: peerID), state: playoutObservations[peerID]?.state ?? .waiting,
+            accessibilityIdentifier: "receive-peer-playout")
+    }
+
+    private func playoutDetail(for peerID: String) -> String {
+        guard let observation = playoutObservations[peerID] else { return "Not measured" }
+        let scheduled = observation.elapsed.map { "Last schedule · \($0)" }
+        guard let bus = input.mixerBusSnapshot(id: Self.peerBusPrefix + peerID),
               let source = bus.sources.first(where: { $0.bufferedDuration != nil }),
-              let duration = source.bufferedDuration else { return "Playout: Not measured" }
+              let duration = source.bufferedDuration else { return scheduled ?? "Not measured" }
         let queued = String(format: "%.0f ms", duration * 1_000)
         let adjustments = source.playoutAdjustmentCount.map(String.init) ?? "Not measured"
-        return "Playout: \(queued) queued / Adjustments: \(adjustments) / Resets: \(source.playbackResetCount)"
+        let summary = "\(queued) queued / Adjustments: \(adjustments) / Resets: \(source.playbackResetCount)"
+        return "\(summary) / \(scheduled ?? "Last schedule: Not measured")"
     }
 
     func peerDecodeStep(for peerID: String) -> PipelineStep {
@@ -60,8 +69,10 @@ struct ReceivePipelinePresentation {
         return (activity + packetCount + " / Last receipt · \(elapsed)", observation.state)
     }
 
-    private var receivePeerBusCount: Int { receivePeerStates.count }
-    private var mixState: PipelineStepState { receivePeerStates.values.contains(.passing) ? .passing : .waiting }
+    private var receivePeerBusCount: Int { playoutObservations.count }
+    private var mixState: PipelineStepState {
+        playoutObservations.values.contains { $0.state == .passing } ? .passing : .waiting
+    }
 
     private var outputBusDetail: String {
         let bus = input.mixerBusSnapshot(id: "rx-master")
@@ -85,7 +96,7 @@ struct ReceivePipelinePresentation {
         let members = Array(input.selectedGroup?.members.dropFirst() ?? [])
         let knownIDs = Set(members.map(\.id))
         let authenticated = Set(input.authenticatedPeerIDs)
-        let extraIDs = authenticated.union(receivePeerStates.keys).subtracting(knownIDs).sorted()
+        let extraIDs = authenticated.union(playoutObservations.keys).subtracting(knownIDs).sorted()
         return members + extraIDs.map { id in
             GroupMember(id: id, displayName: id,
                 authenticationState: authenticated.contains(id) ? .authenticated : .open,
@@ -97,7 +108,7 @@ struct ReceivePipelinePresentation {
         pipelineIsolationDetail(
             isEnabled: input.isolationSettings.receivePeerEnabled[peerID]
                 ?? IntercomViewModel.defaultReceiveSoundIsolationEnabled,
-            chain: receivePeerStates[peerID] == nil ? nil : input.receivePeerEffectChainSnapshot(peerID: peerID))
+            chain: playoutObservations[peerID] == nil ? nil : input.receivePeerEffectChainSnapshot(peerID: peerID))
     }
 
     struct PeerDetail {

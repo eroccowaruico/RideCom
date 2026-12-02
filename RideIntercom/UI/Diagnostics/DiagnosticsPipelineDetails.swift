@@ -131,8 +131,7 @@ struct DiagnosticsReceiveDetails: View {
                 }
                 CompactPipelineStepRow(step: presentation.peerRTCReceiveStep(for: member, paths: detail.paths))
                 CompactPipelineStepRow(step: presentation.peerDecodeStep(for: member.id))
-                Text(presentation.playoutDetail(for: member.id))
-                    .accessibilityIdentifier("receive-peer-playout")
+                CompactPipelineStepRow(step: presentation.peerPlayoutStep(for: member.id))
                 Text("Peer Bus: volume \(Int(detail.volume * 100))% / FX \(detail.effectSummary)")
             } else { Text("Offline").foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity, alignment: .leading)

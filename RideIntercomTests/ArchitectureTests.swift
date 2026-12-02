@@ -130,6 +130,7 @@ struct ArchitectureTests {
         #expect(receivePresentation.contains("member.authenticationState.rawValue"))
         #expect(receiveDetails.contains("CompactPipelineStepRow(step: presentation.peerRTCReceiveStep"))
         #expect(receiveDetails.contains("CompactPipelineStepRow(step: presentation.peerDecodeStep(for: member.id))"))
+        #expect(receiveDetails.contains("CompactPipelineStepRow(step: presentation.peerPlayoutStep(for: member.id))"))
         #expect(receivePresentation.contains("input.receiveDecodeDiagnostics.peerCounts[peerID]"))
         #expect(transmitPipelineView.contains("input.mixerBusSnapshot(id: \"tx-bus\")"))
         #expect(receivePresentation.contains("for route in input.audioMixerSnapshot.routes"))
