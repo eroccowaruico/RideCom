@@ -304,8 +304,7 @@ def main() -> int:
     if args.background_recovery is not None and (
         not 1 <= args.background_recovery <= 300 or args.transport not in ('local', 'webrtc')
         or (args.transport == 'local' and (not args.two_simulators or args.configuration != 'Debug'))
-        or args.matrix != 'smoke' or standalone or args.cleanup_only
-        or args.saved_group_start or args.scenario
+        or args.matrix != 'smoke' or standalone or args.cleanup_only or args.scenario
     ):
         parser.error('--background-recovery requires a 1–300 second wait and the smoke matrix for Local or WebRTC. '
                      'Use two Simulators and Debug for Local listener interruption.')
@@ -318,8 +317,11 @@ def main() -> int:
             parser.error('--saved-contact-start requires --transport webrtc with the network audio test')
         if args.background_recovery is not None and not args.two_simulators:
             parser.error('Use --two-simulators for background recovery from a saved contact')
-    if args.unanswered_internet and (not args.saved_group_start or args.matrix != 'smoke' or args.seconds > 10):
-        parser.error('--unanswered-internet requires --saved-group-start --matrix smoke and 6–10 seconds')
+    if args.unanswered_internet:
+        if not args.saved_group_start or args.matrix != 'smoke' or args.seconds > 10:
+            parser.error('--unanswered-internet requires --saved-group-start --matrix smoke and 6–10 seconds')
+        if args.background_recovery is not None:
+            parser.error('--unanswered-internet cannot be combined with --background-recovery')
     if args.transport == 'mixed' and (args.configuration != 'Debug' or args.matrix != 'smoke' or standalone):
         parser.error('Use --transport mixed with Debug and --matrix smoke for the Local/WebRTC recovery test')
     if args.registration_recovery and (args.transport != 'mixed' or not args.two_simulators or args.cleanup_only):

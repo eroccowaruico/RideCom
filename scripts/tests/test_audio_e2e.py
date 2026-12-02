@@ -192,6 +192,9 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             ('local-recovery', ['--transport', 'local', '--matrix', 'smoke', '--two-simulators',
                                 '--background-recovery', '5'],
              ['late-local', 'background-mic-off', 'background-local-recovered', 'background-local-duplex'], ['default']),
+            ('saved-group-recovery', ['--transport', 'local', '--matrix', 'smoke', '--two-simulators',
+                                      '--saved-group-start', '--background-recovery', '300'],
+             ['late-local', 'background-mic-off', 'background-local-recovered', 'background-local-duplex'], ['default']),
             ('cleanup', ['--cleanup-only'], [], None),
         ]
         for name, arguments, expected_measurements, scenario_ids in examples:
@@ -227,6 +230,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
              'Use --two-simulators for background recovery from a saved contact'),
             (['--background-recovery', '5', '--transport', 'local', '--matrix', 'smoke', '--two-simulators',
               '--configuration', 'Release'], 'Use two Simulators and Debug'),
+            (['--saved-group-start', '--unanswered-internet', '--background-recovery', '5', '--transport', 'local',
+              '--matrix', 'smoke', '--two-simulators'], '--unanswered-internet cannot be combined with --background-recovery'),
             (['--background'], 'requires --credential-continuation'),
         ]
         out = self.root / 'unstarted'
