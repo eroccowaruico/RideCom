@@ -589,6 +589,6 @@ AppとWidgetは1.0.0、Build 3154。両方の証明書署名を検証し、App G
 
 通常の保存先、Appleサインイン、本番Workerの接続先を確認した。Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、カメラ参照、SwiftPMの中間生成物とテストバンドルは含まれなかった。Appの設定はproduction APNs、Archiveの署名はdevelopmentだった。
 
-採番・Archive・カメラ参照の回帰25件が通り、Xcodeの後処理で次回用Buildは3155へ進んだ。標準保存先への直接作成と署名検証の結果を先に共有する。Archive@2780の受入を閉じてから、次の作業を始める。Organizerの一覧、配布用の再署名、本番通話と通知の着信は未確認。証跡は `.validation/archive-2780-standard/`。[Xcode標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+採番・Archive・カメラ参照の回帰25件が通り、Xcodeの後処理で次回用Buildは3155へ進んだ。標準保存先への直接作成と署名検証の記録を `457e2c40` で共有し、Archive@2780を完了とした。Organizerの一覧、配布用の再署名、本番通話と通知の着信は未確認。証跡は `.validation/archive-2780-standard/`。[Xcode標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
 
-同時に重要度@2800が到来した。Archive@2780の受入が済むまで待つ。次回は最近の試験結果を基に、利用者への影響と必要な時間を比べる。
+同時に到来した重要度@2800はArchive@2780の次に扱う。最近の試験結果を基に、利用者への影響と必要な時間を比べる。
