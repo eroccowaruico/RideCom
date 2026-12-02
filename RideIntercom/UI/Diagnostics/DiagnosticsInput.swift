@@ -6,8 +6,7 @@ import VADGate
 
 struct DiagnosticsInput {
     static func pausedCall(from viewModel: IntercomViewModel) -> (status: String, reason: String?)? {
-        guard viewModel.isAudioPausedForDeviceChange, let activeGroupID = viewModel.activeGroupID,
-              activeGroupID == viewModel.selectedGroup?.id else { return nil }
+        guard viewModel.isAudioPausedForDeviceChange, viewModel.isCurrentCallSelected else { return nil }
         let status = viewModel.hasPresentedAuthenticatedConnection ? viewModel.callPresenceLabel : "Audio paused"
         return (status, viewModel.audioRouteNotice ?? viewModel.audioPauseError)
     }
@@ -91,7 +90,7 @@ struct DiagnosticsInput {
         lastVoiceProcessingOperationReport = viewModel.lastVoiceProcessingOperationReport
         preferredTransmitCodec = viewModel.preferredTransmitCodec
         routeLabel = viewModel.routeLabel
-        let showsActiveCall = viewModel.activeGroupID != nil && viewModel.activeGroupID == viewModel.selectedGroup?.id
+        let showsActiveCall = viewModel.isCurrentCallSelected
         networkDiagnostics = showsActiveCall ? viewModel.networkDiagnostics : nil
         outboundAudioDispatch = showsActiveCall ? localDispatch ?? networkDiagnostics?.outboundAudioDispatch : nil
         selectedGroupConnectionState = viewModel.presentedConnectionState

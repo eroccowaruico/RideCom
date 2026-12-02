@@ -108,7 +108,7 @@ extension IntercomViewModel {
         callAccessState = CallAccessState()
         lastCallAccessSaveAttempt = nil
         connectionState = .idle
-        reportedAvailableCallRoutes = nil
+        resetCallRouteObservations()
         isVoiceActive = false
         connectedPeerIDs = []
         authenticatedPeerIDs = []

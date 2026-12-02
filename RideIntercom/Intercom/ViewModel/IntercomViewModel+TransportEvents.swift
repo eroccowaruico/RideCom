@@ -33,6 +33,16 @@ extension IntercomViewModel {
     var availableCallRoutes: Set<RTC.RouteKind> { reportedAvailableCallRoutes ?? [] }
     var internetFailureDetail: String? { internetTransportFailure?.diagnosticDetail }
 
+    func resetCallRouteObservations() {
+        reportedAvailableCallRoutes = nil
+        resetRouteMeasurements()
+    }
+
+    private func resetRouteMeasurements() {
+        networkDiagnostics = nil
+        lastRouteMetrics = nil
+    }
+
     func broadcastControl(_ message: ControlMessage) {
         callSession.sendControl(message)
     }
@@ -179,8 +189,7 @@ extension IntercomViewModel {
         automaticInternetEnrollment.startedCall = nil
         callSession.onEvent = nil
         callDisconnectDeadline = nil
-        reportedAvailableCallRoutes = nil
-        networkDiagnostics = nil
+        resetCallRouteObservations()
         callTicker.stop()
         connectedPeerIDs = []
         authenticatedPeerIDs = []
@@ -222,7 +231,7 @@ extension IntercomViewModel {
             finishTransportConnection()
             return
         }
-        networkDiagnostics = nil
+        resetRouteMeasurements()
         connectedPeerIDs = []
         authenticatedPeerIDs = []
         peerProfiles.removeAll()

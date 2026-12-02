@@ -50,8 +50,7 @@ struct DiagnosticsView: View {
     }
 
     private var observationGeneration: UUID? {
-        guard scenePhase == .active, viewModel.isAudioReady, let groupID = viewModel.activeGroupID,
-              groupID == viewModel.selectedGroup?.id else { return nil }
+        guard scenePhase == .active, viewModel.isAudioReady, viewModel.isCurrentCallSelected else { return nil }
         return viewModel.connectionGeneration
     }
 

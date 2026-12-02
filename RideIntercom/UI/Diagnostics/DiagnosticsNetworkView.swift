@@ -6,8 +6,16 @@ struct DiagnosticsNetworkView: View {
     @Bindable var viewModel: IntercomViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    var report: RTCNetworkDiagnostics? {
+        viewModel.isCurrentCallSelected ? viewModel.networkDiagnostics : nil
+    }
+
+    var routeMetrics: RouteMetrics? {
+        viewModel.isCurrentCallSelected ? viewModel.lastRouteMetrics : nil
+    }
+
     var body: some View {
-        let report = viewModel.networkDiagnostics
+        let report = self.report
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             Text(verbatim: summaryText)
                 .accessibilityIdentifier("networkDiagnosticsSummary")
@@ -31,9 +39,8 @@ struct DiagnosticsNetworkView: View {
     }
 
     var summaryText: String {
-        let showingCurrentCall = viewModel.hasAnyActiveGroupConnection
-            && viewModel.selectedGroup?.id == viewModel.activeGroupID
-        if showingCurrentCall || viewModel.networkDiagnostics != nil || viewModel.internetFailureDetail != nil {
+        let showingCurrentCall = viewModel.isCurrentCallSelected && viewModel.hasAnyActiveGroupConnection
+        if showingCurrentCall || report != nil || viewModel.internetFailureDetail != nil {
             return "Network diagnostics"
         }
         return "Not measured. Connect to a group to collect network diagnostics."
@@ -51,7 +58,7 @@ struct DiagnosticsNetworkView: View {
         let route = report?.routes.first { $0.route == kind }
         let cardID = kind == .webRTC ? "diagnosticsNetworkInternet" : "diagnosticsNetworkLocal"
         let observedPeers = report?.observedPeerCount(on: kind).map(String.init) ?? "Not measured"
-        let metrics = viewModel.lastRouteMetrics.flatMap { $0.route == kind ? $0 : nil }
+        let metrics = routeMetrics.flatMap { $0.route == kind ? $0 : nil }
         let loss =
             (metrics?.packetLoss ?? route?.statistics.packetLoss).map { String(format: "%.1f%%", $0 * 100) }
             ?? "Not measured"
@@ -98,8 +105,8 @@ struct DiagnosticsNetworkView: View {
     }
 
     func availability(for kind: RouteKind) -> String {
-        guard let current = viewModel.activeGroupID, viewModel.selectedGroup?.id == current,
-              let available = viewModel.reportedAvailableCallRoutes else { return "Not measured" }
+        guard viewModel.isCurrentCallSelected, let available = viewModel.reportedAvailableCallRoutes
+        else { return "Not measured" }
         return available.contains(kind) ? "Available" : "Unavailable"
     }
 

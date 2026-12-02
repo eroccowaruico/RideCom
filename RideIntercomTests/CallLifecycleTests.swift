@@ -22,6 +22,8 @@ struct CallLifecycleTests {
         harness.callSession.authenticate(["member-108"])
         await AppTestSupport.waitUntil { harness.viewModel.isAudioReady }
         let oldHandler = harness.callSession.onEvent
+        oldHandler?(.routeMetrics(.init(route: .multipeer, jitter: 0.004)))
+        #expect(harness.viewModel.lastRouteMetrics?.jitter == 0.004)
         harness.viewModel.selectGroup(secondGroup)
         #expect(harness.viewModel.activeGroupID == firstGroup.id)
         #expect(harness.viewModel.isAudioReady)
@@ -41,6 +43,7 @@ struct CallLifecycleTests {
         #expect(harness.viewModel.authenticatedPeerIDs.isEmpty)
         #expect(harness.viewModel.receivedVoicePacketCount == 0)
         #expect(harness.viewModel.networkDiagnostics?.generatedAt != 123)
+        #expect(harness.viewModel.lastRouteMetrics == nil)
         #expect(!harness.viewModel.isCallMediaStarted)
         harness.viewModel.disconnect()
     }
@@ -136,7 +139,10 @@ struct CallLifecycleTests {
         testHarness.viewModel.selectGroup(IntercomSeedData.recentGroups[0])
         testHarness.callSession.authenticate(["member-108"])
         await AppTestSupport.waitUntil { testHarness.viewModel.isAudioReady }
+        let localMetrics = RTC.RouteMetrics(route: .multipeer, jitter: 0.003)
+        testHarness.viewModel.handleTransportEvent(.routeMetrics(localMetrics))
         testHarness.viewModel.handleTransportEvent(.serviceError("quota"))
+        #expect(testHarness.viewModel.lastRouteMetrics == localMetrics)
         #expect(testHarness.viewModel.isAudioReady)
         #expect(testHarness.viewModel.audioErrorMessage == nil)
         #expect(testHarness.viewModel.connectivityNotice?.contains("Retrying automatically") == true)

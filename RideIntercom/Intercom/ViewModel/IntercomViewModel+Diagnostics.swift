@@ -10,6 +10,11 @@ import SoundIsolation
 import VADGate
 
 extension IntercomViewModel {
+    var isCurrentCallSelected: Bool {
+        guard let activeGroupID else { return false }
+        return activeGroupID == selectedGroup?.id
+    }
+
     var isInternetOnlyCall: Bool {
         if !availableCallRoutes.isEmpty { return availableCallRoutes == [.webRTC] }
         return enabledRTCTransportRoutes == [.webRTC]

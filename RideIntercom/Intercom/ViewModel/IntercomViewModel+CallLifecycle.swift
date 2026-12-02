@@ -321,8 +321,6 @@ extension IntercomViewModel {
         markMembers(.offline)
         activeGroupID = nil
         audioPipeline.applyVADSensitivity(vadSensitivity)
-        networkDiagnostics = nil
-        lastRouteMetrics = nil
         publishRuntimePackageReports(force: true)
         reconcileAutomaticInternetEnrollment()
     }
