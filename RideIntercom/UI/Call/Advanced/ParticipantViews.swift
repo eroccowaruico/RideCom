@@ -7,9 +7,9 @@ struct LocalMicrophoneHeaderControl: View {
     var canControlMicrophone = true
     let onToggleMute: () -> Void
 
-    private var microphoneStateLabel: String {
-        guard canControlMicrophone else { return "Control the microphone on your Watch" }
-        return isMuted ? "Muted" : "Unmuted"
+    private var microphoneStateLabel: Text {
+        guard canControlMicrophone else { return Text("Control the microphone on your Watch") }
+        return Text(verbatim: isMuted ? "Muted" : "Unmuted")
     }
 
     var body: some View {
@@ -25,7 +25,7 @@ struct LocalMicrophoneHeaderControl: View {
                             .foregroundStyle(isMuted ? AppColorPalette.danger : AppColorPalette.textSecondary)
                     }
 
-                    Text(verbatim: microphoneStateLabel)
+                    microphoneStateLabel
                         .font(AppTypography.captionStrongMono)
                         .foregroundStyle(AppColorPalette.textPrimary)
                         .accessibilityIdentifier("localMicrophoneStateLabel")
@@ -48,14 +48,14 @@ struct LocalMicrophoneHeaderControl: View {
                 .appSecondaryButtonStyle()
                 .modifier(AdvancedSelectedControlStyle(isSelected: isMuted, tint: AppColorPalette.danger))
                 .accessibilityLabel(Text(verbatim: "Mute"))
-                .accessibilityValue(Text(verbatim: microphoneStateLabel))
+                .accessibilityValue(microphoneStateLabel)
                 .accessibilityAddTraits(isMuted ? .isSelected : [])
                 .accessibilityIdentifier("localMicrophoneMuteButton")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Your microphone")
-        .accessibilityValue(Text(verbatim: microphoneStateLabel))
+        .accessibilityValue(microphoneStateLabel)
         .accessibilityIdentifier("localMicrophoneHeaderControl")
     }
 }
