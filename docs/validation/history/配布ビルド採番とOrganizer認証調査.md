@@ -574,3 +574,21 @@ AppとWidgetはiOS 1.0.0、Build 3114。両方の証明書署名と共通App Gro
 AppのAPNs設定は `production`、Archiveの署名は `development`。Xcode標準の採番で次回用Buildは3115に進んだ。採番・Archive・カメラ参照の回帰25件が合格した。証跡は `.validation/archive-2770-standard/`。
 
 標準保存先への直接作成と署名検証をもってArchive@2770を完了とする。Organizerの一覧表示、配布用の署名、本番通話と通知の到着は未確認。TestFlightへの送信は行っていない。次は到来済みのXcode@2775の共有設定を照合する。[Xcode標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+## 通常換算2,780コミットの区切りで署名付きiOS Build 3154を作る
+
+2026-12-02 23時台。Archiveの節目と、送信・受信全体の分離を切り替える検証の共有を `bf478c6e` で確認した。第一親3,144件、通常換算2,780件。共有の `RideIntercom` schemeでiPhone向けのReleaseをArchiveした。
+
+Xcode 27.2から標準保存先の日付別フォルダへ直接作った。既存のArchiveを保持し、今回の1件が増えたことを確認した。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-02/RideIntercom 2026-12-02, 23.49.xcarchive
+```
+
+AppとWidgetは1.0.0、Build 3154。両方の証明書署名を検証し、App Groupが一致した。iOS実機のarm64用で、App・Widget・WebRTCの実行ファイルとdSYMのUUIDが一致した。WebRTCのUUIDは前回のArchiveとも一致した。
+
+通常の保存先、Appleサインイン、本番Workerの接続先を確認した。Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、カメラ参照、SwiftPMの中間生成物とテストバンドルは含まれなかった。Appの設定はproduction APNs、Archiveの署名はdevelopmentだった。
+
+採番・Archive・カメラ参照の回帰25件が通り、Xcodeの後処理で次回用Buildは3155へ進んだ。標準保存先への直接作成と署名検証の結果を先に共有する。Archive@2780の受入を閉じてから、次の作業を始める。Organizerの一覧、配布用の再署名、本番通話と通知の着信は未確認。証跡は `.validation/archive-2780-standard/`。[Xcode標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+同時に重要度@2800が到来した。Archive@2780の受入が済むまで待つ。次回は最近の試験結果を基に、利用者への影響と必要な時間を比べる。
