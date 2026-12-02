@@ -162,15 +162,55 @@ class ValidationTests(unittest.TestCase):
                     self.assertEqual(kwargs['only'], [app])
                     self.runner.results[stage + '-build'] = {'status': 'passed'}
                     self.runner.record(stage + '-acceptance', [], 'failed', 1, time.monotonic())
-                else:
+                elif stage == 'ios-ui-tests':
                     self.assertEqual(kwargs['only'], [ui])
+                    self.assertEqual(kwargs['reuse_build'], 'ios-tests')
+                    self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact'])
+                    self.runner.record(stage + '-acceptance', [], 'failed', 1, time.monotonic())
+                else:
+                    self.assertEqual(kwargs['only'], [self.module.RECOVERY_TEST])
                     self.assertEqual(kwargs['reuse_build'], 'ios-tests')
                     self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact'])
 
             xcode.side_effect = run_batch
-            self.module.run_iphone_tests(self.runner, 'fixture-runtime', [app, ui], [], True)
-            self.assertEqual([call.args[0] for call in xcode.call_args_list], ['ios-tests', 'ios-ui-tests'])
+            self.module.run_iphone_tests(self.runner, 'fixture-runtime', [app, ui], [self.module.RECOVERY_TEST], True)
+            self.assertEqual([call.args[0] for call in xcode.call_args_list],
+                             ['ios-tests', 'ios-ui-tests', 'ios-recovery'])
             self.assertEqual(self.runner.exit_code, 1)
+
+    def test_ios_targets_continue_after_test_failure_when_the_phone_simulator_was_released(self) -> None:
+        from contextlib import nullcontext
+
+        runner = self.runner
+        (runner.out / 'simulator-runtimes.log').write_text('{"runtimes":[]}')
+        runner.record('webrtc-artifact', [], 'passed', 0, time.monotonic())
+        runner.record('ios-tests-host-preflight', [], 'passed', 0, time.monotonic())
+        runner.record('ios-tests-acceptance', [], 'passed', 0, time.monotonic())
+        runner.record('ios-ui-tests-acceptance', [], 'failed', 1, time.monotonic())
+        with (patch.object(self.module, 'simulator_resource_root', return_value=runner.out),
+              patch.object(self.module, 'exclusive_run', return_value=nullcontext()),
+              patch.object(self.module, 'latest_runtime', side_effect=lambda _runtimes, platform, *_: platform),
+              patch.object(self.module, 'run_iphone_tests', return_value=True) as iphone,
+              patch.object(self.module, 'run_watch_tests') as watch,
+              patch.object(self.module, 'SimulatorLease') as lease,
+              patch.object(self.module, 'boot_simulator'),
+              patch.object(runner, 'run', return_value=True),
+              patch.object(runner, 'xcode') as xcode):
+            lease.return_value.prepare.return_value = 'test-ipad'
+            lease.return_value.cleanup.return_value = True
+            self.module.run_simulator_tests(runner, 'ios', [])
+            xcode.assert_called_once_with('ipad-tests', 'platform=iOS Simulator,id=test-ipad', only=self.module.IPAD_TESTS,
+                                         needs=['webrtc-artifact', 'ipad-ready'], reuse_build='ios-tests',
+                                         verify_selection=False)
+            watch.assert_called_once_with(runner, 'watchOS', [])
+            self.assertEqual(runner.exit_code, 1)
+
+            xcode.reset_mock()
+            watch.reset_mock()
+            iphone.return_value = False
+            self.module.run_simulator_tests(runner, 'ios', [])
+            xcode.assert_not_called()
+            watch.assert_not_called()
 
     def test_iphone_audio_restore_failure_still_releases_the_owned_simulator(self) -> None:
         with patch.object(self.module, 'SimulatorLease') as lease, \

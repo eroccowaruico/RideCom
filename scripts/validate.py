@@ -697,14 +697,15 @@ def boot_simulator(runner: Runner, sim: str, stage: str, timeout: int = 180) -> 
 
 def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                      recovery_tests: list[str], focused: bool, *,
-                     unavailable_input_tests: Sequence[str] = ()) -> None:
+                     unavailable_input_tests: Sequence[str] = ()) -> bool:
     lease = SimulatorLease(runner, simulator_resource_root() / 'reusable.json')
     audio_pin = None
+    released = True
     try:
         device = os.environ.get('SIMULATOR_DEVICE_TYPE', IPHONE_DEVICE_TYPE)
         sim = lease.prepare(runtime, device)
         if not sim:
-            return
+            return False
         boot_simulator(runner, sim, 'simulator')
         runner.run('simulator-appearance', ['xcrun', 'simctl', 'ui', sim, 'appearance',
                     os.environ.get('SIMULATOR_APPEARANCE', 'dark')], needs=['simulator-ready'], timeout=30)
@@ -729,18 +730,14 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                 runner.record('simulator-audio-device', [], 'failed', 1, time.monotonic(), str(error))
             if focused:
                 needs.append('simulator-audio-device')
-        batch_checks = []
         for stage, selectors in iphone_test_batches(iphone_tests, focused):
             runner.xcode(stage, destination, only=selectors, needs=needs,
                          skip=standard_skips, reuse_build=reuse_build, verify_selection=focused,
                          timeout=ios_tests_timeout(os.environ) if 'RideIntercomUITests' in selectors else None)
             if runner.results.get(stage + '-build', {}).get('status') == 'passed':
                 reuse_build = stage
-            batch_checks.append(stage + '-acceptance')
-            if focused:
-                batch_checks.append(stage + '-selection')
         if recovery_tests:
-            runner.xcode('ios-recovery', destination, only=recovery_tests, needs=[*needs, *batch_checks],
+            runner.xcode('ios-recovery', destination, only=recovery_tests, needs=needs,
                          reuse_build=reuse_build,
                          verify_selection=focused)
     finally:
@@ -753,12 +750,11 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                           'Could not restore Simulator audio selection: ' + type(error).__name__)
         finally:
             if lease.acquired:
-                lease.cleanup('simulator-final')
+                released = lease.cleanup('simulator-final')
+    return released
 
 
-def run_watch_tests(runner: Runner, runtime: str, selectors: list[str], needs: Sequence[str] = ()) -> None:
-    if any(runner.results.get(stage, {}).get('status') != 'passed' for stage in needs):
-        raise RuntimeError('Watch tests require their prerequisites to pass first')
+def run_watch_tests(runner: Runner, runtime: str, selectors: list[str]) -> None:
     lease = SimulatorLease(runner, simulator_resource_root() / 'reusable-watch.json', stage='watch')
     try:
         sim = lease.prepare(runtime, os.environ.get('SIMULATOR_WATCH_DEVICE_TYPE', WATCH_DEVICE_TYPE))
@@ -766,7 +762,7 @@ def run_watch_tests(runner: Runner, runtime: str, selectors: list[str], needs: S
             boot_simulator(runner, sim, 'watch', timeout=300)
             runner.xcode('watch-tests', 'platform=watchOS Simulator,id=' + sim,
                          only=selectors or ['RideIntercomWatchUITests'],
-                         needs=['watch-ready', *needs], scheme='RideIntercomWatch', verify_selection=bool(selectors))
+                         needs=['watch-ready'], scheme='RideIntercomWatch', verify_selection=bool(selectors))
     finally:
         if lease.acquired:
             lease.cleanup('watch-final')
@@ -800,19 +796,16 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
             runtime = os.environ.get('SIMULATOR_RUNTIME') or latest_runtime(runtimes, 'iOS', *requested_devices)
             needs = ['webrtc-artifact']
             build_stage = None
-            phone_checks = []
             if use_iphone:
-                run_iphone_tests(runner, runtime, iphone_tests, recovery_tests, focused,
-                                 unavailable_input_tests=unavailable_input_tests)
-                for stage, _ in iphone_test_batches(iphone_tests, focused):
-                    phone_checks.append(stage + '-acceptance')
-                    if focused:
-                        phone_checks.append(stage + '-selection')
-                if phone_checks:
+                released = run_iphone_tests(runner, runtime, iphone_tests, recovery_tests, focused,
+                                             unavailable_input_tests=unavailable_input_tests)
+                if not released:
+                    raise RuntimeError('iPhone Simulator preparation or cleanup did not complete')
+                if runner.results.get('ios-tests-host-preflight', {}).get('status') == 'passed':
                     build_stage = 'ios-tests'
-                    needs.extend(phone_checks)
             if ipad_tests:
                 lease = SimulatorLease(runner, simulator_resource_root() / 'reusable-ipad.json', stage='ipad')
+                released = True
                 try:
                     if any(runner.results.get(stage, {}).get('status') != 'passed' for stage in needs):
                         raise RuntimeError('iPad tests require their prerequisites to pass first')
@@ -823,9 +816,11 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
                                      needs=[*needs, 'ipad-ready'], reuse_build=build_stage, verify_selection=focused)
                 finally:
                     if lease.acquired:
-                        lease.cleanup('ipad-final')
+                        released = lease.cleanup('ipad-final')
+                if not released:
+                    raise RuntimeError('iPad Simulator cleanup did not complete')
             if not focused:
-                run_watch_tests(runner, latest_runtime(runtimes, 'watchOS', watch_device), [], phone_checks)
+                run_watch_tests(runner, latest_runtime(runtimes, 'watchOS', watch_device), [])
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
         runner.record('simulator-availability', [], 'blocked', None, time.monotonic(), str(error))
 
