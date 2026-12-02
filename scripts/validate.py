@@ -695,11 +695,34 @@ def boot_simulator(runner: Runner, sim: str, stage: str, timeout: int = 180) -> 
                needs=[f'{stage}-boot'], timeout=timeout)
 
 
+def iphone_ui_restart_checks(runner: Runner, sim: str, stage: str, needs: Sequence[str],
+                             audio: tuple[SimulatorAudioPin, str] | None) -> list[str]:
+    shutdown = stage + '-shutdown'
+    if not runner.run(shutdown, ['xcrun', 'simctl', 'shutdown', sim], needs=needs, timeout=60):
+        return [shutdown]
+    boot_simulator(runner, sim, stage)
+    checks = [stage + '-ready', stage + '-appearance']
+    ready = runner.run(checks[1], ['xcrun', 'simctl', 'ui', sim, 'appearance',
+                       os.environ.get('SIMULATOR_APPEARANCE', 'dark')], needs=checks[:1], timeout=30)
+    if ready and audio is not None:
+        pin, device = audio
+        name = stage + '-audio-device'
+        started = time.monotonic()
+        try:
+            pin.verify_pinned(device)
+            runner.record(name, [], 'passed', 0, started, 'Verified the selected audio device after boot')
+        except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
+            runner.record(name, [], 'failed', 1, started, 'Audio selection check failed: ' + type(error).__name__)
+        checks.append(name)
+    return checks
+
+
 def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                      recovery_tests: list[str], focused: bool, *,
                      unavailable_input_tests: Sequence[str] = ()) -> bool:
     lease = SimulatorLease(runner, simulator_resource_root() / 'reusable.json')
     audio_pin = None
+    audio_device = None
     released = True
     try:
         device = os.environ.get('SIMULATOR_DEVICE_TYPE', IPHONE_DEVICE_TYPE)
@@ -730,13 +753,21 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                 runner.record('simulator-audio-device', [], 'failed', 1, time.monotonic(), str(error))
             if focused:
                 needs.append('simulator-audio-device')
+        audio = (audio_pin, audio_device) if audio_pin is not None and audio_device is not None else None
+        already_ran_tests = bool(unavailable_input_tests)
         for stage, selectors in iphone_test_batches(iphone_tests, focused):
-            runner.xcode(stage, destination, only=selectors, needs=needs,
+            batch_needs = needs
+            if already_ran_tests and all(includes_test('RideIntercomUITests', selector) for selector in selectors):
+                batch_needs = [*needs, *iphone_ui_restart_checks(runner, sim, 'simulator-ui', needs, audio)]
+            runner.xcode(stage, destination, only=selectors, needs=batch_needs,
                          skip=standard_skips, reuse_build=reuse_build, verify_selection=focused,
                          timeout=ios_tests_timeout(os.environ) if 'RideIntercomUITests' in selectors else None)
             if runner.results.get(stage + '-build', {}).get('status') == 'passed':
                 reuse_build = stage
+            already_ran_tests = True
         if recovery_tests:
+            if already_ran_tests:
+                needs = [*needs, *iphone_ui_restart_checks(runner, sim, 'simulator-recovery', needs, audio)]
             runner.xcode('ios-recovery', destination, only=recovery_tests, needs=needs,
                          reuse_build=reuse_build,
                          verify_selection=focused)

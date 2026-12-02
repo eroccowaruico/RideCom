@@ -152,7 +152,7 @@ class ValidationTests(unittest.TestCase):
         app = 'RideIntercomTests/InputDiscontinuityTests'
         ui = 'RideIntercomUITests/RideIntercomUITestsLaunchTests'
         with patch.object(self.module, 'SimulatorLease') as lease, \
-             patch.object(self.module, 'boot_simulator'), \
+             patch.object(self.module, 'boot_simulator') as boot, \
              patch.object(self.runner, 'run', return_value=True), \
              patch.object(self.runner, 'xcode') as xcode:
             lease.return_value.prepare.return_value = 'test-phone'
@@ -165,17 +165,21 @@ class ValidationTests(unittest.TestCase):
                 elif stage == 'ios-ui-tests':
                     self.assertEqual(kwargs['only'], [ui])
                     self.assertEqual(kwargs['reuse_build'], 'ios-tests')
-                    self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact'])
+                    self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact',
+                                                      'simulator-ui-ready', 'simulator-ui-appearance'])
                     self.runner.record(stage + '-acceptance', [], 'failed', 1, time.monotonic())
                 else:
                     self.assertEqual(kwargs['only'], [self.module.RECOVERY_TEST])
                     self.assertEqual(kwargs['reuse_build'], 'ios-tests')
-                    self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact'])
+                    self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact',
+                                                      'simulator-recovery-ready', 'simulator-recovery-appearance'])
 
             xcode.side_effect = run_batch
             self.module.run_iphone_tests(self.runner, 'fixture-runtime', [app, ui], [self.module.RECOVERY_TEST], True)
             self.assertEqual([call.args[0] for call in xcode.call_args_list],
                              ['ios-tests', 'ios-ui-tests', 'ios-recovery'])
+            self.assertEqual([call.args[2] for call in boot.call_args_list],
+                             ['simulator', 'simulator-ui', 'simulator-recovery'])
             self.assertEqual(self.runner.exit_code, 1)
 
     def test_ios_targets_continue_after_test_failure_when_the_phone_simulator_was_released(self) -> None:
@@ -402,6 +406,7 @@ class ValidationTests(unittest.TestCase):
         ):
             audio.return_value.pin.return_value = 'fixture audio'
             self.module.run_simulator_tests(self.runner, 'ios', [])
+            self.assertEqual(audio.return_value.verify_pinned.call_count, 2)
 
         self.assertEqual(self.runner.exit_code, 0, self.runner.results.get('simulator-availability'))
         self.assertEqual([call.args[0] for call in xcode_runner.call_args_list],

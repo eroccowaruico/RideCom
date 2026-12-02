@@ -104,10 +104,13 @@ class SimulatorAudioPin:
         uid = shared_host_audio_device(devices, host, os.environ.get('RIDEINTERCOM_SIMULATOR_AUDIO_DEVICE'))
         self.original = original
         self._select(uid, uid)
+        self.verify_pinned(uid)
+        return uid
+
+    def verify_pinned(self, uid: str) -> None:
         after = self._info()
         if (self._selection(after['audioInputDevice']), self._selection(after['audioOutputDevice'])) != (uid, uid):
             raise RuntimeError('Simulator audio device selection did not apply')
-        return uid
 
     def restore(self) -> None:
         if self.original is None:
