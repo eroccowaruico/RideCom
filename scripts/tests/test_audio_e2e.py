@@ -70,7 +70,7 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             (runner.out / f'{stage}-tests.log').write_text(json.dumps({'testNodes': [bundle]}))
 
             def list_tests(name: str, command: list[str], **kwargs: object) -> bool:
-                self.assertEqual(kwargs['needs'], [name.removesuffix('-tests')])
+                self.assertNotIn('needs', kwargs)
                 return runner.record(name, command, 'passed', 0, time.monotonic())
 
             with self.subTest(method=method), patch.object(runner, 'run', side_effect=list_tests):
