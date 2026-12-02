@@ -36,6 +36,9 @@ enum AppleAccountFixture {
               environment["RIDEINTERCOM_LOCAL_TESTING"] == "1",
               let mode = environment["RIDEINTERCOM_ACCOUNT_FIXTURE"],
               ["signed-in", "signed-out", "restored-offline"].contains(mode) else { return nil }
+        let choosesInitialName = mode == "signed-in" && environment["RIDEINTERCOM_NAME_PROMPT"] == "1"
+        let fixtureUserID = choosesInitialName ? "local-validation-initial-name-user" : userID
+        let accountDefaultsSuffix = choosesInitialName ? ".InitialName" : ""
         if let recovery = environment["RIDEINTERCOM_GROUP_RECOVERY_FIXTURE"] {
             do {
                 try processGroupRecovery(
@@ -55,13 +58,13 @@ enum AppleAccountFixture {
             stageContactFixtures(environment: environment, namespace: namespace)
         }
         if let raw = environment["RIDEINTERCOM_INTERFACE_FIXTURE"], let layout = InterfaceMode(rawValue: raw) {
-            let scopedNamespace = AppleAccountSession.storageNamespace(base: namespace, userID: userID)
+            let scopedNamespace = AppleAccountSession.storageNamespace(base: namespace, userID: fixtureUserID)
             let scoped = fixtureDefaults(suiteName: scopedNamespace)
             scoped.set(layout.rawValue, forKey: "RideIntercom.settings.interfaceMode")
             // UI tests reach groups through the tab; "0" checks the product default (hidden).
             scoped.set(environment["RIDEINTERCOM_GROUPS_TAB"] != "0", forKey: "RideIntercom.settings.showsGroupsTab")
         }
-        let defaults = fixtureDefaults(suiteName: namespace + ".AccountFixture")
+        let defaults = fixtureDefaults(suiteName: namespace + ".AccountFixture" + accountDefaultsSuffix)
         let session = AppleAccountSession(keychain: FixtureKeychain(defaults: defaults), defaults: defaults,
             namespace: namespace, credentialState: { _ in
                 if mode == "restored-offline" { throw URLError(.notConnectedToInternet) }
@@ -70,10 +73,10 @@ enum AppleAccountFixture {
         if mode == "signed-in" {
             let request = ASAuthorizationAppleIDProvider().createRequest()
             session.prepare(request)
-            _ = session.completeSignIn(userID: userID, state: request.state)
+            _ = session.completeSignIn(userID: fixtureUserID, state: request.state)
             if let seed = environment["RIDEINTERCOM_ACCOUNT_REPLACEMENT_FIXTURE"],
                defaults.string(forKey: "replacementSeed") != seed {
-                let scoped = AppleAccountSession.storageNamespace(base: namespace, userID: userID)
+                let scoped = AppleAccountSession.storageNamespace(base: namespace, userID: fixtureUserID)
                 fixtureDefaults(suiteName: scoped).set(true, forKey: "InternetAccount.requiresDataReset")
                 defaults.set(seed, forKey: "replacementSeed")
             }
