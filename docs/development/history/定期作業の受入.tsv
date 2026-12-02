@@ -167,3 +167,4 @@ Archive	2800	完了	docs/validation/history/配布ビルド採番とOrganizer認
 資源と費用	2026120306	完了	docs/development/history/バックログの優先順位と進捗の記録.md	2026年12月3日6時のサーバー資源と費用の点検
 重要度	2850	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2850ビルドで診断の接続と受話を見分ける順序を選ぶ
 Xcode	2855	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2855ビルドでXcodeの共有スキームと診断試験を照合する
+重要度	2860	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2860ビルドでOverviewを廃止する順序を選ぶ
