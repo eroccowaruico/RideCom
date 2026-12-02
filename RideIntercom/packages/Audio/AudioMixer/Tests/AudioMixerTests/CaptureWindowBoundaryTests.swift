@@ -64,3 +64,29 @@ func lateReservationCountsTheRenderBlockOnce(writableLead: Int) throws {
     #expect(source.lastPlayoutAdjustment?.previousSample == expiredPosition)
     #expect(source.playbackResetCount == 0)
 }
+
+@Test func contiguousLatePacketSeparatesElapsedSilenceFromNewPlaybackWait() throws {
+    let playout = MixerPCMPlayout(mixerFormat: .init(), adaptivePlayout: true)
+    let first = playout.captureTimeReservation(.init(capturedAt: 0, arrivedAt: 0.010875,
+        frameLength: 480, duration: 0.01, audible: true, position: (0, 512), nativeLead: 96,
+        delay: 0.002, limit: 0.12, packetizationJitter: 0, captureToSendQueue: 0.009))
+    playout.recordScheduled(first, frameLength: 480, audible: true)
+    let firstEnd = playout.scheduledEndSample
+
+    // Match the 48 kHz receive trace: 160 elapsed frames and one 512-frame native quantum.
+    let completed = firstEnd + 160
+    let writable = completed + 512
+    let late = playout.captureTimeReservation(.init(capturedAt: 0.01, arrivedAt: 0.031825,
+        frameLength: 480, duration: 0.01, audible: true, position: (completed, writable), nativeLead: 96,
+        delay: 0.002, limit: 0.12, packetizationJitter: 0, captureToSendQueue: 0.01745), observesAnchor: true)
+    playout.recordScheduled(late, frameLength: 480, audible: true)
+
+    let adjustment = try #require(playout.lastPlayoutAdjustment)
+    #expect(adjustment.reason == .pastRenderPosition)
+    #expect(adjustment.previousSample == firstEnd)
+    #expect(playout.playbackResetCount == 0)
+    #expect(late.options.isEmpty)
+    #expect(late.startSample - writable == 267)
+    #expect(late.startSample - firstEnd == 939)
+    #expect(playout.scheduledEndSample - late.startSample == 480)
+}
