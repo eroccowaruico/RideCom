@@ -18,7 +18,7 @@ from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 from types import FrameType
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -82,11 +82,23 @@ class TestTree(TypedDict):
     testNodes: list[TestNode]
 
 
+class EnumeratedTestNode(TypedDict):
+    kind: str
+    name: str
+    children: NotRequired[list[EnumeratedTestNode]]
+
+
+class EnumeratedTests(TypedDict):
+    errors: list[object]
+    values: list[EnumeratedTestNode]
+
+
 class SelectionCoverage(TypedDict):
     selected: list[str]
     executed: list[str]
     missing: list[str]
     unexpected: list[str]
+    registered: NotRequired[list[str]]
 
 
 class Fingerprint(TypedDict, total=False):
@@ -188,7 +200,27 @@ def includes_test(selector: str, identifier: str) -> bool:
     return requested == actual[:len(requested)]
 
 
-def test_selection_coverage(result: TestTree, selectors: list[str]) -> SelectionCoverage:
+def enumerated_test_identifiers(result: EnumeratedTests) -> list[str]:
+    if result['errors']:
+        raise ValueError('Xcode reported errors while listing tests')
+
+    def cases(node: EnumeratedTestNode, parents: tuple[str, ...] = ()) -> Iterator[str]:
+        path = parents if node['kind'] == 'plan' else (*parents, node['name'])
+        if node['kind'] == 'test':
+            yield '/'.join(path)
+        else:
+            for child in node.get('children', []):
+                yield from cases(child, path)
+
+    discovered = sorted({test for plan in result['values'] for test in cases(plan)})
+    if not discovered:
+        raise ValueError('Xcode listed no tests')
+    return discovered
+
+
+def test_selection_coverage(
+    result: TestTree, selectors: list[str], registered: list[str] | None = None,
+) -> SelectionCoverage:
     def cases(nodes: list[TestNode], target: str | None = None) -> Iterator[str]:
         for node in nodes:
             kind = node['nodeType']
@@ -208,11 +240,19 @@ def test_selection_coverage(result: TestTree, selectors: list[str]) -> Selection
             matched_selectors.update(matching)
         else:
             unexpected.append(test)
+    missing = [selector for selector in selectors if selector not in matched_selectors]
+    if registered is None:
+        return {'selected': selectors, 'executed': executed, 'missing': missing, 'unexpected': unexpected}
+    discovered = {test.removesuffix('()'): test for test in registered}
+    observed = {test.removesuffix('()'): test for test in executed}
+    missing.extend(discovered[test] for test in discovered.keys() - observed.keys())
+    unexpected = sorted(observed[test] for test in observed.keys() - discovered.keys())
     return {
         'selected': selectors,
         'executed': executed,
-        'missing': [selector for selector in selectors if selector not in matched_selectors],
+        'missing': sorted(set(missing)),
         'unexpected': unexpected,
+        'registered': registered,
     }
 
 
@@ -442,51 +482,75 @@ class Runner:
         for identifier in selectors:
             command.append(f'-only-testing:{identifier}')
         skips = [skip] if isinstance(skip, str) else list(skip or [])
+        configured_skips = xctestrun_skips(test_run) if test_run else []
         if skips:
             # A command-line skip replaces the scheme's skipped tests in the xctestrun,
             # so restate them; otherwise scheme-excluded suites would run here.
-            for identifier in (xctestrun_skips(test_run) if test_run and not plan_name else []) + skips:
+            configured_skips = ([] if plan_name else configured_skips) + skips
+            for identifier in configured_skips:
                 command.append(f'-skip-testing:{identifier}')
         test_env = None
         if settings and settings['PLATFORM_NAME'] == 'macosx':
             test_env = os.environ.copy()
             test_env.setdefault('TEST_RUNNER_PATH', test_env.get('PATH', os.defpath) + ':__CURRENT_VALUE__')
+        registered = self.enumerate_xcode_tests(name, command, preflight, test_env)
+        if registered is not None:
+            # Xcode lists the whole plan even when test execution is filtered.
+            registered = [test for test in registered
+                          if (not selectors or any(includes_test(selector, test) for selector in selectors))
+                          and not any(includes_test(identifier, test) for identifier in configured_skips)]
         completed = self.run(name, command, needs=[preflight], timeout=timeout, env=test_env)
         started = time.monotonic()
         try:
             bundle = xcode_test_result(self.out / f'{name}.log', Path(settings['BUILD_DIR'])) if settings else None
         except (OSError, ValueError):
             bundle = None
-        if not completed or bundle is None:
+        if bundle is None:
             self.record(name + '-acceptance', [], 'failed', 1, started, 'requires a successful run and its native xcresult')
             return bundle
         summary_name = name + '-summary'
-        self.run(summary_name, ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(bundle)], needs=[name], timeout=60)
+        self.run(summary_name, ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(bundle)], timeout=60)
         started = time.monotonic()
         try:
             summary = json.loads((self.out / f'{summary_name}.log').read_text())
-            passed = self.results[summary_name]['status'] == 'passed' and xcode_tests_passed(summary)
+            passed = completed and self.results[summary_name]['status'] == 'passed' and xcode_tests_passed(summary)
         except (OSError, ValueError):
             passed = False
         self.record(name + '-acceptance', [], 'passed' if passed else 'failed', 0 if passed else 1,
                     started, 'requires nonzero tests, no failures/skips/runtime warnings, and a readable xcresult')
-        if verify_selection:
-            self.check_test_selection(name, bundle, selectors)
+        if registered is not None or verify_selection:
+            self.check_test_selection(name, bundle, selectors, registered)
         return bundle
 
-    def check_test_selection(self, name: str, bundle: Path, selectors: list[str]) -> bool:
+    def enumerate_xcode_tests(self, name: str, command: list[str], preflight: str,
+                              env: Mapping[str, str] | None) -> list[str] | None:
+        stage = name + '-enumeration'
+        path = self.out / f'{stage}.json'
+        flags = ['-enumerate-tests', '-test-enumeration-style', 'hierarchical',
+                 '-test-enumeration-format', 'json', '-test-enumeration-output-path', str(path.resolve())]
+        if not self.run(stage, command + flags, needs=[preflight], timeout=120, env=env):
+            return None
+        started = time.monotonic()
+        try:
+            return enumerated_test_identifiers(json.loads(path.read_text()))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self.record(stage + '-read', [], 'failed', 1, started, 'Cannot read Xcode test list: ' + str(error))
+            return None
+
+    def check_test_selection(self, name: str, bundle: Path, selectors: list[str],
+                             registered: list[str] | None = None) -> bool:
         listing = name + '-tests'
         self.run(listing, ['xcrun', 'xcresulttool', 'get', 'test-results', 'tests',
-                           '--path', str(bundle), '--compact'], needs=[name], timeout=60)
+                           '--path', str(bundle), '--compact'], timeout=60)
         started = time.monotonic()
         stage = name + '-selection'
         try:
             result = json.loads((self.out / f'{listing}.log').read_text())
-            coverage = test_selection_coverage(result, selectors)
+            coverage = test_selection_coverage(result, selectors, registered)
             (self.out / f'{stage}.json').write_text(json.dumps(coverage, indent=2) + '\n')
             passed = self.results[listing]['status'] == 'passed' and not (coverage['missing'] or coverage['unexpected'])
             reason = 'Each selector ran and all executed tests matched the selection' if passed else (
-                f"Missing selectors: {coverage['missing']}; unexpected tests: {coverage['unexpected']}")
+                f"Missing selectors or tests: {len(coverage['missing'])}, unexpected tests: {len(coverage['unexpected'])}")
             return self.record(stage, [], 'passed' if passed else 'failed', 0 if passed else 1, started, reason)
         except (OSError, ValueError, KeyError, TypeError) as error:
             return self.record(stage, [], 'failed', 1, started, 'Cannot verify selected tests: ' + str(error))

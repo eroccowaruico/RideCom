@@ -185,7 +185,7 @@ class ValidationTests(unittest.TestCase):
         case = {'nodeType': 'Test Case', 'nodeIdentifier': 'ContactTests/accept()', 'result': 'Passed'}
         result = {'testNodes': [{'nodeType': 'Unit test bundle', 'name': 'RideIntercomTests', 'children': [case]}]}
         def list_tests(stage: str, command: list[str], **kwargs: object) -> bool:
-            self.assertEqual(kwargs['needs'], ['macos-tests'])
+            self.assertNotIn('needs', kwargs)
             (self.runner.out / f'{stage}.log').write_text(json.dumps(result))
             return self.runner.record(stage, command, 'passed', 0, time.monotonic())
         with patch.object(self.runner, 'run', side_effect=list_tests):
@@ -194,6 +194,28 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(evidence['missing'], [missing])
         self.assertEqual(self.runner.results['macos-tests-selection']['status'], 'failed')
         self.assertEqual(self.runner.exit_code, 1)
+
+    def test_one_missing_discovered_suite_fails_whole_target_selection(self) -> None:
+        target = 'RideIntercomTests'
+        present = {'kind': 'class', 'name': 'ContactTests', 'children': [{'kind': 'test', 'name': 'accept()'}]}
+        missing = {'kind': 'class', 'name': 'AudioTests', 'children': [{'kind': 'test', 'name': 'records(mode:)'}]}
+        listing = {'errors': [], 'values': [{'kind': 'plan', 'name': 'Validation', 'children': [
+            {'kind': 'target', 'name': target, 'children': [present, missing]},
+        ]}]}
+        registered = self.module.enumerated_test_identifiers(listing)
+        case = {'nodeType': 'Test Case', 'nodeIdentifier': 'ContactTests/accept', 'result': 'Passed'}
+        result = {'testNodes': [{'nodeType': 'Unit test bundle', 'name': target, 'children': [case]}]}
+        with patch.object(self.runner, 'run') as read_result:
+            def list_executed(stage: str, command: list[str], **kwargs: object) -> bool:
+                (self.runner.out / f'{stage}.log').write_text(json.dumps(result))
+                return self.runner.record(stage, command, 'passed', 0, time.monotonic())
+            read_result.side_effect = list_executed
+            passed = self.runner.check_test_selection(
+                'macos-tests', self.runner.out / 'macos.xcresult', [target], registered)
+        self.assertFalse(passed)
+        evidence = json.loads((self.runner.out / 'macos-tests-selection.json').read_text())
+        self.assertEqual(evidence['missing'], [target + '/AudioTests/records(mode:)'])
+        self.assertEqual(evidence['unexpected'], [])
 
     def test_focused_ios_routing_uses_only_requested_simulators(self) -> None:
         from contextlib import nullcontext
@@ -518,8 +540,23 @@ class ValidationTests(unittest.TestCase):
                         {'TestConfigurations': [{'TestTargets': [{'TestHostPath': wrong}]}]}))
                 if fault == 'build-failure':
                     code = 'raise SystemExit(3)'
+            elif '-enumerate-tests' in command:
+                output = command[command.index('-test-enumeration-output-path') + 1]
+                cases = {'errors': [], 'values': [{'name': 'Fixture', 'kind': 'plan', 'children': [
+                    {'name': 'RideIntercomTests', 'kind': 'target', 'children': [
+                        {'name': 'FixtureTests', 'kind': 'suite', 'children': [{'name': 'works()', 'kind': 'test'}]},
+                        {'name': 'LocalStoreKitTests', 'kind': 'suite', 'children': [
+                            {'name': 'usesTheDedicatedPlan()', 'kind': 'test'}]},
+                    ]},
+                ]}]}
+                code = 'from pathlib import Path; Path(' + repr(output) + ').write_text(' + repr(json.dumps(cases)) + ')'
             elif stage.endswith('-summary'):
                 code = 'print(' + repr(json.dumps({'totalTestCount': 1, 'passedTests': 1})) + ')'
+            elif stage.endswith('-tests') and command[:2] == ['xcrun', 'xcresulttool']:
+                cases = {'testNodes': [{'nodeType': 'Unit test bundle', 'name': 'RideIntercomTests',
+                                        'children': [{'nodeType': 'Test Case', 'nodeIdentifier': 'FixtureTests/works()',
+                                                      'result': 'Passed'}]}]}
+                code = 'print(' + repr(json.dumps(cases)) + ')'
             else:
                 code = 'from pathlib import Path; Path(' + repr(str(marker)) + ').touch()'
                 if fault != 'missing-result':
@@ -552,6 +589,7 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(Path(commands['macos-tests-summary'][-1]).parent,
                          Path(self.temporary.name).resolve() / 'Xcode Test Run' / 'Logs' / 'Test')
         self.assertEqual(self.runner.results['macos-tests-acceptance']['status'], 'passed')
+        self.assertEqual(self.runner.results['macos-tests-selection']['status'], 'passed')
 
     def test_successful_xcode_without_a_result_cannot_claim_acceptance(self) -> None:
         commands, _ = self.xcode_fixture('macos-tests', 'platform=macOS', fault='missing-result')
@@ -561,7 +599,8 @@ class ValidationTests(unittest.TestCase):
 
     def test_failed_xcode_keeps_the_native_result_for_diagnostics(self) -> None:
         commands, _ = self.xcode_fixture('macos-tests', 'platform=macOS', fault='test-failure')
-        self.assertNotIn('macos-tests-summary', commands)
+        self.assertIn('macos-tests-summary', commands)
+        self.assertIn('macos-tests-tests', commands)
         self.assertEqual(self.runner.results['macos-tests']['exit_code'], 9)
         self.assertEqual(self.runner.results['macos-tests-acceptance']['status'], 'failed')
 
