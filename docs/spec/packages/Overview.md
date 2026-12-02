@@ -121,7 +121,9 @@ RideComのAppは必要なpackageを接続し、使用するEffectorのAVAudioNod
 
 ## 状態と寿命の所有
 
-| 対象 | 状態の所有者 | 生成・変更・解放 | 経路変更時 |
+下表は、接続中の回線変化や相手の出入りに応じてRTCが使う経路を指す。利用者が設定画面で有効な経路を変えるときは、[Appの切替手順](../App/Configuration/Bindings/RTC.md#settings-route-opt-out)に従う。
+
+| 対象 | 状態の所有者 | 生成・変更・解放 | RTCが通話中に使う経路を変えたとき |
 |---|---|---|---|
 | 音声エンジン・bus/source/sink・effect順序 | AudioMixer | compositionがgraphを指定、Mixerが接続・format変換・合成・停止を担う | 同じgraphを維持 |
 | DSP内部状態・パラメータ | 各Effector / AVAudioUnit | busごとに独立instance。bypass/parameter更新で同一nodeを変更 | リセットしない |

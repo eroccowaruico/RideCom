@@ -15,18 +15,18 @@
 | `selectionMode` | package default の `.automaticFallbackAndRestore` | package default | selection mode / handover state |
 | `fallbackDelay` | package default | package default | runtime status の route configuration |
 
-Appは `CallSessionFactoryConfiguration` に有効な経路と、WebRTCに必要な設定・シグナリング・engineの生成処理を渡す。RTCパッケージの `CallSessionFactory` が近距離とインターネットの経路を構築する。設定画面で経路を変更した場合は通話を終了する。次の `prepare` と `startConnection` では、更新後の `enabledRoutes` とRTCパッケージの代替経路・復旧の規則を使う。保存値は[通信経路の設定値](../設定値一覧.md#永続化される値)に従って読み取る。RTCパッケージが返す利用可能な経路、失敗の理由、媒体の所有者はDiagnosticsと稼働状態の表示に使う。
+Appは `CallSessionFactoryConfiguration` に有効な経路と、WebRTCに必要な設定・シグナリング・engineの生成処理を渡す。RTCパッケージの `CallSessionFactory` が近距離とインターネットの経路を構築する。設定画面からの有効経路の変更は[以下の表](#settings-route-opt-out)に従う。通信の障害や相手の出入りで使う経路が変わるときは、[RTCの再試行](../../../packages/RTC.md#通話経路の再試行)で同じ通話を保つ。保存値は[通信経路の設定値](../設定値一覧.md#永続化される値)に従って読み取る。RTCパッケージが返す利用可能な経路、失敗の理由、媒体の所有者はDiagnosticsと稼働状態の表示に使う。
 
 ## Settings route opt-out
 
-| App 状態 | package へ渡す `enabledRoutes` | App の即時動作 |
-|---|---|---|
-| Local Network ON、Internet ON | `[.multipeer, .webRTC]` | active RTC connection があれば停止する。次回 connect は RTC package が両 route を構築し、両経路の維持・中継・再試行を扱う |
-| Local Network ON、Internet OFF | `[.multipeer]` | active RTC connection があれば停止する。次回 connect は近距離の QUIC 制御・UDP 音声だけを有効にする |
-| Local Network OFF、Internet ON | `[.webRTC]` | active RTC connection があれば停止する。次回 connect は WebRTC route だけを有効にする |
-| Local Network OFF、Internet OFF | 許可しない | 最後に残った route の toggle は無効化し、旧設定で空集合を読んだ場合は `[.multipeer, .webRTC]` へ修復する |
+| 設定画面で有効な経路 | 次の接続に渡す `enabledRoutes` |
+|---|---|
+| 近距離とインターネット | `[.multipeer, .webRTC]`。RTCが両経路の維持・中継・再試行を扱う |
+| 近距離だけ | `[.multipeer]`。近距離のQUIC制御とUDP音声を使う |
+| インターネットだけ | `[.webRTC]`。WebRTCを使う |
+| 両方とも無効 | 操作で選べない。保存値の空集合は両経路を有効に戻す |
 
-App は RTC package の route manager、route state、runtime status を置き換えない。Settings は `CallSession.setEnabledRoutes(_:)` で App-owned adapter policy を更新する。adapter は次回の RTC session / `CallStartRequest.configuration` へ渡すだけである。
+有効経路が変わるときだけ、アプリが通話を終了してから `CallSession.setEnabledRoutes(_:)` で設定を更新する。adapterは更新後の値を次の接続要求へ渡す。RTCが通信中に行う経路の選択・再試行は、設定画面からの変更と別に扱う。
 
 ## CallStartRequest / RTC 入力
 
