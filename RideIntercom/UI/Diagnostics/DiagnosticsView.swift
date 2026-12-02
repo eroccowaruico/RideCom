@@ -124,10 +124,11 @@ struct DiagnosticsView: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let now = context.date.timeIntervalSince1970
             let input = DiagnosticsInput(viewModel, now: now, localDispatch: localDispatch)
-            let steps = pipelineSteps(input)
+            let transmit = TransmitPipelinePresentation(input: input).flowSteps
+            let receive = ReceivePipelinePresentation(input: input).flowSteps
             VStack(alignment: .leading, spacing: AppSpacing.large) {
-                verdicts(transmit: steps.transmit, receive: steps.receive)
-                pipelineOverview(transmit: steps.transmit, receive: steps.receive)
+                verdicts(transmit: transmit, receive: receive)
+                pipelineOverview(transmit: transmit, receive: receive)
                 participantsOverview
                 networkOverview
             }
@@ -137,21 +138,10 @@ struct DiagnosticsView: View {
 }
 
 extension DiagnosticsView {
-    private func pipelineSteps(_ input: DiagnosticsInput) -> (transmit: [PipelineStep], receive: [PipelineStep]) {
-        let transmit = TransmitPipelinePresentation(input: input)
-        let receive = ReceivePipelinePresentation(input: input)
-        return (transmit.flowSteps,
-            [
-                receive.rtcReceiveStep, receive.codecDecodeStep, receive.peerBusStep, receive.receiveMixStep,
-                receive.outputBusStep, receive.outputEffectChainStep, receive.outputStep
-            ]
-        )
-    }
-
     @ViewBuilder private var pausedCallNotice: some View {
         if let pause = DiagnosticsInput.pausedCall(from: viewModel) {
             GroupBox {
-                statusRow(pause.status, reason: pause.reason, state: .waiting)
+                DiagnosticsStatusRow(pause.status, reason: pause.reason, state: .waiting)
                     .accessibilityIdentifier("diagnosticsPausedCall")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -159,33 +149,15 @@ extension DiagnosticsView {
     }
 
     private func verdicts(transmit: [PipelineStep], receive: [PipelineStep]) -> some View {
-        let transmitVerdict = PipelineVerdict(steps: transmit)
-        let receiveVerdict = PipelineVerdict(steps: receive)
-        return GroupBox {
+        GroupBox {
             VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                statusRow("TX: \(transmitVerdict.text)", reason: transmitVerdict.reason, state: transmitVerdict.state)
+                DiagnosticsStatusRow(direction: "TX", steps: transmit)
                     .accessibilityIdentifier("diagnosticsVerdict-TX")
-                statusRow("RX: \(receiveVerdict.text)", reason: receiveVerdict.reason, state: receiveVerdict.state)
+                DiagnosticsStatusRow(direction: "RX", steps: receive)
                     .accessibilityIdentifier("diagnosticsVerdict-RX")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func statusRow(_ title: String, reason: String?, state: PipelineStepState) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
-            Label {
-                Text(verbatim: title).font(.headline)
-            } icon: {
-                PipelineStateDot(state: state)
-            }
-            if let reason {
-                Text(verbatim: reason)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private var pagePicker: some View {
@@ -339,23 +311,6 @@ private struct WrappingRow: Layout {
             widest = max(widest, columnOffset - spacing)
         }
         return (origins, CGSize(width: min(widest, width), height: rowOffset + lineHeight))
-    }
-}
-
-/// Eight-point state dot; Idle is a dashed ring so state never relies on color alone.
-private struct PipelineStateDot: View {
-    let state: PipelineStepState
-    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 8
-    var body: some View {
-        Group {
-            if state == .idle {
-                Circle().strokeBorder(state.color, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
-            } else {
-                Circle().fill(state.color)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 }
 

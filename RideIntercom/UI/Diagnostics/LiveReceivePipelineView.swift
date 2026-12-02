@@ -18,6 +18,8 @@ struct LiveReceivePipelineView: View {
             CompactPipelineHeader(
                 title: "Live RX Pipeline", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath",
                 detail: "Peers -> mix -> RX master -> output")
+            DiagnosticsStatusRow(direction: "RX", steps: presentation.flowSteps)
+                .accessibilityIdentifier("liveDiagnosticsVerdict-RX")
             CompactPipelineStepRow(step: presentation.rtcReceiveStep)
             CompactPipelineStepRow(step: presentation.codecDecodeStep)
             CompactPipelineStepRow(step: presentation.peerBusStep)

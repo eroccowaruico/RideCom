@@ -95,7 +95,7 @@ struct DiagnosticsTests {
         #expect(failed.rtcReceiveStep.state == .passing)
         #expect(failed.codecDecodeStep.state == .blocked)
         #expect(failed.codecDecodeStep.detail.contains("Decode errors 3 / Last error"))
-        #expect(PipelineVerdict(steps: [failed.rtcReceiveStep, failed.codecDecodeStep]).text == "Blocked at Decode")
+        #expect(PipelineVerdict(steps: failed.flowSteps).text == "Blocked at Decode")
         #if os(iOS)
         let renderer = ImageRenderer(content: LiveReceivePipelineView(viewModel: model, expandedStage: .constant(nil))
             .frame(width: 370).padding().background(AppColorPalette.listScreenBackground))

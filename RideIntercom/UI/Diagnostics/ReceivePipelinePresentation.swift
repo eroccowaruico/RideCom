@@ -13,6 +13,10 @@ struct ReceivePipelinePresentation {
     private let playoutObservations: [String: (state: PipelineStepState, elapsed: String?)]
     var receivePeerStates: [String: PipelineStepState] { playoutObservations.mapValues { $0.state } }
 
+    var flowSteps: [PipelineStep] {
+        [rtcReceiveStep, codecDecodeStep, peerBusStep, receiveMixStep, outputBusStep, outputEffectChainStep, outputStep]
+    }
+
     init(input: DiagnosticsInput) {
         self.input = input
         var observations: [String: (state: PipelineStepState, elapsed: String?)] = [:]

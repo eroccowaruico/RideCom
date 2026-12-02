@@ -17,6 +17,8 @@ struct LiveTransmitPipelineView: View {
             CompactPipelineHeader(
                 title: "Live TX Pipeline", systemImage: "point.topleft.down.curvedto.point.bottomright.up",
                 detail: "Session -> Input -> Voice Isolation -> VAD -> TX Bus -> Codec -> RTC")
+            DiagnosticsStatusRow(direction: "TX", steps: presentation.flowSteps)
+                .accessibilityIdentifier("liveDiagnosticsVerdict-TX")
             stage(presentation.sessionStep) {
                 if let report = viewModel.lastAudioSessionConfigurationReport {
                     Text(

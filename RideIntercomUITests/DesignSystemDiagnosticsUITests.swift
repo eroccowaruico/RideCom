@@ -21,6 +21,8 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         }
         XCTAssertTrue(picker.buttons["Overview"].isSelected)
         verifyOverviewUsesPagePicker(in: app)
+        let txVerdict = app.staticTexts["diagnosticsVerdict-TX"].firstMatch.label
+        let rxVerdict = app.staticTexts["diagnosticsVerdict-RX"].firstMatch.label
         let flow = app.descendants(matching: .any)["diagnosticsStageDots-TX"].firstMatch
         XCTAssertTrue(flow.waitForExistence(timeout: 3))
         let txLabel = flow.label
@@ -37,8 +39,8 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["diagnosticsNetworkPaths"].firstMatch.waitForExistence(timeout: 3))
         XCTAssertTrue(picker.buttons["Network"].isSelected)
-        verifyIdleTransmitPage(in: app, picker: picker)
-        verifyIdleReceivePage(in: app, picker: picker)
+        verifyIdleTransmitPage(in: app, picker: picker, verdictLabel: txVerdict)
+        verifyIdleReceivePage(in: app, picker: picker, verdictLabel: rxVerdict)
         picker.buttons["Applied"].tap()
         let call = app.staticTexts["Call"].firstMatch
         let invite = app.staticTexts["Invite"].firstMatch
@@ -47,14 +49,18 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         XCTAssertLessThan(call.frame.minY, invite.frame.minY)
     }
 
-    private func verifyIdleTransmitPage(in app: XCUIApplication, picker: XCUIElement) {
+    private func verifyIdleTransmitPage(in app: XCUIApplication, picker: XCUIElement, verdictLabel: String) {
         picker.buttons["TX"].tap()
+        let verdict = app.descendants(matching: .any)["liveDiagnosticsVerdict-TX"].firstMatch
         let isolation = app.descendants(matching: .any)["pipeline-isolation-step"].firstMatch
         let vad = app.descendants(matching: .any)["pipeline-vad-step"].firstMatch
         XCTAssertTrue(isolation.waitForExistence(timeout: 3), app.debugDescription)
         XCTAssertTrue((isolation.value as? String)?.contains("On · Not measured") == true)
         XCTAssertTrue(vad.waitForExistence(timeout: 3), app.debugDescription)
         let bus = app.descendants(matching: .any)["pipeline-mixer-step"].firstMatch
+        XCTAssertTrue(verdict.label.hasPrefix("TX: "))
+        XCTAssertEqual(verdict.label, verdictLabel)
+        XCTAssertLessThan(verdict.frame.minY, isolation.frame.minY)
         XCTAssertLessThan(isolation.frame.minY, vad.frame.minY)
         XCTAssertLessThan(vad.frame.minY, bus.frame.minY)
         vad.tap()
@@ -75,12 +81,16 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         attachScreen("TX diagnostics route branches before a call")
     }
 
-    private func verifyIdleReceivePage(in app: XCUIApplication, picker: XCUIElement) {
+    private func verifyIdleReceivePage(in app: XCUIApplication, picker: XCUIElement, verdictLabel: String) {
         picker.buttons["RX"].tap()
+        let verdict = app.descendants(matching: .any)["liveDiagnosticsVerdict-RX"].firstMatch
         let receipt = app.descendants(matching: .any)["receive-pipeline-rtc-step"].firstMatch
         let decode = app.descendants(matching: .any)["receive-pipeline-codec-step"].firstMatch
         XCTAssertTrue(receipt.waitForExistence(timeout: 3))
         XCTAssertTrue(decode.exists)
+        XCTAssertTrue(verdict.label.hasPrefix("RX: "))
+        XCTAssertEqual(verdict.label, verdictLabel)
+        XCTAssertLessThan(verdict.frame.minY, receipt.frame.minY)
         XCTAssertLessThan(receipt.frame.minY, decode.frame.minY)
         XCTAssertEqual(receipt.value as? String, "Idle, Media Idle")
         XCTAssertEqual(decode.value as? String, "Idle, Not available")

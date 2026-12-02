@@ -298,6 +298,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
         <div class="pbody">
           <div class="hd">Live TX Pipeline</div>
           <div class="card">
+            <div class="vline"><span class="d ok"></span><b>TX: Passing</b></div>
             <div class="row"><span class="k"><span class="d ok"></span> Session</span><span class="v">Burst mode · active</span><span class="x"></span></div>
             <div class="row"><span class="k"><span class="d ok"></span> Input</span><span class="v">AirPods Pro · 48 kHz mono</span><span class="x num"><b>48,000</b> frames/s</span></div>
             <div class="row"><span class="k"><span class="d ok"></span> Voice Isolation</span><span class="v">On · active</span><span class="x"></span></div>
@@ -332,6 +333,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
         <div class="pbody">
           <div class="hd">Live RX Pipeline <span>Peers -&gt; mix -&gt; RX master -&gt; output</span></div>
           <div class="card rx-entry">
+            <div class="vline"><span class="d ok"></span><b>RX: Passing</b></div>
             <div class="row"><span class="k"><span class="ok-t" role="img" aria-label="Passing">✓</span> RTC RX</span><span class="v num">Local + Internet / 3 connected / 3 authenticated / Audio received / Received packets 240 / Last receipt · 0s ago / Dropped packets 3</span></div>
             <div class="row"><span class="k"><span class="ok-t" role="img" aria-label="Passing">✓</span> Decode</span><span class="v num">PCM 238 / Last PCM · AAC-ELD · 0s ago / Decode errors 2 / Last error · 0s ago</span></div>
           </div>
@@ -474,17 +476,21 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
   <h2 id="stopped">停止の例</h2>
   <div class="card rx-stop-example" id="rx-decode-blocked">
     <div class="hd">Live RX Pipeline</div>
+    <div class="vline"><span class="d err"></span><b>RX: Blocked at Decode</b></div>
+    <div class="vline" style="padding-left:14px;color:var(--label2)">PCM 238 / Last PCM · AAC-ELD · 3s ago / Decode errors 3 / Last error · 0s ago</div>
     <div class="row"><span class="k"><span class="ok-t" role="img" aria-label="Passing">✓</span> RTC RX</span><span class="v num">Local / 1 connected / 1 authenticated / Received packets 241 / Last receipt · 0s ago</span></div>
     <div class="row"><span class="k"><span class="err-t" role="img" aria-label="Blocked">×</span> Decode</span><span class="v num">PCM 238 / Last PCM · AAC-ELD · 3s ago / Decode errors 3 / Last error · 0s ago</span></div>
   </div>
-  <p class="note">受信が続く間に復号だけが止まった例。Overviewでも RX: Blocked at Decode と表示する。</p>
+  <p class="note">受信が続く間に復号だけが止まった例。RXとOverviewの判定に同じ段名と理由が出る。</p>
   <div class="card rx-stop-example" id="rx-output-stalled">
     <div class="hd">Live RX Pipeline</div>
+    <div class="vline"><span class="d warn"></span><b>RX: Waiting at Output</b></div>
+    <div class="vline" style="padding-left:14px;color:var(--label2)">Last audible PCM · 3s ago / Last render · 3s ago</div>
     <div class="row"><span class="k"><span class="ok-t" role="img" aria-label="Passing">✓</span> RTC RX</span><span class="v num">Local / 1 connected / 1 authenticated / Received packets 460 / Last receipt · 0s ago</span></div>
     <div class="row"><span class="k"><span class="ok-t" role="img" aria-label="Passing">✓</span> Decode</span><span class="v num">PCM 460 / Last PCM · AAC-ELD · 0s ago</span></div>
     <div class="row"><span class="k"><span class="warn-t" role="img" aria-label="Waiting">Ⅱ</span> Output</span><span class="v num">Last audible PCM · 3s ago / Last render · 3s ago</span></div>
   </div>
-  <p class="note">受信と復号が続く間に出力の描画が止まった例。Overviewで RX: Waiting at Output と表示する。</p>
+  <p class="note">受信と復号が続く間に出力の描画が止まった例。RXとOverviewの判定に同じ段名と理由が出る。</p>
   <p class="note">音声機器が外れ、通話の接続を保っている間のOverview。どのページでも内容の先頭に音声停止の理由を表示する。二列の配置では両列の上に一度表示する。</p>
   <div class="gallery">
     <figure id="audio-paused-overview">
