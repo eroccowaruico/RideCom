@@ -37,12 +37,8 @@ struct ReceivePipelinePresentation {
         return "Playout: \(queued) queued / Adjustments: \(adjustments) / Resets: \(source.playbackResetCount)"
     }
 
-    func peerDecodeDetail(for peerID: String) -> String {
-        guard input.isAudioReady, let pcm = input.receiveDecodeDiagnostics.peerPCM[peerID],
-              let age = input.observation(pcm.observedAt).elapsed else {
-            return "Decode: Not measured / packets/s: Not measured"
-        }
-        return "Decode: \(pcm.codec.diagnosticsLabel) · \(age) / packets/s: Not measured"
+    func peerDecodeStep(for peerID: String) -> PipelineStep {
+        decodeStep(input.receiveDecodeDiagnostics.peerCounts[peerID] ?? .init(), forPeer: true)
     }
 
     private var receivePeerBusCount: Int { receivePeerStates.count }
@@ -150,7 +146,10 @@ struct ReceivePipelinePresentation {
     }
 
     var codecDecodeStep: PipelineStep {
-        let counts = input.receiveDecodeCounts
+        decodeStep(input.receiveDecodeCounts)
+    }
+
+    private func decodeStep(_ counts: ReceiveDecodeCounts, forPeer: Bool = false) -> PipelineStep {
         let hasPCM = input.isAudioReady && counts.pcmPackets > 0
         let value: (detail: String, state: PipelineStepState)
         if input.isAudioReady {
@@ -167,10 +166,11 @@ struct ReceivePipelinePresentation {
         } else {
             value = ("Not available", .idle)
         }
+        let detail = forPeer ? "\(value.detail) / packets/s: Not measured" : value.detail
         return PipelineStep(
-            id: "codec-decode", package: "Codec", title: "Decode", detail: value.detail,
+            id: forPeer ? "peer-decode" : "codec-decode", package: "Codec", title: "Decode", detail: detail,
             icon: hasPCM ? "cpu.fill" : "cpu", state: value.state,
-            accessibilityIdentifier: "receive-pipeline-codec-step"
+            accessibilityIdentifier: forPeer ? "receive-peer-decode" : "receive-pipeline-codec-step"
         )
     }
 

@@ -22,7 +22,7 @@ nonisolated final class AppAudioReceiver: @unchecked Sendable {
         lazy var decoder = StreamingCodecDecoder()
         var source: MixerPCMSource?
         var scheduledEncoding: PacketEncoding?
-        var lastPCM: CodecOutputObservation?
+        var decodeCounts = ReceiveDecodeCounts()
     }
 
     private enum IsolationTarget: Hashable {
@@ -151,14 +151,13 @@ nonisolated final class AppAudioReceiver: @unchecked Sendable {
         let previousAdjustmentCount = onPlayout == nil ? nil : (playback.source?.playoutAdjustmentCount ?? 0)
         let decoder = playback.decoder
         let packet = received.packet
-        let frame = try decode(packet, using: decoder)
+        let frame = try decode(packet, using: playback)
         timing?.decodedAt = ProcessInfo.processInfo.systemUptime
         var reservation: MixerPlayoutReservation?
         if !frame.samples.isEmpty {
             let decoded = CodecOutputObservation(codec: packet.codec, observedAt: Date().timeIntervalSince1970)
-            decodeCounts.pcmPackets += 1
-            decodeCounts.lastPCM = decoded
-            playback.lastPCM = decoded
+            decodeCounts.recordPCM(decoded)
+            playback.decodeCounts.recordPCM(decoded)
             let observeReservation: ((MixerPlayoutReservation) -> Void)? = onPlayout.map { _ in { reservation = $0 } }
             let encoding = PacketEncoding(codec: packet.codec, format: packet.format, bitRate: packet.bitRate)
             let changedEncoding = playback.scheduledEncoding.map { $0 != encoding } ?? false
@@ -179,10 +178,11 @@ nonisolated final class AppAudioReceiver: @unchecked Sendable {
         return frame
     }
 
-    private func decode(_ packet: RTCAudioPacket, using decoder: StreamingCodecDecoder) throws -> PCMFrame {
-        do { return try AppAudioCodecBridge.decode(packet, using: decoder) } catch {
-            decodeCounts.failures += 1
-            decodeCounts.lastFailureAt = Date().timeIntervalSince1970
+    private func decode(_ packet: RTCAudioPacket, using playback: PeerPlayback) throws -> PCMFrame {
+        do { return try AppAudioCodecBridge.decode(packet, using: playback.decoder) } catch {
+            let failedAt = Date().timeIntervalSince1970
+            decodeCounts.recordFailure(at: failedAt)
+            playback.decodeCounts.recordFailure(at: failedAt)
             throw error
         }
     }
@@ -387,7 +387,7 @@ extension AppAudioReceiver {
     var decodeSnapshot: ReceiveDecodeCounts { lock.withLock { decodeCounts } }
     var decodeDiagnostics: ReceiveDecodeDiagnostics {
         lock.withLock {
-            .init(counts: decodeCounts, peerPCM: peerPlayback.compactMapValues(\.lastPCM))
+            .init(counts: decodeCounts, peerCounts: peerPlayback.mapValues(\.decodeCounts))
         }
     }
 

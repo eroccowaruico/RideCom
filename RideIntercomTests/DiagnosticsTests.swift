@@ -300,28 +300,28 @@ extension AppTests.DiagnosticsTests {
         let pcm = try AppTestSupport.receivedAudioPacket(peerID: "first", frame: frame, codec: .pcm16)
         let opus = try AppTestSupport.receivedAudioPacket(peerID: "second", frame: frame, codec: .opus)
         try #require(opus.packet.codec == .opus)
-        #expect(presentation().peerDecodeDetail(for: "first").hasPrefix("Decode: Not measured"))
+        #expect(presentation().peerDecodeStep(for: "first").detail.hasPrefix("No PCM observed"))
         try pipeline.processReceivedAudioPacket(pcm)
         try pipeline.processReceivedAudioPacket(opus)
         #expect(presentation().codecDecodeStep.detail.hasPrefix("PCM 2 / Last PCM · Opus"))
-        #expect(presentation().peerDecodeDetail(for: "first").hasPrefix("Decode: PCM ·"))
-        #expect(presentation().peerDecodeDetail(for: "second").hasPrefix("Decode: Opus ·"))
+        #expect(presentation().peerDecodeStep(for: "first").detail.hasPrefix("PCM 1 / Last PCM · PCM"))
+        #expect(presentation().peerDecodeStep(for: "second").detail.hasPrefix("PCM 1 / Last PCM · Opus"))
 
         var invalid = pcm
         invalid.packet.codec = .init(rawValue: "unsupported-fixture")
         #expect(throws: (any Error).self) { try pipeline.processReceivedAudioPacket(invalid) }
         #expect(presentation().codecDecodeStep.detail.contains("Last PCM · Opus"))
-        #expect(presentation().peerDecodeDetail(for: "first").hasPrefix("Decode: PCM ·"))
+        #expect(presentation().peerDecodeStep(for: "first").detail.hasPrefix("PCM 1 / Last PCM · PCM"))
 
         try pipeline.processReceivedAudioPacket(.init(peerID: .init(rawValue: "first"), packet: opus.packet))
         #expect(presentation().codecDecodeStep.detail.hasPrefix("PCM 3 / Last PCM · Opus"))
-        #expect(presentation().peerDecodeDetail(for: "first").hasPrefix("Decode: Opus ·"))
+        #expect(presentation().peerDecodeStep(for: "first").detail.hasPrefix("PCM 2 / Last PCM · Opus"))
         try pipeline.stopReceivePeer("first")
-        #expect(presentation().peerDecodeDetail(for: "first").hasPrefix("Decode: Not measured"))
-        #expect(presentation().peerDecodeDetail(for: "second").hasPrefix("Decode: Opus ·"))
+        #expect(presentation().peerDecodeStep(for: "first").detail.hasPrefix("No PCM observed"))
+        #expect(presentation().peerDecodeStep(for: "second").detail.hasPrefix("PCM 1 / Last PCM · Opus"))
         pipeline.stop()
         #expect(presentation().codecDecodeStep.detail == "No PCM observed")
-        #expect(presentation().peerDecodeDetail(for: "second").hasPrefix("Decode: Not measured"))
+        #expect(presentation().peerDecodeStep(for: "second").detail.hasPrefix("No PCM observed"))
     }
 
     @Test func isolationConfigurationReportMatchesTheAppliedEffect() async throws {

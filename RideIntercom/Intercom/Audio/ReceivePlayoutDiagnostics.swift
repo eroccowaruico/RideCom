@@ -8,11 +8,21 @@ nonisolated struct ReceiveDecodeCounts: Equatable, Sendable {
     var lastFailureAt: TimeInterval?
 
     var lastPCMAt: TimeInterval? { lastPCM?.observedAt }
+
+    mutating func recordPCM(_ observation: CodecOutputObservation) {
+        pcmPackets += 1
+        lastPCM = observation
+    }
+
+    mutating func recordFailure(at time: TimeInterval) {
+        failures += 1
+        lastFailureAt = time
+    }
 }
 
 nonisolated struct ReceiveDecodeDiagnostics: Sendable {
     let counts: ReceiveDecodeCounts
-    let peerPCM: [String: CodecOutputObservation]
+    let peerCounts: [String: ReceiveDecodeCounts]
 }
 
 nonisolated struct ReceiveProcessingTiming: Encodable, Sendable {

@@ -70,6 +70,84 @@ extension AppTests.AudioPipelineTests {
         #endif
     }
 
+    @Test func receiveDiagnosticsKeepDecodeFailureWithTheAffectedPeer() async throws {
+        let pipeline = AppAudioPipeline(makeEngine: OfflineAudioDriver().makeEngine)
+        let model = AppTestSupport.makeHarness(audioPipeline: pipeline).viewModel
+        var heardFirst = false
+        var heardSecond = false
+        pipeline.onOutputFrame = { frame in
+            heardFirst = heardFirst || frame.samples.contains { $0 > 0.05 }
+            heardSecond = heardSecond || frame.samples.contains { $0 < -0.05 }
+        }
+        try pipeline.rebuild(configuration: .init(transmitSoundIsolationEnabled: false), peerIDs: ["first", "second"])
+        defer { pipeline.stop() }
+        model.isAudioReady = true
+        func presentation() -> ReceivePipelinePresentation { .init(input: DiagnosticsInput(model)) }
+
+        let frame = PCMFrame(sequenceNumber: 0, format: .intercomMixer,
+                             samples: Array(repeating: 0.2, count: 480))
+        let reply = PCMFrame(sequenceNumber: 1, format: .intercomMixer,
+                            samples: Array(repeating: -0.2, count: 480))
+        let first = try AppTestSupport.receivedAudioPacket(peerID: "first", frame: frame, codec: .pcm16)
+        let second = try AppTestSupport.receivedAudioPacket(peerID: "second", frame: reply, codec: .pcm16)
+        var damaged = second
+        damaged.packet.payload = Data([0xff])
+        #expect(presentation().peerDecodeStep(for: "second").state == .waiting)
+        try pipeline.processReceivedAudioPacket(first)
+        #expect(throws: (any Error).self) { try pipeline.processReceivedAudioPacket(damaged) }
+
+        let failure = presentation()
+        #expect(failure.codecDecodeStep.state == .passing)
+        #expect(failure.peerDecodeStep(for: "first").state == .passing)
+        #expect(!failure.peerDecodeStep(for: "first").detail.contains("Decode errors"))
+        #expect(failure.peerDecodeStep(for: "second").state == .blocked)
+        #expect(failure.peerDecodeStep(for: "second").detail.contains("Decode errors 1 / Last error"))
+        #expect(pipeline.receivePlayoutDiagnostics(peerID: "second")?.bufferedDuration == 0)
+        #if os(iOS)
+            try attachPeerDecodeFailure(model, mixer: pipeline.snapshot)
+        #endif
+        await AppTestSupport.waitUntil { heardFirst }
+        try #require(heardFirst)
+
+        try await Task.sleep(for: .milliseconds(2_100))
+        #expect(presentation().peerDecodeStep(for: "first").state == .waiting)
+        #expect(presentation().peerDecodeStep(for: "second").state == .waiting)
+        heardSecond = false
+        try pipeline.processReceivedAudioPacket(second)
+        let recovered = presentation()
+        #expect(recovered.peerDecodeStep(for: "first").state == .waiting)
+        #expect(recovered.peerDecodeStep(for: "second").state == .passing)
+        #expect(recovered.peerDecodeStep(for: "second").detail.hasPrefix("PCM 1 / Last PCM · PCM"))
+        await AppTestSupport.waitUntil { heardSecond }
+        try #require(heardSecond)
+
+        try pipeline.stopReceivePeer("second")
+        #expect(presentation().peerDecodeStep(for: "second").detail.hasPrefix("No PCM observed"))
+        #expect(presentation().peerDecodeStep(for: "first").detail.hasPrefix("PCM 1 / Last PCM · PCM"))
+    }
+
+    #if os(iOS)
+        private func attachPeerDecodeFailure(_ model: IntercomViewModel, mixer: AudioMixerSnapshot) throws {
+            model.selectedGroup = try IntercomGroup(
+                name: "RX decode",
+                members: [
+                    GroupMember(id: "local", displayName: "Local"),
+                    GroupMember(id: "first", displayName: "Haruka", authenticationState: .authenticated,
+                                connectionState: .connected),
+                    GroupMember(id: "second", displayName: "Kenta", authenticationState: .authenticated,
+                                connectionState: .connected)
+                ])
+            model.audioMixerSnapshot = mixer
+            let presentation = ReceivePipelinePresentation(input: DiagnosticsInput(model))
+            for (name, size) in [("standard", DynamicTypeSize.large), ("accessibility", .accessibility5)] {
+                let view = DiagnosticsReceiveDetails(presentation: presentation, expandedStage: .constant("second"))
+                    .dynamicTypeSize(size).frame(width: 370).padding().background(AppColorPalette.listScreenBackground)
+                let renderer = ImageRenderer(content: view)
+                Attachment.record(try #require(renderer.uiImage?.pngData()), named: "rx-peer-decode-\(name).png")
+            }
+        }
+    #endif
+
     @Test func actualOutputLimiterProtectsCombinedPeersAfterOverallReceiveGain() async throws {
         let engine = AVAudioEngine()
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))

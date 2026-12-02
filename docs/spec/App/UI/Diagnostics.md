@@ -134,6 +134,8 @@ effect chain は AudioMixer package の `MixerBusSnapshot.effectChain` を正と
 
 OverviewとRXは同じ判定を使い、表示中に経過秒を更新する。RTC RXとDecodeは該当する最新の観測が2秒を超えるとWaitingに戻り、累計と最後の観測を表示する。DecodeがBlockedの間はOverviewにも段名と直近の失敗が出る。別のpacketからPCMが得られればDecodeはPassingに戻る。再生予約と実出力は後の段で独立に観測する。nativeの有声PCMは `Last audible PCM · n s ago`（画面では `3s ago` の形）。2秒を超えると時刻は残したままWaitingになる。未観測は `No audible PCM observed`。別rendererは `Playback scheduled` または `No playback scheduled` に `Render not measured` を併記し、出力段はWaitingとする。音声処理が停止・再構築されると出力の時刻を初期化する。
 
+相手の内訳にあるDecodeは、その相手の復号だけを集計し、全体と同じ判定で状態を表示する。一人がPassingでも、別の相手に直近2秒の失敗があり、PCMの成功が直近2秒にない場合は、その相手のDecodeをBlockedとする。最後の成功と失敗の経過秒は状態がWaitingに戻っても残る。空のPCMは成功に数えない。相手の受信経路を外したらその相手の観測を消し、受信グラフを作り直したらすべての観測を初期化する。
+
 native出力は無音の間も `Last render` を更新する。描画が2秒を超えて途絶えたら、共通の出力メーターのレベルとピークを0にする。再開した描画からメーターを更新する。
 
 ## 受信 mix topology 表示
@@ -144,7 +146,8 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 |---|---|---|
 | 参加者内訳 | `diagnosticsReceiveDetails` | 見出しと参加者の一覧。通話先がなければNo participants |
 | 内訳の見出し | `receive-mix-topology` | Participants |
-| 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 表示名、経路の状態、自端末で相手の受信音に使う分離の設定と実状態。経路なしはOfflineまたはNo mixer route。経路ありは、その相手の入力に直近2秒以内のPCM再生予約があればPassing、未観測か2秒超はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（Internet／Local direct／Local relayed、未観測時はPath not measured）を表示する。その次にDecodeで相手ごとの最後のPCMを生成した形式と経過秒、packets/sのNot measuredを表示し、Playout、Peer Busの音量・FX要約へ続く。復号の失敗や空のPCMでは形式と時刻を更新せず、相手の受信経路を外すとその相手の観測を消す。offlineはOfflineだけを表示する。未取得値はNot measured |
+| 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 表示名、経路の状態、自端末で相手の受信音に使う分離の設定と実状態。経路なしはOfflineまたはNo mixer route。経路ありは、その相手の入力に直近2秒以内のPCM再生予約があればPassing、未観測か2秒超はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（Internet／Local direct／Local relayed、未観測時はPath not measured）を表示する。その次に相手のDecode、Playout、Peer Busの音量・FX要約が続く。offlineはOfflineだけを表示する。未取得値はNot measured |
+| 相手の復号 | `receive-peer-decode` | その相手のDecodeの状態を共通の行で示す。PCMと失敗の累計、最後にPCMを生成した形式と経過秒、最後の失敗からの経過秒を表示する。`packets/s` は `Not measured` と示す |
 | 相手の再生予約 | `receive-peer-playout` | PCM sourceの`bufferedDuration`を`Playout: n ms queued`、そのsourceの累計を`Adjustments: n / Resets: n`と表示する。0は観測値。受信グラフの未準備・相手の経路なし・PCM sourceなしは`Playout: Not measured`。旧snapshotで調整回数が欠ける場合は調整回数に`Not measured`を表示する。再生予約の観測と状態は同じsnapshotを使い、実出力はOutputで確認する |
 | master mix row | `receive-master-mix-card` | source bus count、総 RX、master volume / mute、RX master effect summary、出力 level |
 
