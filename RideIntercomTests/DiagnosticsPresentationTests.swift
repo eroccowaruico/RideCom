@@ -266,6 +266,47 @@ struct DiagnosticsPresentationTests {
 }
 
 extension AppTests.DiagnosticsPresentationTests {
+    @Test func effectChainsGiveSendAndReceiveTheSamePriority() {
+        let model = AppTestSupport.makeHarness().viewModel
+        var input = DiagnosticsInput(model)
+        let bypassed = MixerEffectSnapshot(id: "first", typeName: "Fixture", index: 0, state: .bypassed)
+        let active = MixerEffectSnapshot(id: "second", typeName: "Fixture", index: 1, state: .active)
+        let unavailable = MixerEffectSnapshot(id: "third", typeName: "Fixture", index: 2, state: .unavailable)
+        let waiting = MixerEffectSnapshot(id: "later", typeName: "Fixture", index: 3, state: .active,
+                                          parameters: [.init(id: "runtimeState", value: "silence")])
+        struct Example {
+            let effects: [MixerEffectSnapshot]
+            let state: PipelineStepState
+            let detail: String
+        }
+        let examples = [
+            Example(effects: [], state: .idle, detail: "No effects"),
+            Example(effects: [bypassed], state: .idle, detail: "1 stages / first bypassed"),
+            Example(effects: [bypassed, active], state: .passing, detail: "2 stages / second active"),
+            Example(effects: [bypassed, active, unavailable, waiting], state: .waiting,
+                    detail: "4 stages / third unavailable")
+        ]
+        for example in examples {
+            input.transmitEffectChainSnapshot = .init(id: "tx", effects: example.effects)
+            input.receiveOutputEffectChainSnapshot = .init(id: "rx", effects: example.effects)
+            input.isAudioReady = true
+            let transmit = TransmitPipelinePresentation(input: input)
+            let receive = ReceivePipelinePresentation(input: input)
+            #expect(transmit.mixerEffectChainStep.state == example.state)
+            #expect(receive.outputEffectChainStep.state == example.state)
+            #expect(transmit.mixerEffectChainStep.detail == example.detail)
+            #expect(receive.outputEffectChainStep.detail == example.detail)
+            #expect(transmit.transmitEffectStages.map(\.id) == example.effects.map(\.id))
+            #expect(receive.outputEffectStages == transmit.transmitEffectStages)
+        }
+        input.isAudioReady = false
+        let unavailableSteps = [
+            TransmitPipelinePresentation(input: input).mixerEffectChainStep,
+            ReceivePipelinePresentation(input: input).outputEffectChainStep
+        ]
+        #expect(unavailableSteps.allSatisfy { $0.state == .idle && $0.detail == "Not available" })
+    }
+
     @Test func transmitProjectionDoesNotReportEncodedAudioAsNetworkDelivery() {
         let harness = AppTestSupport.makeHarness()
         harness.viewModel.isAudioReady = true

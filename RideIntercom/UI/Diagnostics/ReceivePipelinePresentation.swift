@@ -213,7 +213,7 @@ struct ReceivePipelinePresentation {
     var outputEffectChainStep: PipelineStep {
         receiveMixerStep(identity: ("master-effects", "wand.and.sparkles"), title: "Master FX",
             detail: input.receiveOutputEffectChainSnapshot.summary,
-            state: aggregateState(outputEffectStages.map(\.state)),
+            state: EffectChainStage.combinedState(of: outputEffectStages),
             accessibilityIdentifier: "receive-pipeline-master-effects-step")
     }
 
@@ -266,12 +266,5 @@ struct ReceivePipelinePresentation {
             isMuted: input.isOutputMuted,
             state: outputBusStep.state
         )
-    }
-
-    private func aggregateState(_ states: [PipelineStepState]) -> PipelineStepState {
-        if states.contains(.blocked) { return .blocked }
-        if states.contains(.waiting) { return .waiting }
-        if states.contains(.passing) { return .passing }
-        return .idle
     }
 }

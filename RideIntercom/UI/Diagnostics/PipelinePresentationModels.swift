@@ -54,6 +54,13 @@ struct EffectChainStage: Equatable, Identifiable {
 }
 
 extension EffectChainStage {
+    static func combinedState(of stages: [Self]) -> PipelineStepState {
+        if stages.contains(where: { $0.state == .blocked }) { return .blocked }
+        if stages.contains(where: { $0.state == .waiting }) { return .waiting }
+        if stages.contains(where: { $0.state == .passing }) { return .passing }
+        return .idle
+    }
+
     nonisolated init(snapshot: AudioEffectStageSnapshot) {
         self.init(
             id: snapshot.id,

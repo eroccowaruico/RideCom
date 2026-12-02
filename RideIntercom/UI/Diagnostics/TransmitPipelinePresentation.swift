@@ -274,7 +274,7 @@ struct TransmitPipelinePresentation {
 
 extension TransmitPipelinePresentation {
     var effectChainState: PipelineStepState {
-        aggregateState(transmitEffectStages.map(\.state))
+        EffectChainStage.combinedState(of: transmitEffectStages)
     }
 
     func outboundRoutes(now: TimeInterval) -> (summary: String, branches: [PipelineStep]) {
@@ -356,12 +356,5 @@ extension TransmitPipelinePresentation {
         let codec = observation.codec.diagnosticsLabel
         let activity = timing.state == .passing ? "Encoding" : "Encode idle"
         return ("\(activity) / Last encode \(codec) · \(elapsed)", timing.state)
-    }
-
-    private func aggregateState(_ states: [PipelineStepState]) -> PipelineStepState {
-        if states.contains(.blocked) { return .blocked }
-        if states.contains(.waiting) { return .waiting }
-        if states.contains(.passing) { return .passing }
-        return .idle
     }
 }
