@@ -39,6 +39,7 @@ struct PacketTimingTrace: Encodable {
     var startupInputDelivery: [SpeechFileInput.DeliveryTiming]?
     var startupFirstDecodedCaptureTime: Double?
     var startupRenderClock: [RenderedAudioProbe.RenderClockBlock]?
+    var steadyInputDelivery: [SpeechFileInput.DeliveryTiming]?
     var steadyFirstDecodedCaptureTime: Double?
     var steadyRenderClock: [RenderedAudioProbe.RenderClockBlock]?
     var output: [[String: Double]]?
@@ -132,6 +133,7 @@ struct NetworkAudioWindow {
     let startupSentTrace: [PacketTiming]?
     let startupReceivedTrace: [PacketTiming]?
     let startupInputDelivery: [SpeechFileInput.DeliveryTiming]?
+    let steadyInputDelivery: [SpeechFileInput.DeliveryTiming]?
     let steadyOutput: RenderedAudioProbe.TimedRecording
     let firstCapture: Double?
     let steadyFirstDecoded: Double?
@@ -172,6 +174,16 @@ struct NetworkAudioWindow {
             previous.startSample + previous.frameCount == next.startSample && previous.hostTime < next.hostTime
         }, "Give every sample in the steady-state WAV a render block")
         XCTAssertEqual(blocks.last.map { $0.startSample + $0.frameCount }, rendered.samples.count)
+        if let input = steadyInputDelivery {
+            XCTAssertGreaterThan(input.count, 20, "Record native input during steady-state speech")
+            XCTAssertTrue(input.allSatisfy {
+                $0.duration > 0 && $0.callback <= $0.handedOff && $0.handedOff <= $0.returned
+            })
+            let first = try XCTUnwrap(input.first)
+            let last = try XCTUnwrap(input.last)
+            XCTAssertTrue(sentTrace.contains { first.handedOff <= $0.host && $0.host <= last.returned },
+                          "The input and sent packets must cover the same measurement window")
+        }
     }
 
     func packetTrace(scenarioID: String) -> PacketTimingTrace {
@@ -180,6 +192,7 @@ struct NetworkAudioWindow {
             startupTransmitted: startupSentTrace, startupReceived: startupReceivedTrace,
             startupInputDelivery: startupInputDelivery,
             startupFirstDecodedCaptureTime: startupFirstDecoded, startupRenderClock: startupOutput?.blocks,
+            steadyInputDelivery: steadyInputDelivery,
             steadyFirstDecodedCaptureTime: steadyFirstDecoded,
             steadyRenderClock: steadyOutput.blocks, output: renderedTrace
         )
@@ -197,7 +210,7 @@ extension AudioE2ETests {
         let startupDecoded = recordsStartup ? audio.decodedProbe.snapshot() : nil
         let startupOutput = recordsStartup ? audio.probe.finishTimedRecording() : nil
         let startupFirstDecoded = recordsStartup ? audio.decodedProbe.firstOutputTime : nil
-        let startupInputDelivery = recordsStartup ? audio.input.finishStartupDelivery() : nil
+        let startupInputDelivery = recordsStartup ? audio.input.finishInputDelivery() : nil
         audio.probe.reset(recordsRenderClock: true)
         let originalTransmit = viewModel.audioPipeline.onTransmitPacket
         let originalOutput = viewModel.audioPipeline.onOutputFrame
@@ -216,8 +229,10 @@ extension AudioE2ETests {
         if !endpoint.run.recordsStartupAudio {
             viewModel.audioPipeline.onTransmitPacket = trace.transmitObserver(forwarding: originalTransmit)
         }
+        if endpoint.run.recordsStartupAudio { audio.input.observeInputDelivery() }
         defer {
             if !endpoint.run.recordsStartupAudio { viewModel.audioPipeline.onTransmitPacket = originalTransmit }
+            if endpoint.run.recordsStartupAudio { _ = audio.input.finishInputDelivery() }
             viewModel.audioPipeline.onOutputFrame = originalOutput
         }
         let dropsBefore = endpoint.dropCounts()
@@ -232,7 +247,7 @@ extension AudioE2ETests {
         return NetworkAudioWindow(
             startupDecoded: startupDecoded, startupOutput: startupOutput, startupFirstDecoded: startupFirstDecoded,
             startupSentTrace: startup.transmitted, startupReceivedTrace: startup.received,
-            startupInputDelivery: startupInputDelivery,
+            startupInputDelivery: startupInputDelivery, steadyInputDelivery: audio.input.finishInputDelivery(),
             steadyOutput: steadyOutput, firstCapture: audio.input.firstCaptureTime,
             steadyFirstDecoded: steadyFirstDecoded,
             dropped: Dictionary(uniqueKeysWithValues: drops),

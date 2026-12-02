@@ -79,7 +79,7 @@ struct AudioE2ENativeAudio {
         input = try SpeechFileInput(
             name: localFixture, engine: outputEngine, addingIsolationNoise: run.measuresIsolationNoise && role == "a"
         )
-        if run.recordsStartupAudio { input.observeStartupDelivery() }
+        if run.recordsStartupAudio { input.observeInputDelivery() }
         if run.mixed { input.setFrameDeliveryEnabled(false) }
         remote = try SpeechFileInput(name: remoteFixture)
         probe = RenderedAudioProbe(recordsRenderClock: run.recordsStartupAudio)

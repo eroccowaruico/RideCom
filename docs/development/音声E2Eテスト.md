@@ -144,6 +144,8 @@ python3 scripts/audio_e2e.py --transport local --matrix smoke --saved-group-star
 
 定常区間も`steadyFirstDecodedCaptureTime`、`steadyRenderClock`を同じ`packet-timing`に保持する。対応先は`decoded.wav`と`speech.wav`。native出力のサンプル数とブロック位置を一度に確定し、最初のブロックがsample 0から始まり、最後まで全サンプルにブロックの時刻があることを試験で確認する。定常区間の予約から描画までの差は、同じ発話を復号WAVと最終WAVで照合して求める。連続性と125msの判定は、従来の最終出力の判定を使う。
 
+分離比較とInternet応答待ちの試験では、開始直後に加えて定常区間でも `steadyInputDelivery` に入力の時刻を保存する。収録・コールバック・引き渡し・終了の項目は `startupInputDelivery` と共通。前の区間で始まったコールバックは、戻りが後になっても次の区間へ含めない。定常区間の送出時刻をこの入力の時刻と照合し、復号と描画の前に入った待ちを調べる。
+
 端末2台を自動で用意するには、上のコマンドに`--two-simulators`を追加する。Xcodeから設定する場合は保存済みグループの設定に、両端で`AUDIO_E2E_UNANSWERED_INTERNET=1`と同じ`AUDIO_E2E_WORKER_URL`（例 `http://127.0.0.1:49152`、空きポートを選ぶ）を加える。役割`a`の試験がローカルWorkerを起動する。[測定結果](../validation/history/近距離オフライン通信.md#internetの応答がない間に保存済みグループの近距離音声を測る)
 
 ### 通話中に近距離音声を遮断する

@@ -121,7 +121,7 @@ extension AudioE2ETests {
             XCTAssertEqual(observed.receive, expectation.expectsRemoteSpeech, "Audio RX indicator in \(scenario)")
         }
         guard unmuting else { return nil }
-        let delivery = try XCTUnwrap(input.finishStartupDelivery())
+        let delivery = try XCTUnwrap(input.finishInputDelivery())
         XCTAssertFalse(delivery.isEmpty, "The first resumed frame must be recorded")
         return delivery
     }

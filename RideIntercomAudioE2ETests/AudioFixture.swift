@@ -119,7 +119,7 @@ final class SpeechFileInput: AudioInputStreamBackend {
     private let timingLock = NSLock()
     private var frameDelivery = FrameDelivery.speech
     private var firstCapture: Double?
-    private var startupDelivery: [DeliveryTiming]?
+    private var inputDelivery: (startedAt: Double, frames: [DeliveryTiming])?
     private var captureAges: [Double] = []
     private var captureDurations: [Double] = []
     private var previousCaptureEnd: Double?
@@ -154,14 +154,14 @@ final class SpeechFileInput: AudioInputStreamBackend {
         timingLock.withLock { frameDelivery = .restartSpeech }
     }
 
-    func observeStartupDelivery() {
-        timingLock.withLock { startupDelivery = [] }
+    func observeInputDelivery() {
+        timingLock.withLock { inputDelivery = (ProcessInfo.processInfo.systemUptime, []) }
     }
 
-    func finishStartupDelivery() -> [DeliveryTiming]? {
+    func finishInputDelivery() -> [DeliveryTiming]? {
         timingLock.withLock {
-            defer { startupDelivery = nil }
-            return startupDelivery
+            defer { inputDelivery = nil }
+            return inputDelivery?.frames
         }
     }
 
@@ -175,10 +175,10 @@ final class SpeechFileInput: AudioInputStreamBackend {
         captureAges.append(host - time); captureDurations.append(duration)
         let delivery = frameDelivery
         if delivery == .restartSpeech {
-            startupDelivery = []
+            inputDelivery = (host, [])
             frameDelivery = .speech
         }
-        return (delivery, startupDelivery == nil ? nil : host)
+        return (delivery, inputDelivery == nil ? nil : host)
     } }
 
     private func deliver(_ frame: PCMFrame, callback: Double?, onFrame: (PCMFrame) -> Void) {
@@ -188,8 +188,10 @@ final class SpeechFileInput: AudioInputStreamBackend {
         let returned = ProcessInfo.processInfo.systemUptime
         let duration = Double(frame.frameCount) / frame.format.sampleRate
         timingLock.withLock {
-            startupDelivery?.append(.init(capture: frame.capturedAt, duration: duration, callback: callback,
-                                          handedOff: handedOff, returned: returned))
+            // A callback that started in the previous window can return after the next one opens.
+            guard let startedAt = inputDelivery?.startedAt, callback >= startedAt else { return }
+            inputDelivery?.frames.append(.init(capture: frame.capturedAt, duration: duration, callback: callback,
+                                               handedOff: handedOff, returned: returned))
         }
     }
     #if os(iOS)
