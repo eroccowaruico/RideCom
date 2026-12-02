@@ -162,3 +162,4 @@ Archive	2790	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	2830	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2830ビルドで受信切替と三端末通話の確認順を選ぶ
 Xcode	2835	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2835ビルドでXcodeの共有設定と試験ファイルを照合する
 重要度	2840	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2840ビルドで送受信の診断と通話の残件を照合する
+バックログ	2845	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2845ビルドで診断と音声の残作業を揃える
