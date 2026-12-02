@@ -43,19 +43,26 @@ import VADGate
         #expect(pipeline.vadRuntimeSnapshot.state == .silence)
     }
 
-    @Test func missingInputExpiresItsTalkingDisplayWithoutChangingMuteOrTheCall() async {
+    @Test(arguments: [false, true])
+    func missingInputExpiresItsTalkingDisplayWithoutChangingMuteOrTheCall(isolationEnabled: Bool) async {
         let now = Date()
         let harness = AppTestSupport.makeHarness(callAccessNow: { now }), viewModel = harness.viewModel
         defer { viewModel.disconnect() }
+        viewModel.setSoundIsolationEnabled(isolationEnabled)
         viewModel.selectGroup(viewModel.groups[0])
         harness.callSession.authenticate(["member-108"])
         await AppTestSupport.waitUntil { viewModel.isAudioReady }
-        for frameIndex in 0..<6 {
-            let frame = PCMFrame(sequenceNumber: UInt64(frameIndex), capturedAt: Double(frameIndex) * 0.01,
-                samples: Array(repeating: 0.3, count: 480))
-            viewModel.audioPipeline.processMicrophoneFrame(frame)
-            viewModel.handleMicrophoneFrame(frame)
+        let samples = (0..<480).map { Float(0.3 * sin(2 * Double.pi * Double($0) / 80)) }
+        func submitSpeech(startingAt timestamp: TimeInterval, firstSequence: UInt64) {
+            // Give the isolation stage and VAD enough samples to observe this input stream.
+            for frameIndex in 0..<10 {
+                let frame = PCMFrame(sequenceNumber: firstSequence + UInt64(frameIndex),
+                    capturedAt: timestamp + Double(frameIndex) * 0.01, samples: samples)
+                viewModel.audioPipeline.processMicrophoneFrame(frame)
+                viewModel.handleMicrophoneFrame(frame)
+            }
         }
+        submitSpeech(startingAt: 0, firstSequence: 0)
         #expect(viewModel.isVoiceActive)
         let deadline = viewModel.callDisconnectDeadline
         viewModel.handleCallTick(now: now.timeIntervalSince1970 + viewModel.remoteTalkerTimeout / 2)
@@ -65,10 +72,9 @@ import VADGate
         #expect(viewModel.selectedGroup?.members.first?.voiceLevel == 0)
         #expect(!viewModel.isMuted && viewModel.isAudioReady && viewModel.callDisconnectDeadline == deadline)
         #expect(viewModel.selectedGroup?.members.first?.voicePeakLevel == 0)
-        let fresh = PCMFrame(sequenceNumber: 10, capturedAt: 1, samples: Array(repeating: 0.3, count: 480))
-        viewModel.audioPipeline.processMicrophoneFrame(fresh)
-        viewModel.handleMicrophoneFrame(fresh)
+        submitSpeech(startingAt: 1, firstSequence: 10)
         #expect(viewModel.isVoiceActive)
+        #expect(!viewModel.isMuted && viewModel.isAudioReady && viewModel.callDisconnectDeadline == deadline)
         viewModel.stopAudioPipeline()
         #expect(!viewModel.isVoiceActive && viewModel.selectedGroup?.members.first?.voiceLevel == 0)
         #expect(viewModel.selectedGroup?.members.first?.voicePeakLevel == 0)
