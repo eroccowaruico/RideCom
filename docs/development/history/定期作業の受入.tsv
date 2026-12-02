@@ -163,3 +163,4 @@ Archive	2790	完了	docs/validation/history/配布ビルド採番とOrganizer認
 Xcode	2835	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2835ビルドでXcodeの共有設定と試験ファイルを照合する
 重要度	2840	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2840ビルドで送受信の診断と通話の残件を照合する
 バックログ	2845	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2845ビルドで診断と音声の残作業を揃える
+Archive	2800	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,800コミットの区切りで署名付きiOS Build 3217を作る

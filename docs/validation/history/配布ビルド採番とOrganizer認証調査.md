@@ -612,3 +612,17 @@ AppとWidgetは1.0.0、Build 3169、iOS実機用arm64。AppとWidgetの開発署
 小規模バグ@2790も同時に到来した。先にArchive@2790を閉じ、次に利用者への影響が大きく小さな差分で回帰まで確かめられる既知の不具合を選ぶ。
 
 標準保存先への直接作成と署名検証の根拠を `9e9eae37` で共有し、Archive@2790を完了とした。Build 3169のOrganizer一覧表示は確認待ちとする。
+
+## 通常換算2,800コミットの区切りで署名付きiOS Build 3217を作る
+
+2026-12-03 05:54 JST。共有main `590d45db`、第一親3,199件（通常換算2,800コミット）を対象にした。Xcode 27.2の共有 `RideIntercom` schemeでiPhone向けのReleaseを標準の保存先に直接作った。既存のArchiveを保ち、日付別のフォルダに1件増えた。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-03/RideIntercom 2026-12-03, 5.54.xcarchive
+```
+
+AppとWidgetは1.0.0、Build 3217、iOS実機用arm64。AppとWidgetの開発署名、App Group、Appleサインイン、本番Workerの接続先を照合した。APNsのアプリ設定はproductionで、Archiveの署名はdevelopment。App、Widget、WebRTCの実行ファイルとdSYMのUUIDはそれぞれ一致し、WebRTCは前回の署名付きArchiveと同じUUIDだった。
+
+同梱はApp、Widget、既存のWebRTC。Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、カメラ参照、SwiftPMの中間生成物、テストバンドルはなかった。診断の方向別の判定、全ページの音声停止表示と、分離表示の英語化を含む。次回用BuildはXcodeの後処理で3218に進んだ。
+
+標準保存先への直接作成と署名検証を確認した。採番・Archive・カメラ参照の回帰25件が成功した。Organizerの一覧表示は未確認。TestFlightへの送信、配布時の再署名、本番通話・通知は引き続き確認待ち。証跡は `.validation/archive-2800-standard/`。Archive@2800を完了とする。[Xcodeの保存と署名](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
