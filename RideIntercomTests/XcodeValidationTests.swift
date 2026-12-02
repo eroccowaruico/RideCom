@@ -31,36 +31,6 @@ struct XcodeValidationTests {
         }
     }
 
-    @Test func nativeTargetsAndProjectHaveTheirExplicitValidationConfigurations() throws {
-        let (project, objects) = try readProject()
-        let rootID = try #require(project["rootObject"] as? String)
-        let projectObject = try #require(objects[rootID])
-        let targetIDs = try #require(projectObject["targets"] as? [String])
-        let nativeTargets = targetIDs.compactMap { objects[$0] }.filter { $0["isa"] as? String == "PBXNativeTarget" }
-        let targetNames = Set(nativeTargets.compactMap { $0["name"] as? String })
-        let requiredTargets: Set<String> = ["RideIntercom", "RideIntercomWidgets", "RideIntercomWatch",
-                                            "RideIntercomTests", "RideIntercomUITests", "RideIntercomAudioE2ETests"]
-        #expect(requiredTargets.isSubset(of: targetNames))
-        #expect(!objects.values.contains { $0["isa"] as? String == "PBXAggregateTarget" })
-        let requiredConfigurations: Set<String> = ["Debug", "Release", "Debug-Validation", "Release-Validation"]
-        for owner in [projectObject] + nativeTargets {
-            let listID = try #require(owner["buildConfigurationList"] as? String)
-            let list = try #require(objects[listID])
-            #expect(list["isa"] as? String == "XCConfigurationList")
-            let ids = try #require(list["buildConfigurations"] as? [String])
-            let names = Set(ids.compactMap { objects[$0]?["name"] as? String })
-            #expect(requiredConfigurations == names)
-            let releaseValidation = try #require(
-                ids.compactMap { objects[$0] }.first { $0["name"] as? String == "Release-Validation" })
-            let settings = try #require(releaseValidation["buildSettings"] as? [String: Any])
-            let conditions = (settings["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] as? String ?? "").split {
-                $0.isWhitespace
-            }
-            #expect(!conditions.contains("DEBUG"))
-        }
-        try verifyReleaseConfigurations(of: projectObject, objects: objects)
-    }
-
     private typealias ProjectObject = [String: Any]
 
     private func readProject() throws -> (ProjectObject, [String: ProjectObject]) {
@@ -266,4 +236,41 @@ struct XcodeValidationTests {
         #expect(try Data(contentsOf: sentinel) == Data("keep".utf8))
     }
     #endif
+}
+
+extension XcodeValidationTests {
+    @Test func nativeTargetsAndProjectHaveTheirExplicitValidationConfigurations() throws {
+        let (project, objects) = try readProject()
+        let rootID = try #require(project["rootObject"] as? String)
+        let projectObject = try #require(objects[rootID])
+        let targetIDs = try #require(projectObject["targets"] as? [String])
+        let nativeTargets = targetIDs.compactMap { objects[$0] }.filter { $0["isa"] as? String == "PBXNativeTarget" }
+        let targetNames = Set(nativeTargets.compactMap { $0["name"] as? String })
+        let requiredTargets: Set<String> = ["RideIntercom", "RideIntercomWidgets", "RideIntercomWatch",
+                                            "RideIntercomTests", "RideIntercomUITests", "RideIntercomAudioE2ETests"]
+        #expect(requiredTargets.isSubset(of: targetNames))
+        let aggregates = objects.values.filter { $0["isa"] as? String == "PBXAggregateTarget" }
+        #expect(aggregates.count == 1)
+        #expect(aggregates.compactMap { $0["name"] as? String } == ["RideIntercomAudioE2E-LocalPair"])
+        #expect(!targetNames.contains("RideIntercomAudioE2E-LocalPair"))
+        #expect(aggregates.allSatisfy { ($0["buildPhases"] as? [String])?.isEmpty == true
+            && ($0["dependencies"] as? [String])?.isEmpty == true })
+        let requiredConfigurations: Set<String> = ["Debug", "Release", "Debug-Validation", "Release-Validation"]
+        for owner in [projectObject] + nativeTargets {
+            let listID = try #require(owner["buildConfigurationList"] as? String)
+            let list = try #require(objects[listID])
+            #expect(list["isa"] as? String == "XCConfigurationList")
+            let ids = try #require(list["buildConfigurations"] as? [String])
+            let names = Set(ids.compactMap { objects[$0]?["name"] as? String })
+            #expect(requiredConfigurations == names)
+            let releaseValidation = try #require(
+                ids.compactMap { objects[$0] }.first { $0["name"] as? String == "Release-Validation" })
+            let settings = try #require(releaseValidation["buildSettings"] as? [String: Any])
+            let conditions = (settings["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] as? String ?? "").split {
+                $0.isWhitespace
+            }
+            #expect(!conditions.contains("DEBUG"))
+        }
+        try verifyReleaseConfigurations(of: projectObject, objects: objects)
+    }
 }

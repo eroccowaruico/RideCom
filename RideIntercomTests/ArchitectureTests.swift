@@ -73,7 +73,8 @@ struct ArchitectureTests {
         let settingsPanels = try AppTestSupport.source("RideIntercom/UI/Settings/Common/SettingsPanels.swift")
         let diagnosticsView = try AppTestSupport.source("RideIntercom/UI/Diagnostics/DiagnosticsView.swift")
         #expect(contentView.contains("struct ContentView"))
-        #expect(contentView.components(separatedBy: .newlines).count < 80)
+        #expect(contentView.contains("SignedInContentView(") && contentView.contains("AppleSignInView("))
+        #expect(!contentView.contains("GroupRepository") && !contentView.contains("AppAudioPipeline"))
         #expect(callView.contains("struct CallView"))
         #expect(settingsView.contains("struct SettingsView"))
         #expect(settingsPanels.contains("struct CommunicationPanel"))
@@ -95,8 +96,8 @@ struct ArchitectureTests {
         ].map {
             try AppTestSupport.source("RideIntercom/UI/Diagnostics/" + $0 + ".swift")
         }.joined(separator: "\n")
-        let receivePipelineView = try [
-            "LiveReceivePipelineView", "ReceivePipelinePresentation", "ReceiveMixViews", "DiagnosticsPipelineDetails"
+        let receiveViews = try [
+            "LiveReceivePipelineView", "ReceiveMixViews", "DiagnosticsPipelineDetails"
         ].map {
             try AppTestSupport.source("RideIntercom/UI/Diagnostics/" + $0 + ".swift")
         }.joined(separator: "\n")
@@ -104,6 +105,7 @@ struct ArchitectureTests {
         let receivePresentation = try AppTestSupport.source(
             "RideIntercom/UI/Diagnostics/ReceivePipelinePresentation.swift"
         )
+        let receivePipelineView = receiveViews + "\n" + receivePresentation
         let diagnosticsInput = try AppTestSupport.source("RideIntercom/UI/Diagnostics/DiagnosticsInput.swift")
         let diagnosticsSpec = try AppTestSupport.source("docs/spec/App/UI/Diagnostics.md")
 
@@ -126,14 +128,16 @@ struct ArchitectureTests {
         #expect(receivePipelineView.contains("input.receiveOutputEffectChainSnapshot"))
         #expect(receiveDetails.contains("member.connectionState.rawValue"))
         #expect(receiveDetails.contains("member.authenticationState.rawValue"))
-        #expect(receiveDetails.contains("member.activeCodec?.rawValue"))
+        #expect(receiveDetails.contains("presentation.peerDecodeDetail(for: member.id)"))
+        #expect(receivePresentation.contains("input.receiveDecodeDiagnostics.peerPCM[peerID]"))
         #expect(transmitPipelineView.contains("input.mixerBusSnapshot(id: \"tx-bus\")"))
         #expect(receivePresentation.contains("for route in input.audioMixerSnapshot.routes"))
         #expect(receivePresentation.contains("route.destinationBusID == \"rx-master\""))
         #expect(receivePresentation.contains("route.sourceBusID.hasPrefix(Self.peerBusPrefix)"))
         #expect(receivePipelineView.contains("RTC \\(peerBus.connectionLabel)") == false)
         #expect(receivePipelineView.contains("DEC \\(codecLabel(peerBus.activeCodec))") == false)
-        #expect(receivePipelineView.contains("defaultReceiveSoundIsolationEnabled") == false)
+        #expect(!receiveViews.contains("defaultReceiveSoundIsolationEnabled"))
+        #expect(receivePresentation.contains("input.isolationSettings.receivePeerEnabled[peerID]"))
 
         #expect(diagnosticsSpec.contains("receive-master-effect-stage-peak-limiter"))
     }
