@@ -133,6 +133,6 @@ Archive	2760	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	2740	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2740ビルドで資格拒否からの通話復旧を照合する
 バックログ	2745	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2745ビルドで通話の再開条件と送信診断の着手順を揃える
 重要度	2750	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2750ビルドで本番通話と音声の次の確認を選ぶ
-Xcode	2755	未完	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2755ビルドでXcodeの共有設定と音声試験を照合する
+Xcode	2755	進行中	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2755ビルドでXcodeの共有設定と音声試験を照合する
 重要度	2760	未完	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2760ビルドでRX診断と音声品質の着手順を照合する
 コード整理	2760	未完	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2760ビルドでテスト全体を整理する
