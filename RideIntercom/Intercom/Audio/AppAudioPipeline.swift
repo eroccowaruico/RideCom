@@ -81,7 +81,7 @@ final class AppAudioPipeline {
 
     var isolationRuntimeSnapshots: [String: VoiceIsolationRuntimeSnapshot] {
         var result = receiver.isolationSnapshots
-        result["tx-bus"] = transmitter.isolationSnapshot
+        result[AppAudioTransmitter.isolationBusID] = transmitter.isolationSnapshot
         return result
     }
     var dynamicsRuntimeSnapshot: DynamicsProcessorRuntimeSnapshot? { transmitter.dynamicsSnapshot }
@@ -90,17 +90,19 @@ final class AppAudioPipeline {
 
     var snapshot: AudioMixerSnapshot {
         var result = receiver.snapshot
-        if let transmit = transmitter.snapshot {
+        for transmit in transmitter.snapshots {
             result.busIDs += transmit.busIDs
             result.buses += transmit.buses
             result.routes += transmit.routes
+            let prefix = transmit.busIDs.contains(AppAudioTransmitter.isolationBusID)
+                ? "transmit-isolation." : "transmit."
             result.graph.nodes += transmit.graph.nodes.map { node in
-                var node = node; node.id = "transmit." + node.id; return node
+                var node = node; node.id = prefix + node.id; return node
             }
             result.graph.edges += transmit.graph.edges.map { edge in
-                var edge = edge; edge.id = "transmit." + edge.id
-                edge.sourceNodeID = "transmit." + edge.sourceNodeID
-                edge.destinationNodeID = "transmit." + edge.destinationNodeID
+                var edge = edge; edge.id = prefix + edge.id
+                edge.sourceNodeID = prefix + edge.sourceNodeID
+                edge.destinationNodeID = prefix + edge.destinationNodeID
                 return edge
             }
         }

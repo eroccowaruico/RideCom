@@ -7,11 +7,13 @@ import VADGate
 struct DiagnosticsInput {
     struct IsolationSettings {
         let transmitEnabled: Bool
+        let transmitSupported: Bool
         let receiveMixEnabled: Bool
         let receivePeerEnabled: [String: Bool]
 
         init(_ model: IntercomViewModel) {
             transmitEnabled = model.isSoundIsolationEnabled
+            transmitSupported = model.supportsSoundIsolation
             receiveMixEnabled = model.receiveMixSoundIsolationEnabled
             receivePeerEnabled = model.remoteSoundIsolationEnabled
         }
@@ -39,6 +41,7 @@ struct DiagnosticsInput {
     var encodedAudioPacketCount: Int
     let lastTransmitEncode: CodecOutputObservation?
     let isolationSettings: IsolationSettings
+    var transmitIsolationEffectChainSnapshot: AudioEffectChainSnapshot
     var transmitEffectChainSnapshot: AudioEffectChainSnapshot
     var audioMixerSnapshot: AudioMixerSnapshot
     var authenticatedPeerCount: Int
@@ -94,6 +97,7 @@ struct DiagnosticsInput {
         encodedAudioPacketCount = viewModel.sentVoicePacketCount
         lastTransmitEncode = isAudioReady ? viewModel.audioPipeline.inputObservation.lastEncode : nil
         isolationSettings = IsolationSettings(viewModel)
+        transmitIsolationEffectChainSnapshot = viewModel.transmitIsolationEffectChainSnapshot
         transmitEffectChainSnapshot = viewModel.transmitEffectChainSnapshot
         audioMixerSnapshot = viewModel.audioMixerSnapshot
         authenticatedPeerCount = viewModel.authenticatedPeerCount

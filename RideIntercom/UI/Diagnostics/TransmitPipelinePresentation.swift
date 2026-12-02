@@ -19,7 +19,7 @@ struct TransmitPipelinePresentation {
     }
 
     var flowSteps: [PipelineStep] {
-        [sessionStep, inputStreamStep, vadStep, mixerBusStep, codecStep, rtcStep]
+        [sessionStep, inputStreamStep, isolationStep, vadStep, mixerBusStep, codecStep, rtcStep]
     }
 
     var sessionStep: PipelineStep {
@@ -104,6 +104,28 @@ struct TransmitPipelinePresentation {
         )
     }
 
+    var isolationStep: PipelineStep {
+        let enabled = input.isolationSettings.transmitEnabled
+        let setting = enabled ? String(localized: "On") : String(localized: "Off")
+        let isProcessing = input.isAudioReady && !input.isMuted
+        let effect = isProcessing ? input.transmitIsolationEffectChainSnapshot.stages.first : nil
+        let fallback = input.isolationSettings.transmitSupported ? String(localized: "Not measured")
+            : String(localized: "Unavailable")
+        let state: PipelineStepState
+        if !isProcessing {
+            state = .idle
+        } else if let effect {
+            state = effect.state == .bypassed ? .passing : PipelineStepState(effect.state)
+        } else {
+            state = enabled ? .waiting : .passing
+        }
+        return PipelineStep(
+            id: "isolation", package: "SoundIsolation", title: "Voice Isolation",
+            detail: "\(setting) · \(effect?.state.rawValue ?? fallback)", icon: "waveform.badge.minus",
+            state: state, accessibilityIdentifier: "pipeline-isolation-step"
+        )
+    }
+
     var vadStep: PipelineStep {
         let analysis = voiceActivityAnalysis
         let state: PipelineStepState
@@ -120,15 +142,12 @@ struct TransmitPipelinePresentation {
     }
 
     var mixerBusStep: PipelineStep {
-        let isolation = pipelineIsolationDetail(
-            isEnabled: input.isolationSettings.transmitEnabled,
-            chain: input.isAudioReady ? input.transmitEffectChainSnapshot : nil)
         guard input.isAudioReady else {
             return PipelineStep(
                 id: "mixer",
                 package: "AudioMixer",
                 title: "TX Bus",
-                detail: "Not available · \(isolation)",
+                detail: "Not available",
                 icon: "slider.horizontal.3",
                 state: .idle,
                 accessibilityIdentifier: "pipeline-mixer-step"
@@ -144,7 +163,7 @@ struct TransmitPipelinePresentation {
             id: "mixer",
             package: "AudioMixer",
             title: "TX Bus",
-            detail: "\(detail) · \(isolation)",
+            detail: detail,
             icon: "slider.horizontal.3",
             state: bus != nil && !waitingOnEffect ? .passing : .waiting,
             accessibilityIdentifier: "pipeline-mixer-step"

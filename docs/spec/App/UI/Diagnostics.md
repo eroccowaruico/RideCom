@@ -41,7 +41,7 @@ Diagnostics は package から得た runtime snapshot / report を正とする�
 
 `diagnosticsPagePicker`でOverview、TX、RX、Network、Appliedを切り替える。5ページの選択には、全ページが一目で見える標準のsegmented Pickerを使う。iOSのアクセシビリティ文字サイズでは5つの区画が入らないため、同じ識別子の標準NavigationLinkから選択List（`diagnosticsPageSelection`、選択中にcheckmark）を開き、選ぶと元の画面へ戻る。幅900pt以上（`AppSize.diagnosticsTwoColumnMinimumWidth`）で通常の文字サイズを使い、Overview以外を選んだときは、Overviewと選んだページの2列を並べる。2列では各列が最大560pt（`AppSize.callColumnMaxWidth`）。幅が足りない場合、アクセシビリティ文字サイズの場合、またはOverviewを選んだ場合は、選んだページを最大640pt（`AppSize.singleColumnMaxWidth`）の1列で表示する。Overviewには送受信の判定と流れ、参加者、経路を表示する。通話と招待の現在状態はAppliedのCall・Inviteに表示する。画面内のページ選択は表示状態であり、ViewModelのsnapshotや通話状態を作り直さない。ページは上部の選択から切り替える。TXの各段とRXの相手および出力詳細は標準DisclosureGroupで開閉する。
 
-TX/RXは従来のpipeline、Networkは、[Network診断](#network診断)のとおり、Local・Internetの計測カードと、最後に観測した相手ごとの経路を示すPathsを表示する。session全体のevent dropsはカードの上の1行。Appliedは`Requested → Applied`のカードで、1行に項目名・値（要求と適用が違えば「要求 → 適用」）・判定を置く。判定は、実装が比べている行（Codec・Session・Input sample rate）だけに出し、同じなら「Same」（success）、違えば「⚠ Differs」（warning）。Codecは`CodecIdentifier.displayName`と`48 kHz · 48 kbps`の単位で出す。経路が一致する単一の最新metricsのみ利用し、未取得値をNot measuredとする。Overviewは先頭の判定（`diagnosticsVerdict-TX`／`-RX`、`PipelineVerdict`）で、TX・RXそれぞれ最初のblocked／mutedの段を選ぶ。該当する段がなければ最初のwaitingを選ぶ。その段を`TX: Waiting at VAD`の形で太字にし、下の行にdetailを理由として出す。全段passingは`Passing`、全段idleは`Idle`、passingの後にidleが残るときは`Idle at {段}`。状態は文字サイズに合わせて大きくなる8ptの点（idleは破線の輪）と語で示す。続けて`Pipeline`に、TXとRXの主要な段を方向ごと（`diagnosticsStageDots-TX`／`-RX`）に並べ、処理順を矢印で、状態を記号と色で示す。TXではInputとTX Busの間にVADを置く。VADは観測したSpeechならPassing、SilenceならWaiting、音声準備前やミュート中はIdle。TX Busのエフェクトはその段の詳細に並べる。バス未観測またはエフェクトが待機・利用不能の場合は、TX BusをWaitingとして理由を表示する。狭い幅では直前の矢印・記号・段名をまとめて折り返す。VoiceOverは「TX: Session Passing, …」と1要素で読む。`Participants`は見出しに自分以外の人数を出す。1人1行で名前と観測した経路を表示する。経路は`Local · direct`／`Local · relayed`／`Internet`、未観測は`—`。保存された`PeerConnectionState`は点と語（`Connected`／`Connecting`／`Offline`）で出し、Offlineを薄く表示する。`Network`は経路が観測されたときだけ、1経路1行で経路名・相手数・`RTT`（未取得は`Not measured`）。TX/RXは機器、VAD、観測経路、相手別情報と出力buffer/resetを既存値から表示し、差分履歴を持たない毎秒値はNot measuredとする。Appliedはcodec、Sessionの要求と解決済み設定、stream実測sample rate、未計測のIO bufferを表示する。Unsupported、Ducking、機器、VAD、isolation、Call/InviteおよびInternet Serviceも表示する。Sessionの解決済み設定はハードウェア実測と区別し、未取得はNot measuredとする。
+TX/RXは従来のpipeline、Networkは、[Network診断](#network診断)のとおり、Local・Internetの計測カードと、最後に観測した相手ごとの経路を示すPathsを表示する。session全体のevent dropsはカードの上の1行。Appliedは`Requested → Applied`のカードで、1行に項目名・値（要求と適用が違えば「要求 → 適用」）・判定を置く。判定は、実装が比べている行（Codec・Session・Input sample rate）だけに出し、同じなら「Same」（success）、違えば「⚠ Differs」（warning）。Codecは`CodecIdentifier.displayName`と`48 kHz · 48 kbps`の単位で出す。経路が一致する単一の最新metricsのみ利用し、未取得値をNot measuredとする。Overviewは先頭の判定（`diagnosticsVerdict-TX`／`-RX`、`PipelineVerdict`）で、TX・RXそれぞれ最初のblocked／mutedの段を選ぶ。該当する段がなければ最初のwaitingを選ぶ。その段を`TX: Waiting at VAD`の形で太字にし、下の行にdetailを理由として出す。全段passingは`Passing`、全段idleは`Idle`、passingの後にidleが残るときは`Idle at {段}`。状態は文字サイズに合わせて大きくなる8ptの点（idleは破線の輪）と語で示す。続けて`Pipeline`に、TXとRXの主要な段を方向ごと（`diagnosticsStageDots-TX`／`-RX`）に並べ、処理順を矢印で、状態を記号と色で示す。TXではInputとTX Busの間にVoice Isolation、VADの順に置く。VADは観測したSpeechならPassing、SilenceならWaiting、音声準備前やミュート中はIdle。TX Busのエフェクトはその段の詳細に並べる。バス未観測またはエフェクトが待機・利用不能の場合は、TX BusをWaitingとして理由を表示する。狭い幅では直前の矢印・記号・段名をまとめて折り返す。VoiceOverは「TX: Session Passing, …」と1要素で読む。`Participants`は見出しに自分以外の人数を出す。1人1行で名前と観測した経路を表示する。経路は`Local · direct`／`Local · relayed`／`Internet`、未観測は`—`。保存された`PeerConnectionState`は点と語（`Connected`／`Connecting`／`Offline`）で出し、Offlineを薄く表示する。`Network`は経路が観測されたときだけ、1経路1行で経路名・相手数・`RTT`（未取得は`Not measured`）。TX/RXは機器、VAD、観測経路、相手別情報と出力buffer/resetを既存値から表示し、差分履歴を持たない毎秒値はNot measuredとする。Appliedはcodec、Sessionの要求と解決済み設定、stream実測sample rate、未計測のIO bufferを表示する。Unsupported、Ducking、機器、VAD、isolation、Call/InviteおよびInternet Serviceも表示する。Sessionの解決済み設定はハードウェア実測と区別し、未取得はNot measuredとする。
 
 | 項目名（日本語） | 項目ID | 目的 | 実装 | 更新周期 | 表示仕様 |
 |---|---|---|---|---|---|
@@ -71,8 +71,9 @@ TX/RXは従来のpipeline、Networkは、[Network診断](#network診断)のと�
 |---|---|---|---|---|---|---|
 | SessionManager sessionステップ | `liveTransmitPipelineView` | `pipeline-session-step` | Session | `AudioSessionSnapshot`, `audioSessionProfile`, 直近 session report | 状態アイコン + profile | session error は blocked |
 | SessionManager inputステップ | `liveTransmitPipelineView` | `pipeline-input-step` | Input | `AudioInputStreamCapture` snapshot、voice processing report、`isMuted` | stream format、frame count、mute | マイクのミュートは `Muted` |
-| 発話判定 | `liveTransmitPipelineView` | `vad` | VAD | `VADGateRuntimeSnapshot.lastAnalysis`、感度preset | 判定状態と感度。展開すると`Microphone input before TX Bus Effects.`と判定入力、noise floor、threshold（dBFS）、gain | メディア準備前、ミュート中、分析がないときは`Input level: Not measured` |
-| AudioMixer TX busステップ | `liveTransmitPipelineView` | `pipeline-mixer-step` | TX Bus | `AudioMixerSnapshot` の `tx-bus` のsource数・effect数、`isSoundIsolationEnabled`、`transmitEffectChainSnapshot`の`sound-isolation` | 閉じた行に `n in / n FX` と声の分離の設定・実状態を表示する | 音声未準備やbusの未観測でも設定を表示する。待機や利用不能の理由は件数の位置に表示する |
+| 声の分離 | `liveTransmitPipelineView` | `pipeline-isolation-step` | Voice Isolation | 設定、対応状況、`tx-isolation.effectChain` の `sound-isolation` | InputとVADの間に独立した行でOn／Offと実状態を表示する。Onでは分離後、Offでは原音がVADに進む | メディア未準備・ミュート中はIdle、対応外はUnavailable、未観測はNot measured |
+| 発話判定 | `liveTransmitPipelineView` | `vad` | VAD | `VADGateRuntimeSnapshot.lastAnalysis`、感度preset | 判定状態と感度。展開すると判定入力、noise floor、threshold（dBFS）、gain | メディア準備前、ミュート中、分析がないときは`Input level: Not measured` |
+| AudioMixer TX busステップ | `liveTransmitPipelineView` | `pipeline-mixer-step` | TX Bus | `AudioMixerSnapshot` の `tx-bus` のsource数・effect数 | 閉じた行に `n in / n FX`、展開するとDynamicsとLimiterを登録順で表示する | 待機や利用不能の理由は件数の位置に表示する |
 | AudioMixer effect chainステップ | `liveTransmitPipelineView` | `pipeline-effects-step` | FX Chain | `AudioMixerSnapshot` の `tx-bus.effectChain` から導出した `transmitEffectChainSnapshot.stages` | TX bus 配下の inline stage chip として表示 | stage 内の unavailable / bypassed を warning 以下で表示 |
 | codec ステップ | `liveTransmitPipelineView` | `pipeline-codec-step` | Codec | 要求・選択codecと、`AppAudioTransmitter`が実際に生成した最新packetのcodec・生成時刻。ミュートの変更と送信グラフの停止で最新記録を消す | 閉じた行にcodec設定と`Encoding`、`Encode idle`、`Encode not measured`のいずれかを表示する。観測済みなら`Last encode`に実際のcodecと経過秒を併記する。fallback時は`requested -> selected / Fallback`を併記する。展開すると`Encoded audio packets`の累計 | 直近2秒以内の生成はPassing、古い観測・未計測・ミュート中はWaiting、メディア未準備はIdle。ミュート解除から次の生成までは未計測。発話判定、累計、fallbackの有無、RTCの受付結果で符号化の状態を決めない |
 | RTC ステップ | `liveTransmitPipelineView` | `pipeline-rtc-step` | RTC | 選択通話の制御接続、経路、`lastOutboundAudioDispatch()` | 経路、制御の接続、音声の受付状態を閉じた行に表示する。展開すると経路ごとの受付結果を表示する | `Control Connected` は音声停止中も表示する。相手側の受信はRXで確認する |
@@ -96,9 +97,9 @@ TXとRXの経過時間は、観測時刻から画面の状態を取得するま�
 
 ### 声の分離の設定と実状態
 
-TX Bus、RX Master、各参加者の見出しは、展開していなくても `Voice Isolation On · active` の形で設定と実状態を示す。TXは `isSoundIsolationEnabled`、RX Masterは `receiveMixSoundIsolationEnabled`、相手別は `remoteSoundIsolationEnabled` の対象者の値を読む。相手別で保存値がなければAppの既定値を使う。
+TXのVoice Isolation行、RX Master、各参加者の見出しで分離の設定と実状態を読める。TXは `isSoundIsolationEnabled`、RX Masterは `receiveMixSoundIsolationEnabled`、相手別は `remoteSoundIsolationEnabled` の対象者の値を読む。相手別で保存値がなければAppの既定値を使う。
 
-実状態は各busの `sound-isolation` stageが報告した語を使う。例は `active`、`bypassed`、`unavailable`。音声未準備、stage未取得、相手の経路なしの場合は `Not measured` と表示する。報告された実状態は設定から推測しない。ここでは音声パケットの処理中・停止中を判定しない。
+実状態は各busの `sound-isolation` stageが報告した語を使う。例は `active`、`bypassed`、`unavailable`。stage未取得、相手の経路なしの場合は `Not measured` と表示する。TXが対応外の場合は `Unavailable` と表示する。報告された実状態は設定から推測しない。ここでは音声パケットの処理中・停止中を判定しない。
 
 ## 送信 effect chain 表示
 
@@ -106,8 +107,6 @@ effect chain は AudioMixer package の `MixerBusSnapshot.effectChain` を正と
 
 | stage | accessibilityIdentifier | package | 表示する状態 |
 |---|---|---|---|
-| Isolation | `pipeline-effect-stage-sound-isolation` | SoundIsolation | `active`／`bypassed`／`unavailable`など、登録済みstageの実状態 |
-| VADGate（Mixer前段） | TX effect stage IDは持たない | VADGate | 送信パイプラインの独立したVAD行で、発話状態、感度、判定入力を表示する |
 | Dynamics | `pipeline-effect-stage-dynamics-processor` | DynamicsProcessor | 登録済みstageの実状態 |
 | Limiter | `pipeline-effect-stage-peak-limiter` | PeakLimiter | 登録済みstageの実状態 |
 

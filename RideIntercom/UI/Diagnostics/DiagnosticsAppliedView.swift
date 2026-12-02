@@ -90,7 +90,7 @@ struct DiagnosticsAppliedView: View {
                         .accessibilityIdentifier("diagnosticsAppliedVAD")
                     effectSummary(
                         "Transmit isolation", requested: viewModel.isSoundIsolationEnabled,
-                        stages: viewModel.transmitEffectChainSnapshot.stages)
+                        stages: viewModel.transmitIsolationEffectChainSnapshot.stages)
                     effectSummary(
                         "Master isolation", requested: viewModel.receiveMixSoundIsolationEnabled,
                         stages: viewModel.receiveMixEffectChainSnapshot.stages)

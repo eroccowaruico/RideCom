@@ -2,6 +2,11 @@ import Foundation
 import AudioMixer
 
 extension IntercomViewModel {
+    var transmitIsolationEffectChainSnapshot: AudioEffectChainSnapshot {
+        let id = AppAudioTransmitter.isolationBusID
+        return .init(id: id, effects: mixerBusSnapshot(id: id)?.effectChain ?? [])
+    }
+
     var transmitEffectChainSnapshot: AudioEffectChainSnapshot {
         AudioEffectChainSnapshot(
             id: "tx-bus",

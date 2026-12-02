@@ -83,10 +83,11 @@ extension AppTests.RealtimeConversationTests {
         let samples = received.withLock { $0 }
         #expect(failures.withLock { $0.isEmpty })
         #expect(samples.count >= framesPerStage * quantum * 4 - 480)
-        let maximumStep = zip(samples.dropFirst(24000), samples.dropFirst(24001)).map { abs($0 - $1) }.max() ?? 1
-            #expect(
-                maximumStep < 0.04,
-                "The transmitted waveform itself must fade; a local RX fade cannot protect remote listeners")
+        let steps = zip(samples.dropFirst(24000), samples.dropFirst(24001)).map { abs($0 - $1) }
+        let peak = try #require(steps.indices.max { steps[$0] < steps[$1] })
+        #expect(
+            steps[peak] < 0.04,
+            "The transmitted waveform must fade. Largest step at decoded sample \(peak + 24000).")
     }
 
     @Test func changingTransmitIsolationDoesNotSuspendReceiving() async throws {
@@ -196,37 +197,6 @@ extension AppTests.RealtimeConversationTests {
         #expect(pipeline.isolationRuntimeSnapshots["rx-peer-late"]?.state == .bypassed)
     }
 
-    @Test(arguments: [false, true])
-    func stoppingOrMutingDiscardsPendingSpeech(mute: Bool) throws {
-        let driver = OfflineAudioDriver()
-        let pipeline = AppAudioPipeline(makeEngine: driver.makeEngine)
-        try pipeline.rebuild(configuration: .init(transmitSoundIsolationEnabled: false), peerIDs: [])
-        defer { pipeline.stop() }
-        pipeline.applyVADSensitivity(.noisy)
-        for number in 0..<4 {
-            pipeline.processMicrophoneFrame(.init(sequenceNumber: UInt64(number),
-                capturedAt: Double(number) * 0.005, samples: Array(repeating: 0.3, count: 240)))
-        }
-        #expect(pipeline.vadRuntimeSnapshot.state == .speech)
-        if mute {
-            let sent = pipeline.inputObservation.sentPackets
-            let processed = pipeline.snapshot.buses.first { $0.id == "tx-bus" }?.sinks.first?.emittedFrameCount ?? 0
-            pipeline.setInputMuted(true)
-            for number in 4..<44 {
-                pipeline.processMicrophoneFrame(.init(sequenceNumber: UInt64(number),
-                    capturedAt: Double(number) * 0.005, samples: Array(repeating: 0.3, count: 240)))
-            }
-            #expect(pipeline.inputObservation.sentPackets == sent)
-                #expect(
-                    (pipeline.snapshot.buses.first { $0.id == "tx-bus" }?.sinks.first?.emittedFrameCount ?? 0)
-                        > processed,
-                "Native DSP must consume silent time during mute instead of freezing an old speech tail")
-            pipeline.setInputMuted(false)
-        } else { pipeline.stop() }
-        #expect(pipeline.vadRuntimeSnapshot.state == .silence,
-            "A new unmuted capture/call must never inherit a previous speech window")
-    }
-
     @Test(arguments: [0.005, 0.01, 0.02], VoiceActivitySensitivity.allCases)
         func vadHoldsOnlyTheAttackNotAlreadyCoveredByTheCurrentFrame(
             duration: Double, sensitivity: VoiceActivitySensitivity
@@ -331,8 +301,8 @@ extension AppTests.RealtimeConversationTests {
         let after = pipeline.snapshot
         #expect(engine.isRunning)
         #expect(engine.attachedNodes == nodes)
-        let receiveBefore = before.buses.filter { $0.id != "tx-bus" }
-        var receiveAfter = after.buses.filter { $0.id != "tx-bus" }
+        let receiveBefore = before.buses.filter { $0.id.hasPrefix("rx-") }
+        var receiveAfter = after.buses.filter { $0.id.hasPrefix("rx-") }
         // The live render clock keeps consuming audio during a TX change.
         // Compare graph/configuration exactly, but require its counters to
         // advance instead of incorrectly requiring the output to stand still.

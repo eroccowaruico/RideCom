@@ -24,11 +24,13 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         let flow = app.descendants(matching: .any)["diagnosticsStageDots-TX"].firstMatch
         XCTAssertTrue(flow.waitForExistence(timeout: 3))
         let txLabel = flow.label
-        guard let input = txLabel.range(of: "Input "), let vadStage = txLabel.range(of: "VAD "),
+        guard let input = txLabel.range(of: "Input "), let isolation = txLabel.range(of: "Voice Isolation "),
+              let vadStage = txLabel.range(of: "VAD "),
               let bus = txLabel.range(of: "TX Bus ") else {
-            return XCTFail("The transmit flow must include Input, VAD and TX Bus. \(txLabel)")
+            return XCTFail("The transmit flow must include Input, Voice Isolation, VAD and TX Bus. \(txLabel)")
         }
-        XCTAssertLessThan(input.lowerBound, vadStage.lowerBound)
+        XCTAssertLessThan(input.lowerBound, isolation.lowerBound)
+        XCTAssertLessThan(isolation.lowerBound, vadStage.lowerBound)
         XCTAssertLessThan(vadStage.lowerBound, bus.lowerBound)
         attachScreen("Diagnostics pages as segments")
         picker.buttons["Network"].tap()
@@ -47,14 +49,17 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
 
     private func verifyIdleTransmitPage(in app: XCUIApplication, picker: XCUIElement) {
         picker.buttons["TX"].tap()
+        let isolation = app.descendants(matching: .any)["pipeline-isolation-step"].firstMatch
         let vad = app.descendants(matching: .any)["pipeline-vad-step"].firstMatch
+        XCTAssertTrue(isolation.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue((isolation.value as? String)?.contains("On · Not measured") == true)
         XCTAssertTrue(vad.waitForExistence(timeout: 3), app.debugDescription)
         let bus = app.descendants(matching: .any)["pipeline-mixer-step"].firstMatch
-        XCTAssertTrue((bus.value as? String)?.contains("Voice Isolation On · Not measured") == true)
+        XCTAssertLessThan(isolation.frame.minY, vad.frame.minY)
+        XCTAssertLessThan(vad.frame.minY, bus.frame.minY)
         vad.tap()
         XCTAssertTrue(
-            app.staticTexts["Microphone input before TX Bus Effects."].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Input level: Not measured"].firstMatch.exists)
+            app.staticTexts["Input level: Not measured"].firstMatch.waitForExistence(timeout: 3))
         attachScreen("TX diagnostics before microphone analysis")
         let codec = app.descendants(matching: .any)["pipeline-codec-step"].firstMatch
         reveal(codec, app: app)
@@ -139,6 +144,7 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
     func testTXShowsLiveIsolationWithEffectsClosed() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .microphone)
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["RIDEINTERCOM_LOCAL_TESTING"] = "1"
         app.launchEnvironment["RIDEINTERCOM_ACCOUNT_FIXTURE"] = "signed-in"
@@ -155,10 +161,18 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         let name = app.textFields["savedUsersGroupNameField"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         name.tap()
-        name.typeText("TX Diagnostics")
+        let deletion = String(repeating: XCUIKeyboardKey.delete.rawValue, count: (name.value as? String)?.count ?? 0)
+        name.typeText(deletion + "TX Diagnostics")
         app.buttons["saveUserSelectionButton"].firstMatch.tap()
+        let microphone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .alerts["kTCCServiceMicrophone-alert"].firstMatch
+        if microphone.waitForExistence(timeout: 3) {
+            let allow = microphone.buttons["kTCCServiceMicrophone-allow-button"].firstMatch
+            XCTAssertTrue(allow.waitForExistence(timeout: 3))
+            allow.tap()
+        }
         let close = app.buttons["closeCallButton"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 8))
+        XCTAssertTrue(close.waitForExistence(timeout: 8), app.debugDescription)
         app.closeCallIfOpen()
 
         let diagnostics = app.tabBars.buttons["Diagnostics"].firstMatch
@@ -167,14 +181,16 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         let picker = app.segmentedControls["diagnosticsPagePicker"].firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 3))
         choose("TX", in: picker, app: app)
+        let isolation = app.descendants(matching: .any)["pipeline-isolation-step"].firstMatch
         let vad = app.descendants(matching: .any)["pipeline-vad-step"].firstMatch
         let bus = app.descendants(matching: .any)["pipeline-mixer-step"].firstMatch
         let active = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value CONTAINS %@", "Voice Isolation On · active"), object: bus)
+            predicate: NSPredicate(format: "value CONTAINS %@", "On · active"), object: isolation)
         XCTAssertEqual(XCTWaiter.wait(for: [active], timeout: 15), .completed, app.debugDescription)
+        XCTAssertLessThan(isolation.frame.minY, vad.frame.minY)
         XCTAssertLessThan(vad.frame.minY, bus.frame.minY)
         XCTAssertFalse(app.descendants(matching: .any)["pipeline-effects-step"].firstMatch.exists)
-        attachScreen("VAD and TX Bus isolation with effects closed")
+        attachScreen("Voice Isolation before VAD with TX Bus effects closed")
     }
 }
 

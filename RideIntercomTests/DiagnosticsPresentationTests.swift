@@ -111,18 +111,20 @@ struct DiagnosticsPresentationTests {
         let enabled = String(localized: "On")
         let off = String(localized: "Off")
         let unmeasured = String(localized: "Not measured")
-        let initialTransmit = TransmitPipelinePresentation(input: input).mixerBusStep.detail
-        #expect(initialTransmit.hasSuffix("\(title) \(enabled) · \(unmeasured)"))
+        let initialTransmit = TransmitPipelinePresentation(input: input).isolationStep.detail
+        #expect(initialTransmit == "\(enabled) · \(unmeasured)")
         let initialReceive = ReceivePipelinePresentation(input: input).outputBusStep.detail
         #expect(initialReceive.hasSuffix("\(title) \(off) · \(unmeasured)"))
 
         input.isAudioReady = true
+        input.isMuted = false
         let bypassed = MixerEffectSnapshot(
             id: "sound-isolation", typeName: "SoundIsolation", index: 0, state: .bypassed, parameters: [])
-        input.transmitEffectChainSnapshot = .init(id: "tx-bus", effects: [bypassed])
+        input.transmitIsolationEffectChainSnapshot = .init(id: AppAudioTransmitter.isolationBusID, effects: [bypassed])
         input.receiveOutputEffectChainSnapshot = .init(id: "rx-master", effects: [bypassed])
-        let bypassedTransmit = TransmitPipelinePresentation(input: input).mixerBusStep.detail
-        #expect(bypassedTransmit.hasSuffix("\(title) \(enabled) · bypassed"))
+        let bypassedTransmit = TransmitPipelinePresentation(input: input).isolationStep
+        #expect(bypassedTransmit.detail == "\(enabled) · bypassed")
+        #expect(bypassedTransmit.state == .passing)
         #expect(ReceivePipelinePresentation(input: input).outputBusStep.detail.hasSuffix("\(title) \(off) · bypassed"))
     }
 

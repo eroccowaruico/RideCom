@@ -111,7 +111,7 @@ extension IntercomViewModel {
 
     private static func isolationReportKind(for busID: String) -> String {
         switch busID {
-        case "tx-bus": "transmitRuntimeSnapshot"
+        case AppAudioTransmitter.isolationBusID: "transmitRuntimeSnapshot"
         case "rx-master": "receiveMasterRuntimeSnapshot"
         default: "receivePeerRuntimeSnapshot:\(busID.dropFirst("rx-peer-".count))"
         }

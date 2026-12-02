@@ -193,7 +193,7 @@ struct DiagnosticsTests {
         _ = gate.process(rmsDBFS: -120, duration: 0.02)
         input.vadGateRuntimeSnapshot = gate.runtimeSnapshot
         var presentation = TransmitPipelinePresentation(input: input)
-        #expect(presentation.flowSteps.map(\.id) == ["session", "input", "vad", "mixer", "codec", "rtc"])
+        #expect(presentation.flowSteps.map(\.id) == ["session", "input", "isolation", "vad", "mixer", "codec", "rtc"])
         #expect(presentation.vadStep.state == .waiting)
         #expect(presentation.vadStep.detail.hasPrefix("Silence"))
 
@@ -206,26 +206,27 @@ struct DiagnosticsTests {
         #expect(TransmitPipelinePresentation(input: input).vadStep.state == .idle)
     }
 
-    @Test func transmitBusShowsAnUnavailableEffectInTheFlow() {
+    @Test func transmitShowsUnavailableIsolationBeforeOtherEffects() {
         let model = AppTestSupport.makeHarness().viewModel
         var input = DiagnosticsInput(model)
         input.isAudioReady = true
+        input.isMuted = false
         #expect(TransmitPipelinePresentation(input: input).mixerBusStep.state == .waiting)
 
         input.audioMixerSnapshot.buses = [.init(id: "tx-bus", volume: 1, sourceCount: 1, effectCount: 1)]
-        input.transmitEffectChainSnapshot = .init(id: "tx-bus",
-            effects: [.init(id: "Isolation", typeName: "SoundIsolation", index: 0, state: .unavailable)])
-        let bus = TransmitPipelinePresentation(input: input).mixerBusStep
-        #expect(bus.state == .waiting)
-        #expect(bus.detail.contains("Isolation unavailable"))
+        input.transmitIsolationEffectChainSnapshot = .init(id: AppAudioTransmitter.isolationBusID,
+            effects: [.init(id: "sound-isolation", typeName: "SoundIsolation", index: 0, state: .unavailable)])
+        let isolation = TransmitPipelinePresentation(input: input).isolationStep
+        #expect(isolation.state == .waiting)
+        #expect(isolation.detail.hasSuffix("unavailable"))
     }
 
-    @Test func transmitBusShowsAppliedIsolationBeforeExpandingEffects() async throws {
+    @Test func transmitShowsAppliedIsolationBeforeVoiceDetection() async throws {
         let harness = AppTestSupport.makeHarness()
         let model = harness.viewModel
         func presentation() -> TransmitPipelinePresentation { .init(input: DiagnosticsInput(model)) }
 
-        #expect(presentation().mixerBusStep.detail == "Not available · \(expectedIsolation(true))")
+        #expect(presentation().isolationStep.detail == expectedIsolation(true))
         model.selectGroup(IntercomSeedData.recentGroups[0])
         harness.callSession.authenticate(["member-108"])
         await AppTestSupport.waitUntil { model.isAudioReady }
@@ -246,24 +247,24 @@ struct DiagnosticsTests {
             }
         }
 
-        for enabled in [false, true] {
+        for enabled in [true, false, true] {
             model.setSoundIsolationEnabled(enabled)
-            let graphState = try #require(model.audioPipeline.isolationRuntimeSnapshots["tx-bus"])
+            let graphState = try #require(model.audioPipeline.isolationRuntimeSnapshots[
+                AppAudioTransmitter.isolationBusID])
             let expectedState = enabled ? "active" : "bypassed"
             #expect(graphState.state.rawValue == expectedState)
             let transmit = presentation()
-            let effect = try #require(transmit.transmitEffectStages.first { $0.id == "sound-isolation" })
-            #expect(effect.runtimeState == expectedState)
+            #expect(!transmit.transmitEffectStages.contains { $0.id == "sound-isolation" })
             #expect(transmit.mixerBusStep.state == .passing)
             let isolationDetail = expectedIsolation(enabled, state: expectedState)
-            #expect(transmit.mixerBusStep.detail.hasSuffix(isolationDetail))
+            #expect(transmit.isolationStep.detail == isolationDetail)
 
             let before = try #require(transmit.encodedAudioPacketCount)
             feed(speech, frames: 60)
             let speaking = presentation()
             let analysis = try #require(speaking.voiceActivityAnalysis)
             #expect(speaking.vadStep.state == .passing)
-            #expect(abs(analysis.rmsDBFS + 23.0) < 0.2, "VAD observes the same input RMS in either TX isolation state")
+            #expect(enabled ? analysis.rmsDBFS < -24 : abs(analysis.rmsDBFS + 23.0) < 0.2)
             let encoded = try #require(speaking.encodedAudioPacketCount)
             #expect(encoded > before)
 
@@ -271,16 +272,15 @@ struct DiagnosticsTests {
             let quiet = presentation()
             #expect(quiet.vadStep.detail.hasPrefix("Silence"))
             #expect(quiet.vadStep.state == .waiting)
-            #expect(quiet.mixerBusStep.detail.hasSuffix(isolationDetail))
+            #expect(quiet.isolationStep.detail == isolationDetail)
             feed(silence, frames: 25)
             #expect(presentation().encodedAudioPacketCount == quiet.encodedAudioPacketCount)
         }
     }
 
     private func expectedIsolation(_ enabled: Bool, state: String = String(localized: "Not measured")) -> String {
-        let title = String(localized: "Voice Isolation")
         let setting = enabled ? String(localized: "On") : String(localized: "Off")
-        return "\(title) \(setting) · \(state)"
+        return "\(setting) · \(state)"
     }
 
 }
@@ -334,7 +334,8 @@ extension AppTests.DiagnosticsTests {
             harness.viewModel.setSoundIsolationEnabled(enabled)
             harness.viewModel.setReceiveMixSoundIsolationEnabled(enabled)
             let reports = harness.viewModel.makeRuntimePackageReports(generatedAt: 100)
-            for (kind, bus) in [("transmitConfiguration", "tx-bus"), ("receiveMasterConfiguration", "rx-master")] {
+            for (kind, bus) in [("transmitConfiguration", AppAudioTransmitter.isolationBusID),
+                                ("receiveMasterConfiguration", "rx-master")] {
                 let report = try #require(reports.first { $0.package == "SoundIsolation" && $0.kind == kind })
                 let configuration = try report.decodeJSON(VoiceIsolationConfiguration.self)
                 let runtime = try #require(harness.viewModel.audioPipeline.isolationRuntimeSnapshots[bus])

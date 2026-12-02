@@ -131,7 +131,7 @@ struct AudioE2EScenario: Codable {
             }
             XCTAssertEqual(effect.state, active ? .active : .bypassed, "\(id): \(busID)/\(effectID)")
         }
-        effect("tx-bus", "sound-isolation", active: transmitIsolation)
+        effect(AppAudioTransmitter.isolationBusID, "sound-isolation", active: transmitIsolation)
         effect("tx-bus", "dynamics-processor", active: true)
         effect("tx-bus", "peak-limiter", active: true)
         effect("rx-master", "sound-isolation", active: receiveMixIsolation)

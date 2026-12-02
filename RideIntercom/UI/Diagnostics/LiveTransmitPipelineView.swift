@@ -16,7 +16,7 @@ struct LiveTransmitPipelineView: View {
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
             CompactPipelineHeader(
                 title: "Live TX Pipeline", systemImage: "point.topleft.down.curvedto.point.bottomright.up",
-                detail: "Session -> Input -> VAD -> TX bus -> Codec -> RTC")
+                detail: "Session -> Input -> Voice Isolation -> VAD -> TX Bus -> Codec -> RTC")
             stage(presentation.sessionStep) {
                 if let report = viewModel.lastAudioSessionConfigurationReport {
                     Text(
@@ -47,9 +47,8 @@ struct LiveTransmitPipelineView: View {
                     )
                 } else { Text("Hardware format: Not measured") }
             }
+            CompactPipelineStepRow(step: presentation.isolationStep)
             stage(presentation.vadStep) {
-                Text("Microphone input before TX Bus Effects.")
-                    .font(.caption)
                 Text(presentation.voiceActivityAnalysis.map {
                     String(format: "Input %.1f dBFS / Noise floor %.1f dBFS / Threshold %.1f dBFS / Gain %.2f",
                            $0.rmsDBFS, $0.noiseFloorDBFS, $0.speechThresholdDBFS, $0.gain)

@@ -139,10 +139,14 @@ extension AppTests.SettingsTests {
         #expect(model.isAudioReady)
         let enginesBefore = harness.audioDriver.createdEngineCount
         let transmitBus = try #require(model.audioPipeline.snapshot.buses.first { $0.id == "tx-bus" })
+        let isolationBus = try #require(model.audioPipeline.snapshot.buses.first {
+            $0.id == AppAudioTransmitter.isolationBusID
+        })
         #expect(
             transmitBus.effectChain.map(\.id) == [
-                "sound-isolation", "dynamics-processor", "peak-limiter"
+                "dynamics-processor", "peak-limiter"
             ])
+        #expect(isolationBus.effectChain.map(\.id) == ["sound-isolation"])
         #expect(transmitBus.effectChain.allSatisfy { $0.typeName == "AVAudioUnitEffect" })
         model.setSoundIsolationEnabled(false)
         model.setRemoteSoundIsolationEnabled(peerID: "member-108", enabled: true)
@@ -153,7 +157,7 @@ extension AppTests.SettingsTests {
                 $0.id == "sound-isolation"
             }?.state
         }
-        #expect(state("tx-bus") == .bypassed)
+        #expect(state(AppAudioTransmitter.isolationBusID) == .bypassed)
         #expect(state("rx-peer-member-108") == .active)
         #expect(state("rx-master") == .active)
         let report = try #require(

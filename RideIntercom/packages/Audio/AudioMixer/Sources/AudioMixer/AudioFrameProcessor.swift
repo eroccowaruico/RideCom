@@ -12,7 +12,7 @@ public final class AudioFrameProcessor {
     private let output: AVAudioPCMBuffer
     private var sequence: UInt64 = 0
     private let normalizer = MixerPCMStreamNormalizer()
-    private let packetDuration: TimeInterval
+    private let packetDuration: TimeInterval?
     private var isFinishing = false
     private let suspendsDuringSilence: Bool
     private var silentInputDuration: TimeInterval = 0
@@ -21,7 +21,7 @@ public final class AudioFrameProcessor {
     private var inputFormat: AudioFormat?
 
     public init(format: AudioFormat, outputFormat: AudioFormat, busID: String = "processor",
-                packetDuration: TimeInterval = 0.01,
+                packetDuration: TimeInterval? = 0.01,
                 suspendsDuringSilence: Bool = false,
                 onFrame: @escaping (PCMFrame, AudioProcessingReport) -> Void) throws {
         self.packetDuration = packetDuration
@@ -57,9 +57,7 @@ public final class AudioFrameProcessor {
         _ = try frame.validated()
         guard frame.frameCount > 0 else { return }
         if let inputEnd, inputFormat != frame.format || abs(frame.capturedAt - inputEnd) > 2 / frame.format.sampleRate {
-            bus.resetProcessingState()
-            normalizer.reset()
-            silentInputDuration = 0; silentOutputDuration = 0
+            reset()
         }
         // Observed input advances even while exact digital silence sleeps.
         // Only absence/discontinuity, not suppressed rendering, starts a stream.
@@ -104,7 +102,7 @@ public final class AudioFrameProcessor {
     /// timeline. A second finish is a no-op; later input starts a fresh stream.
     public func finish() throws {
         guard let end = inputEnd, let format = inputFormat else { return }
-        let duration = bus.processingLatency + bus.processingTailTime + packetDuration
+        let duration = bus.processingLatency + bus.processingTailTime + (packetDuration ?? 0)
         // Reject unsupported unbounded effects instead of silently losing tail.
         guard duration.isFinite, duration >= 0, duration <= 10 else {
             throw AudioMixerError.pcmSourceScheduleFailed("Effect drain duration exceeds the 10 second limit")
@@ -113,12 +111,7 @@ public final class AudioFrameProcessor {
         isFinishing = true
         defer {
             isFinishing = false
-            bus.resetProcessingState()
-            normalizer.reset()
-            inputEnd = nil
-            inputFormat = nil
-            silentInputDuration = 0
-            silentOutputDuration = 0
+            reset()
         }
         var offset = 0
         while offset < total {
@@ -130,6 +123,15 @@ public final class AudioFrameProcessor {
         }
     }
 
+    /// Discard buffered samples and effect history without rebuilding the graph.
+    public func reset() {
+        bus.resetProcessingState()
+        normalizer.reset()
+        inputEnd = nil
+        inputFormat = nil
+        silentInputDuration = 0
+        silentOutputDuration = 0
+    }
 }
 
 /// Used exclusively inside synchronous offline rendering on the processor's

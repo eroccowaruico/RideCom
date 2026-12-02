@@ -20,8 +20,12 @@ nonisolated struct AudioInputObservation: Sendable {
 /// Capture, VAD, DSP and encoding share one synchronous owner. The package
 /// capture worker calls it directly; UI reads snapshots and applies settings.
 nonisolated final class AppAudioTransmitter: @unchecked Sendable {
+    static let isolationBusID = "tx-isolation"
+
     private let lock = NSRecursiveLock()
     private var processor: AudioFrameProcessor?
+    private var isolationProcessor: AudioFrameProcessor?
+    private var isolatedFrames: [PCMFrame] = []
     private var encoder: StreamingCodecEncoder?
     private var encoding = CodecEncodingConfiguration()
     private struct EncodingTransition {
@@ -45,9 +49,13 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
         set { lock.withLock { packetHandler = newValue } }
     }
     var inputObservation: AudioInputObservation { lock.withLock { observation } }
-    var processingLatency: TimeInterval { lock.withLock { processor?.bus.processingLatency ?? 0 } }
+    var processingLatency: TimeInterval {
+        lock.withLock { (isolationProcessor?.bus.processingLatency ?? 0) + (processor?.bus.processingLatency ?? 0) }
+    }
     var failureCount: Int { lock.withLock { failures } }
-    var snapshot: AudioMixerSnapshot? { lock.withLock { processor?.mixer.snapshot() } }
+    var snapshots: [AudioMixerSnapshot] {
+        lock.withLock { [isolationProcessor?.mixer.snapshot(), processor?.mixer.snapshot()].compactMap { $0 } }
+    }
     var isolationSnapshot: VoiceIsolationRuntimeSnapshot? { lock.withLock { isolation?.runtimeSnapshot } }
     var dynamicsSnapshot: DynamicsProcessorRuntimeSnapshot? { lock.withLock { dynamics?.runtimeSnapshot } }
     var limiterSnapshot: PeakLimiterRuntimeSnapshot? { lock.withLock { limiter?.runtimeSnapshot } }
@@ -58,6 +66,7 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
             guard muted != value else { return }
             muted = value
             controller.reset()
+            isolationProcessor?.reset()
             encoder = nil
             pendingPackets.removeAll(keepingCapacity: true)
             observation.level = 0; observation.voiceActive = false
@@ -78,9 +87,7 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
                 self?.encodeAndCollect(frame)
             }
         self.processor = processor
-        isolation = try AppAudioPipeline.makeIsolation(
-            on: processor.bus, enabled: configuration.transmitSoundIsolationEnabled,
-            configuration: AppAudioPipeline.transmitIsolationConfiguration)
+        try prepareIsolation(configuration)
         let dynamics = try DynamicsProcessorEffect.make()
         try processor.bus.addEffect(dynamics.node, id: "dynamics-processor", state: .active,
             parameters: AppAudioPipeline.effectParameters(package: "DynamicsProcessor", label: "Dynamics",
@@ -88,17 +95,31 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
         self.dynamics = dynamics
         limiter = try AppAudioPipeline.installLimiter(on: processor.bus)
         try processor.start()
-        if isolation != nil, !configuration.transmitSoundIsolationEnabled {
+    }
+
+    private func prepareIsolation(_ configuration: AppAudioPipelineConfiguration) throws {
+        guard VoiceIsolationSupport.isAvailable else { return }
+        let stage = try AudioFrameProcessor(format: configuration.mixerFormat, outputFormat: configuration.mixerFormat,
+                                            busID: Self.isolationBusID, packetDuration: nil) { [weak self] frame, _ in
+            self?.isolatedFrames.append(frame)
+        }
+        isolation = try AppAudioPipeline.makeIsolation(
+            on: stage.bus, enabled: configuration.transmitSoundIsolationEnabled,
+            configuration: AppAudioPipeline.transmitIsolationConfiguration)
+        try stage.start()
+        isolationProcessor = stage
+        if !configuration.transmitSoundIsolationEnabled {
             // Native allocation can delay the first live render even without
             // the capture lock. Warm the disconnected effect before capture.
             // A failed warm-up leaves bypass usable and enable retries it.
-            try? processor.bus.prepareEffect(id: "sound-isolation")
+            try? stage.bus.prepareEffect(id: "sound-isolation")
         }
     }
 
     func stop() {
         lock.lock(); defer { lock.unlock() }
         processor?.stop(); processor = nil; encoder = nil; encodingTransition = nil; pendingPackets.removeAll()
+        isolationProcessor?.stop(); isolationProcessor = nil; isolatedFrames.removeAll()
         controller.reset()
         observation.level = 0; observation.voiceActive = false
         observation.lastEncode = nil
@@ -154,16 +175,17 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
         // Settings/lifecycle share their serial owner. Prepare the disconnected
         // unit before taking the capture lock so the current stream keeps moving.
         let preparation = lock.withLock {
-            enabled && isolation?.avAudioUnitEffect.bypass == true ? processor?.bus : nil
+            enabled && isolation?.avAudioUnitEffect.bypass == true ? isolationProcessor?.bus : nil
         }
         try preparation?.prepareEffect(id: "sound-isolation")
         lock.lock(); defer { lock.unlock() }
-        guard let effect = isolation, let bus = processor?.bus,
+        guard let effect = isolation, let stage = isolationProcessor,
               effect.avAudioUnitEffect.bypass != !enabled else { return }
         // A mix written during bypass can survive reactivation in the rendered
         // signal even when the unit reports the expected value. Keep the TX mix fixed.
-        try AppAudioPipeline.setIsolationEnabled(effect, on: bus, enabled: enabled)
-        bus.beginSinkTransition(settlingDuration: bus.processingLatency)
+        try AppAudioPipeline.setIsolationEnabled(effect, on: stage.bus, enabled: enabled)
+        stage.reset()
+        processor?.bus.beginSinkTransition(settlingDuration: processingLatency)
     }
 
     func processMicrophone(_ frame: PCMFrame, level: Float? = nil, shouldProcess: @Sendable () -> Bool = { true }) {
@@ -174,18 +196,15 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
         let level = muted ? 0 : level ?? (try? AudioSignalMeter.measure(frame).rms) ?? 0
         observation.level = level
         var input = frame
-        if muted { input.samples = Array(repeating: 0, count: frame.samples.count) }
-        // The package drains native tails before sleeping through mute/silence.
-        let packets: [OutboundAudioPacket] = muted ? [.silence(input)] : controller.process(frame: input, level: level)
-        observation.voiceActive = packets.contains { if case .voice = $0 { return true }; return false }
         observation.failure = nil
-        for packet in packets {
-            switch packet {
-            case .voice(let pcm), .silence(let pcm):
-                do { try processFrame(pcm) } catch {
-                    failures += 1; observation.failure = String(describing: type(of: error))
-                }
-            }
+        if muted {
+            input.samples = Array(repeating: 0, count: frame.samples.count)
+            observation.voiceActive = false
+            processPackets([.silence(input)])
+        } else {
+            do {
+                for frame in try isolate(input) { processVADInput(frame, level: level) }
+            } catch { recordFailure(error) }
         }
         let packetsToSend = pendingPackets, handler = packetHandler
         pendingPackets.removeAll(keepingCapacity: true)
@@ -193,11 +212,38 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
         for packet in packetsToSend { handler?(packet) }
     }
 
+    private func isolate(_ frame: PCMFrame) throws -> [PCMFrame] {
+        guard !muted, let isolationProcessor, isolation?.avAudioUnitEffect.bypass == false else { return [frame] }
+        defer { isolatedFrames.removeAll(keepingCapacity: true) }
+        try isolationProcessor.process(frame)
+        return isolatedFrames
+    }
+
+    private func processVADInput(_ frame: PCMFrame, level: Float = 0) {
+        let packets = controller.process(frame: frame, level: level)
+        observation.voiceActive = packets.contains { if case .voice = $0 { return true }; return false }
+        processPackets(packets)
+    }
+
+    private func processPackets(_ packets: [OutboundAudioPacket]) {
+        for packet in packets {
+            switch packet {
+            case .voice(let pcm), .silence(let pcm):
+                do { try processFrame(pcm) } catch { recordFailure(error) }
+            }
+        }
+    }
+
+    private func recordFailure(_ error: any Error) {
+        failures += 1
+        observation.failure = String(describing: type(of: error))
+    }
+
     func process(_ frame: PCMFrame) throws {
         let delivery = try lock.withLock {
             guard processor != nil else { throw AppAudioPipelineError.notConfigured }
             defer { pendingPackets.removeAll(keepingCapacity: true) }
-            try processFrame(frame)
+            for frame in try isolate(frame) { try processFrame(frame) }
             return (pendingPackets, packetHandler)
         }
         for packet in delivery.0 { delivery.1?(packet) }
@@ -206,6 +252,11 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
     func finishMicrophone() throws {
         let delivery = try lock.withLock {
             defer { pendingPackets.removeAll(keepingCapacity: true) }
+            if !muted, let isolationProcessor, isolation?.avAudioUnitEffect.bypass == false {
+                defer { isolatedFrames.removeAll(keepingCapacity: true) }
+                try isolationProcessor.finish()
+                for frame in isolatedFrames { processVADInput(frame) }
+            }
             for packet in controller.finish() {
                 switch packet {
                 case .voice(let frame), .silence(let frame): try processFrame(frame)
@@ -240,5 +291,5 @@ nonisolated final class AppAudioTransmitter: @unchecked Sendable {
         pendingPackets.append(packet)
     }
 
-    deinit { processor?.stop() }
+    deinit { isolationProcessor?.stop(); processor?.stop() }
 }

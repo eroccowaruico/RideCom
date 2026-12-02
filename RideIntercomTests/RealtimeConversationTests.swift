@@ -269,3 +269,51 @@ struct RealtimeConversationTests {
 
 }
 }
+
+extension AppTests.RealtimeConversationTests {
+    @Test(arguments: [false, true], [false, true])
+    func stoppingOrMutingDiscardsPendingSpeech(mute: Bool, isolation: Bool) throws {
+        guard !isolation || VoiceIsolationSupport.isAvailable else { return }
+        let driver = OfflineAudioDriver()
+        let pipeline = AppAudioPipeline(makeEngine: driver.makeEngine)
+        try pipeline.rebuild(configuration: .init(preferredCodec: .pcm16, transmitSoundIsolationEnabled: isolation),
+                             peerIDs: [])
+        defer { pipeline.stop() }
+        pipeline.applyVADSensitivity(.noisy)
+        let speech = (0..<240).map { Float(0.3 * sin(Double($0) * 2 * .pi / 80)) }
+        func emit(_ indices: Range<Int>, samples: [Float]) {
+            for number in indices {
+                pipeline.processMicrophoneFrame(.init(sequenceNumber: UInt64(number),
+                    capturedAt: Double(number) * 0.005, samples: samples))
+            }
+        }
+        emit(0..<40, samples: speech)
+        #expect(pipeline.vadRuntimeSnapshot.state == .speech)
+        if mute {
+            let sent = pipeline.inputObservation.sentPackets
+            let processed = pipeline.snapshot.buses.first { $0.id == "tx-bus" }?.sinks.first?.emittedFrameCount ?? 0
+            pipeline.setInputMuted(true)
+            emit(40..<80, samples: speech)
+            #expect(pipeline.inputObservation.sentPackets == sent)
+            #expect(
+                (pipeline.snapshot.buses.first { $0.id == "tx-bus" }?.sinks.first?.emittedFrameCount ?? 0) > processed,
+                "Native DSP must consume silent time during mute instead of freezing an old speech tail")
+            pipeline.setInputMuted(false)
+            let packetsAfterUnmute = Mutex<[RTCAudioPacket]>([])
+            pipeline.onTransmitPacket = { packet in packetsAfterUnmute.withLock { $0.append(packet) } }
+            emit(80..<120, samples: Array(repeating: 0, count: 240))
+            let silentPackets = packetsAfterUnmute.withLock { $0 }
+            let decoded = try silentPackets.flatMap { try AppAudioCodecBridge.decode($0).samples }
+            #expect(!decoded.isEmpty)
+            #expect(decoded.allSatisfy { $0 == 0 }, "Muted speech cannot leak after unmute")
+            #expect(pipeline.vadRuntimeSnapshot.state == .silence)
+            emit(120..<160, samples: speech)
+            let newPackets = packetsAfterUnmute.withLock { Array($0.dropFirst(silentPackets.count)) }
+            let restarted = try newPackets.flatMap { try AppAudioCodecBridge.decode($0).samples }
+            #expect(restarted.contains { abs($0) > 0.01 }, "New speech must resume after unmute")
+        } else {
+            pipeline.stop()
+            #expect(pipeline.vadRuntimeSnapshot.state == .silence)
+        }
+    }
+}

@@ -18,6 +18,44 @@ import VADGate
 #endif
 
 extension AppTests.AudioPipelineTests {
+    @Test func speechDetectionUsesIsolatedAudioWhenEnabled() throws {
+        guard VoiceIsolationSupport.isAvailable else { return }
+        let format = AudioFormat.intercomMixer
+        let transmitter = AppAudioTransmitter()
+        try transmitter.rebuild(configuration: .init(transmitSoundIsolationEnabled: false), encoding: .init())
+        defer { transmitter.stop() }
+        let samples = (0..<480).map { Float(0.1 * sin(Double($0) * 2 * .pi / 120)) }
+        let dryRMS = try AudioSignalMeter.measure(.init(sequenceNumber: 0, format: format, samples: samples)).rms
+        let dryDB = 20 * log10(dryRMS)
+
+        for (interval, enabled) in [true, false, true].enumerated() {
+            try transmitter.updateIsolation(enabled: enabled)
+            var filteredRMS: Float?
+            let reference = try AudioFrameProcessor(format: format, outputFormat: format) { frame, _ in
+                filteredRMS = (try? AudioSignalMeter.measure(frame))?.rms
+            }
+            if enabled {
+                _ = try #require(try AppAudioPipeline.makeIsolation(
+                    on: reference.bus, enabled: true, configuration: AppAudioPipeline.transmitIsolationConfiguration))
+                try reference.start()
+            }
+            for index in 0..<60 {
+                let frame = PCMFrame(sequenceNumber: UInt64(interval * 60 + index), format: format,
+                    capturedAt: Double(interval * 2) + Double(index) * 0.01, samples: samples)
+                if enabled { try reference.process(frame) }
+                transmitter.processMicrophone(frame)
+            }
+            let observed = try #require(transmitter.vadSnapshot.lastAnalysis?.rmsDBFS)
+            if enabled {
+                let filteredDB = 20 * log10(max(try #require(filteredRMS), 0.000_001))
+                try #require(abs(dryDB - filteredDB) > 1, "The test signal must change through the native effect.")
+                #expect(abs(observed - filteredDB) < 0.5)
+            } else {
+                #expect(abs(observed - dryDB) < 0.2)
+            }
+        }
+    }
+
     @Test func nativeOutputMeterKeepsRenderedSpeechWithoutPCMDelivery() throws {
         let engine = AVAudioEngine()
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
