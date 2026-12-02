@@ -259,11 +259,13 @@ ViewModelは、Internetの失敗理由と手動復帰・自動再試行の区分
 | 表示 | identifier | 意味 |
 |---|---|---|
 | Network | `networkDiagnosticsSummary` | RTCNetworkDiagnosticsの表示。計測処理はRTC/native側が所有 |
+| Local / Internet | `diagnosticsNetworkLocal`／`diagnosticsNetworkInternet` | 経路ごとに観測結果をまとめるカード |
 | Connection failure | `diagnosticsNetworkInternetFailure` | Internetカードの先頭に、ViewModelの `internetFailureDetail` がある間だけ表示。ICE準備・入室・音声の配信開始の一般の失敗では、その処理名と失敗理由を表示する。経路が復帰するか通話を開始し直す・終了すると表示を消す |
-| RTT / Send queue | 同上 | ICE transport RTTをms、DataChannel送信待ちをBで表示する。未取得は `Not measured` |
-| Loss / Jitter | 同上 | Lossを%・Jitterをmsで別々に表示する。未取得は各項目で `Not measured` |
-| Event drops | 同上 | session / route / engine / transportのoverflowとexpired。ネットワーク損失率ではない |
+| Observed peers | `diagnosticsNetworkLocalObservedPeers`／`diagnosticsNetworkInternetObservedPeers` | Pathsと同じ報告から、最後に認証済みの受信を観測した相手を経路ごとに数える。経路が報告され、該当する相手がいなければ `0`。経路と相手のいずれも報告されなければ `Not measured`。Pathsの観測時刻と合わせて読む |
+| RTT / Send queue | 経路カード | ICE transport RTTをms、DataChannel送信待ちをBで表示する。未取得は `Not measured` |
+| Loss / Jitter | 経路カード | Lossを%・Jitterをmsで別々に表示する。未取得は各項目で `Not measured` |
+| Event drops | 経路カード | session / route / engine / transportのoverflowとexpired。ネットワーク損失率ではない |
 | Direct group path / Relayed | `diagnosticsNetworkPaths` | 相手名、Local／Internetと経路種別、短縮peer IDの矢印、`Last received n s ago`を相手別の行に並べて表示する。矢印は最後の認証済み受信を送信元から自端末の順で示す。15秒を超えた観測は`Stale`。音声の受信・出力はRXで確認する |
-| Not measured / stale | 同上 | 未取得、または15秒を超えたreport。古い数値を正常値として表示しない |
+| Not measured / stale | 経路カードとPaths | 未取得、または15秒を超えたreport。古い数値を正常値として表示しない |
 
 LocalとInternetの計測カードでは、項目名と値・経路名と更新時刻が横に収まらないときは縦に並べる。Pathsでは相手名と矢印にカードの横幅を使う。アクセシビリティ文字サイズでは1行に1つのIDを置き、下向きの矢印でつなぐ。相手ごとの経路・観測値を1つの読み上げ単位にする。値は標準Textで折り返し・選択でき、色やアイコンだけに依存しない。切断・接続切替・世代変更時に旧reportを消去する。

@@ -93,6 +93,9 @@ extension RideIntercomUITests {
         XCTAssertTrue(network.waitForExistence(timeout: 3))
         XCTAssertTrue(network.isHittable, network.debugDescription)
         XCTAssertTrue(network.label.contains("Not measured"))
+        let peers = app.descendants(matching: .any)["diagnosticsNetworkLocalObservedPeers"].firstMatch
+        XCTAssertTrue(peers.waitForExistence(timeout: 3))
+        XCTAssertEqual(peers.label, "Observed peers, Not measured")
         attachScreen("Diagnostics Large Text Dark")
         openSettingsTab()
         let configure = app.buttons["configureInternetConnection"]

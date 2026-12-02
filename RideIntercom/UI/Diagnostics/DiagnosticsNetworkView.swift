@@ -43,6 +43,8 @@ struct DiagnosticsNetworkView: View {
 
     private func routeCard(_ kind: RouteKind, report: RTCNetworkDiagnostics?) -> some View {
         let route = report?.routes.first { $0.route == kind }
+        let cardID = kind == .webRTC ? "diagnosticsNetworkInternet" : "diagnosticsNetworkLocal"
+        let observedPeers = report?.observedPeerCount(on: kind).map(String.init) ?? "Not measured"
         let metrics = viewModel.lastRouteMetrics.flatMap { $0.route == kind ? $0 : nil }
         let loss =
             (metrics?.packetLoss ?? route?.statistics.packetLoss).map { String(format: "%.1f%%", $0 * 100) }
@@ -54,6 +56,8 @@ struct DiagnosticsNetworkView: View {
                     DiagnosticsValueRow(String(localized: "Connection failure"), value: failure, warns: true)
                         .accessibilityIdentifier("diagnosticsNetworkInternetFailure")
                 }
+                DiagnosticsValueRow("Observed peers", value: observedPeers)
+                    .accessibilityIdentifier("\(cardID)ObservedPeers")
                 DiagnosticsValueRow(
                     "RTT",
                     value: route?.statistics.roundTripTime.map { String(format: "%.0f ms", $0 * 1000) }
@@ -82,7 +86,7 @@ struct DiagnosticsNetworkView: View {
         } label: {
             DiagnosticsCardHeader(kind == .webRTC ? "Internet" : "Local", trailing: updated(report))
         }
-        .accessibilityIdentifier(kind == .webRTC ? "diagnosticsNetworkInternet" : "diagnosticsNetworkLocal")
+        .accessibilityIdentifier(cardID)
     }
 
     /// The last authenticated reception per peer: who, how, and the hops as short ids.
@@ -118,6 +122,14 @@ struct DiagnosticsNetworkView: View {
             DiagnosticsCardHeader("Paths", trailing: nil)
         }
         .accessibilityIdentifier("diagnosticsNetworkPaths")
+    }
+}
+
+extension RTCNetworkDiagnostics {
+    /// Count the last observed path of each peer on this route in the same report as Paths.
+    func observedPeerCount(on kind: RouteKind) -> Int? {
+        let count = peers.lazy.filter { $0.route == kind }.count
+        return count > 0 || routes.contains { $0.route == kind } ? count : nil
     }
 }
 

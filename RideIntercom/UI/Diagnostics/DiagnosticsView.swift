@@ -234,13 +234,13 @@ extension DiagnosticsView {
         .accessibilityIdentifier("diagnosticsOverviewParticipants")
     }
 
-    /// One row per route: the route, how many peers use it, and its RTT.
+    /// One row per route with its observed peers and RTT.
     @ViewBuilder private var networkOverview: some View {
         if let report = viewModel.networkDiagnostics, !report.routes.isEmpty {
             GroupBox("Network") {
                 VStack(spacing: AppSpacing.small) {
                     ForEach(report.routes, id: \.route.rawValue) { route in
-                        let count = report.peers.filter { $0.route == route.route }.count
+                        let count = report.observedPeerCount(on: route.route) ?? 0
                         overviewRow(route.route == .webRTC ? "Internet" : "Local",
                                     value: "\(count) \(count == 1 ? "participant" : "participants")",
                                     state: count > 0 ? .passing : .idle,
