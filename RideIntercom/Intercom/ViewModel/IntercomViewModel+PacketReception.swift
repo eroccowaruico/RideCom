@@ -67,6 +67,11 @@ extension IntercomViewModel {
         }
     }
 
+    func discardUnauthenticatedAudioReceipts() {
+        guard !peerAudioReceivedAt.isEmpty else { return }
+        peerAudioReceivedAt = peerAudioReceivedAt.filter { authenticatedPeerIDs.contains($0.key) }
+    }
+
     func resetAudioReceiptObservations() {
         lastReceivedAudioAt = nil
         peerAudioReceivedAt.removeAll()
@@ -93,7 +98,6 @@ extension IntercomViewModel {
         retryWaitingRepresentativeProfiles(afterDeparture: !disconnectedPeerIDs.isEmpty)
 
         for peerID in disconnectedPeerIDs {
-            peerAudioReceivedAt.removeValue(forKey: peerID)
             do { try audioPipeline.stopReceivePeer(peerID) } catch {
                 audioErrorMessage = "Could not release the rider's audio. Reconnect to reset audio."
             }

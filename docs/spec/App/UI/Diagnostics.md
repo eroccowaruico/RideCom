@@ -193,7 +193,7 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 | decode 表示 | 参加者内訳のDecodeは、自端末でその相手のPCMを得たときの形式と経過秒を表示する。観測がない間は `Not measured` |
 | RTC 接続と受信 | 参加者内訳のRTC RXに `GroupMember.connectionState`、`GroupMember.authenticationState`、経路、その相手の受信状態を並べる |
 
-相手別のRTC RXは、選択中の通話で認証済みの相手から音声パケットを受け取った時刻を使う。無音や復号に失敗したパケットも受信に含める。直近2秒以内はPassingと `Audio received`、2秒超はWaitingと `Audio RX idle`。受信時刻があれば `Last receipt` と経過秒を添える。未観測はWaitingと `Audio RX not measured`。音声の準備前はIdleと `Media Idle`。参加者の切断・認証の解除・除外でその人の時刻を消す。音声の停止や再構築、接続全体の再試行では全員分を消す。
+相手別のRTC RXは、選択中の通話で認証済みの相手から音声パケットを受け取った時刻を使う。無音や復号に失敗したパケットも受信に含める。直近2秒以内はPassingと `Audio received`、2秒超はWaitingと `Audio RX idle`。受信時刻があれば `Last receipt` と経過秒を添える。未観測はWaitingと `Audio RX not measured`。音声の準備前はIdleと `Media Idle`。参加者が認証済みの一覧から外れた時点で、その人の時刻を消す。切断、メンバーからの除外、認証状態の更新、接続全体の再試行も同じ規則に従う。音声の停止や再構築では、認証済みの相手が残っていても全員分を消す。
 
 ## 現在状態一覧
 

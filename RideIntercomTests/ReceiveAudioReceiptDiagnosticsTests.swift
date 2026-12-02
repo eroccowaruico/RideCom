@@ -11,11 +11,7 @@ extension AppTests {
     @MainActor
     struct ReceiveAudioReceiptDiagnosticsTests {
         @Test func receiveActivityFollowsThePeerEvenWhenSilentOrDecodeFails() async throws {
-            let group = try IntercomGroup(name: "RX receipt", members: [
-                .init(id: "member-local", displayName: "You"),
-                .init(id: "first", displayName: "Haruka"),
-                .init(id: "second", displayName: "Kenta")
-            ], accessSecret: "fixture-rx-receipt")
+            let group = try receiptGroup()
             let harness = AppTestSupport.makeHarness(groups: [group])
             let model = harness.viewModel
             model.selectGroup(group)
@@ -61,8 +57,57 @@ extension AppTests {
             harness.callSession.authenticate(["first", "second"])
             #expect(presentation().peerRTCReceiveStep(for: first, paths: "Local direct").detail
                 .contains("Audio RX not measured"))
+            #expect(presentation().input.rtcReceiptTimes.byPeer[second.id] != nil)
             model.disconnect()
             #expect(presentation().peerRTCReceiveStep(for: second, paths: "Internet").state == .idle)
+        }
+
+        @Test func peerReceiptRemainsWithAuthenticatedParticipants() async throws {
+            let group = try receiptGroup()
+            let harness = AppTestSupport.makeHarness(groups: [group])
+            let model = harness.viewModel
+            defer { model.disconnect() }
+            model.selectGroup(group)
+            harness.callSession.authenticate(["first", "second"])
+            await AppTestSupport.waitUntil { model.isAudioReady }
+            try #require(model.isAudioReady)
+
+            let frame = PCMFrame(sequenceNumber: 0, format: .intercomMixer,
+                                 samples: Array(repeating: 0, count: 480))
+            let first = try AppTestSupport.receivedAudioPacket(peerID: "first", frame: frame, codec: .pcm16)
+            var second = try AppTestSupport.receivedAudioPacket(peerID: "second", frame: frame, codec: .pcm16)
+            second.packet.payload = Data([0xff])
+            func receiptTimes() -> (latest: TimeInterval?, byPeer: [String: TimeInterval]) {
+                DiagnosticsInput(model).rtcReceiptTimes
+            }
+            harness.callSession.receive(first)
+            harness.callSession.receive(second)
+            let keeper = try #require(receiptTimes().byPeer["first"])
+            try #require(receiptTimes().byPeer["second"] != nil)
+
+            model.handleTransportEvent(.connected(peerIDs: ["first"]))
+            #expect(receiptTimes().byPeer == ["first": keeper])
+            harness.callSession.authenticate(["first", "second"])
+            #expect(receiptTimes().byPeer == ["first": keeper])
+            harness.callSession.receive(second)
+            let latest = try #require(receiptTimes().byPeer["second"])
+            try #require(model.removeMember("second", from: group.id))
+            #expect(receiptTimes().byPeer == ["first": keeper])
+            #expect(receiptTimes().latest == latest)
+
+            model.handleTransportEvent(.linkFailed(willRetry: true))
+            #expect(receiptTimes().byPeer.isEmpty)
+            #expect(receiptTimes().latest == latest)
+            model.disconnect()
+            #expect(receiptTimes().latest == nil)
+        }
+
+        private func receiptGroup() throws -> IntercomGroup {
+            try IntercomGroup(name: "RX receipt", members: [
+                .init(id: "member-local", displayName: "You"),
+                .init(id: "first", displayName: "Haruka"),
+                .init(id: "second", displayName: "Kenta")
+            ], accessSecret: "fixture-rx-receipt")
         }
 
         #if os(iOS)

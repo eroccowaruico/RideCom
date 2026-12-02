@@ -159,7 +159,6 @@ extension IntercomViewModel {
         let newlyAuthenticated = authenticatedPeerIDSet.subtracting(authenticatedPeerIDs)
         let mediaWasStarted = isCallMediaStarted
         authenticatedPeerIDs = Array(authenticatedPeerIDSet).sorted()
-        peerAudioReceivedAt = peerAudioReceivedAt.filter { authenticatedPeerIDSet.contains($0.key) }
         synchronizePeerProfiles(members: members)
         connectedPeerIDs = Array(Set(connectedPeerIDs).union(authenticatedPeerIDSet)).sorted()
         connectionState = routeConnectionState(isConnected: !authenticatedPeerIDs.isEmpty)
@@ -224,7 +223,6 @@ extension IntercomViewModel {
         connectedPeerIDs = []
         authenticatedPeerIDs = []
         peerProfiles.removeAll()
-        peerAudioReceivedAt.removeAll()
         refreshCallMediaAdmission()
         localNetworkStatus = .unavailable
         connectionState = willRetry ? .reconnectingOffline : .internetConnecting

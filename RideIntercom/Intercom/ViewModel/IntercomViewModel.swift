@@ -143,7 +143,9 @@ final class IntercomViewModel {
     var lastPlaybackScheduledAt: TimeInterval?
     var connectedPeerIDs: [String] = []
     var localAccountPrincipal: AccountPrincipal?
-    var authenticatedPeerIDs: [String] = []
+    var authenticatedPeerIDs: [String] = [] {
+        didSet { discardUnauthenticatedAudioReceipts() }
+    }
     var peerProfiles: [String: PeerProfileState] = [:] {
         didSet { callAccessPeerProfilesChanged(from: oldValue) }
     }
