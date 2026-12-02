@@ -640,6 +640,7 @@ IPAD_TESTS = [*IPAD_ONLY_TESTS, 'RideIntercomUITests/AdaptiveInterfaceUITests/te
 IPAD_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB'
 WATCH_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm'
 RECOVERY_TEST = 'RideIntercomUITests/RideIntercomUITests/testCorruptGroupStoreRecovery'
+UNAVAILABLE_INPUT_SUITE = 'RideIntercomTests/NativeCallStartFailureTests'
 SIMULATOR_AUDIO_TESTS = [
     'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeRecordingCheckUsesThePreparedGraphForTwoCycles',
     'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeCallCaptureContinuesAfterPipelinePreparationAndRestart',
@@ -649,14 +650,17 @@ SIMULATOR_AUDIO_TESTS = [
 ]
 
 
-def ios_test_selection(selectors: Sequence[str]) -> tuple[list[str], list[str], list[str]]:
-    device_specific = [RECOVERY_TEST, *IPAD_ONLY_TESTS]
+def ios_test_selection(selectors: Sequence[str]) -> tuple[list[str], list[str], list[str], list[str]]:
+    separate = [RECOVERY_TEST, *IPAD_ONLY_TESTS, UNAVAILABLE_INPUT_SUITE]
     iphone = [selector for selector in selectors
-              if not any(includes_test(test, selector) for test in device_specific)]
+              if not any(includes_test(test, selector) for test in separate)]
     selected_special = [test for test in [RECOVERY_TEST, *IPAD_TESTS]
                         if any(includes_test(selector, test) for selector in selectors)]
+    unavailable_input = [selector for selector in selectors if includes_test(UNAVAILABLE_INPUT_SUITE, selector)]
+    if any(includes_test(selector, UNAVAILABLE_INPUT_SUITE) for selector in iphone):
+        unavailable_input.insert(0, UNAVAILABLE_INPUT_SUITE)
     return (iphone, [test for test in selected_special if test == RECOVERY_TEST],
-            [test for test in selected_special if test in IPAD_TESTS])
+            [test for test in selected_special if test in IPAD_TESTS], unavailable_input)
 
 
 def xctestrun_skips(path: str | os.PathLike[str]) -> list[str]:
@@ -682,7 +686,8 @@ def boot_simulator(runner: Runner, sim: str, stage: str, timeout: int = 180) -> 
 
 
 def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
-                     recovery_tests: list[str], focused: bool) -> None:
+                     recovery_tests: list[str], focused: bool, *,
+                     unavailable_input_tests: Sequence[str] = ()) -> None:
     lease = SimulatorLease(runner, simulator_resource_root() / 'reusable.json')
     audio_pin = None
     try:
@@ -694,6 +699,15 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
         runner.run('simulator-appearance', ['xcrun', 'simctl', 'ui', sim, 'appearance',
                     os.environ.get('SIMULATOR_APPEARANCE', 'dark')], needs=['simulator-ready'], timeout=30)
         needs = ['simulator-ready', 'simulator-appearance', 'webrtc-artifact']
+        destination = 'platform=iOS Simulator,id=' + sim
+        standard_skips = [RECOVERY_TEST, *IPAD_ONLY_TESTS]
+        reuse_build = None
+        if unavailable_input_tests:
+            runner.xcode('ios-input-unavailable', destination, only=unavailable_input_tests, needs=needs,
+                         verify_selection=True)
+            standard_skips.append(UNAVAILABLE_INPUT_SUITE)
+            if runner.results.get('ios-input-unavailable-build', {}).get('status') == 'passed':
+                reuse_build = 'ios-input-unavailable'
         if not focused or any(includes_test(selector, audio) or includes_test(audio, selector)
                               for selector in iphone_tests for audio in SIMULATOR_AUDIO_TESTS):
             # Split host defaults can leave the Simulator microphone at 0 Hz.
@@ -705,18 +719,17 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                 runner.record('simulator-audio-device', [], 'failed', 1, time.monotonic(), str(error))
             if focused:
                 needs.append('simulator-audio-device')
-        destination = 'platform=iOS Simulator,id=' + sim
         if not focused or iphone_tests:
             full_ui_suite = not focused or 'RideIntercomUITests' in iphone_tests
             runner.xcode('ios-tests', destination, only=iphone_tests, needs=needs,
-                         skip=[RECOVERY_TEST, *IPAD_ONLY_TESTS], verify_selection=focused,
+                         skip=standard_skips, reuse_build=reuse_build, verify_selection=focused,
                          timeout=ios_tests_timeout(os.environ) if full_ui_suite else None)
             needs = [*needs, 'ios-tests-acceptance']
             if focused:
                 needs.append('ios-tests-selection')
         if recovery_tests:
             runner.xcode('ios-recovery', destination, only=recovery_tests, needs=needs,
-                         reuse_build='ios-tests' if not focused or iphone_tests else None,
+                         reuse_build='ios-tests' if not focused or iphone_tests else reuse_build,
                          verify_selection=focused)
     finally:
         started = time.monotonic()
@@ -760,11 +773,12 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
                 run_watch_tests(runner, latest_runtime(runtimes, 'watchOS', watch_device), selectors)
                 return
             if focused:
-                iphone_tests, recovery_tests, ipad_tests = ios_test_selection(selectors)
+                iphone_tests, recovery_tests, ipad_tests, unavailable_input_tests = ios_test_selection(selectors)
             else:
                 iphone_tests = ['RideIntercomUITests'] if mode == 'ios-ui' else []
                 recovery_tests, ipad_tests = [RECOVERY_TEST], IPAD_TESTS
-            use_iphone = not focused or bool(iphone_tests or recovery_tests)
+                unavailable_input_tests = [] if mode == 'ios-ui' else [UNAVAILABLE_INPUT_SUITE]
+            use_iphone = not focused or bool(iphone_tests or recovery_tests or unavailable_input_tests)
             ipad_device = os.environ.get('SIMULATOR_IPAD_DEVICE_TYPE', IPAD_DEVICE_TYPE)
             requested_devices = []
             if use_iphone:
@@ -775,7 +789,8 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
             needs = ['webrtc-artifact']
             build_stage = None
             if use_iphone:
-                run_iphone_tests(runner, runtime, iphone_tests, recovery_tests, focused)
+                run_iphone_tests(runner, runtime, iphone_tests, recovery_tests, focused,
+                                 unavailable_input_tests=unavailable_input_tests)
                 if not focused or iphone_tests:
                     build_stage = 'ios-tests'
                     needs.append('ios-tests-acceptance')

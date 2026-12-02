@@ -106,12 +106,47 @@ class ValidationTests(unittest.TestCase):
         ipad = self.module.IPAD_ONLY_TESTS[0]
         adaptive = 'RideIntercomUITests/AdaptiveInterfaceUITests/testListsAndSettingsKeepReadableWidth'
         partition = self.module.ios_test_selection
-        self.assertEqual(partition([contact, design, recovery]), ([contact, design], [recovery], [ipad]))
-        self.assertEqual(partition([ipad + '()']), ([], [], [ipad]))
-        self.assertEqual(partition([contact]), ([contact], [], []))
-        self.assertEqual(partition([adaptive]), ([adaptive], [], [adaptive]))
+        self.assertEqual(partition([contact, design, recovery]), ([contact, design], [recovery], [ipad], []))
+        self.assertEqual(partition([ipad + '()']), ([], [], [ipad], []))
+        self.assertEqual(partition([contact]), ([contact], [], [], []))
+        self.assertEqual(partition([adaptive]), ([adaptive], [], [adaptive], []))
         self.assertEqual(partition([contact, 'RideIntercomUITests/AdaptiveInterfaceUITests']),
-                         ([contact, 'RideIntercomUITests/AdaptiveInterfaceUITests'], [], [adaptive]))
+                         ([contact, 'RideIntercomUITests/AdaptiveInterfaceUITests'], [], [adaptive], []))
+
+    def test_iphone_input_unavailable_runs_before_pinning_even_when_normal_audio_is_selected(self) -> None:
+        target = 'RideIntercomTests'
+        disabled = target + '/NativeCallStartFailureTests'
+        method = disabled + '/disabledNativeInputBecomesAnAudioFailureAndTheCallCanStillEnd(mode:)'
+        partition = self.module.ios_test_selection
+        self.assertEqual(partition([method]), ([], [], [], [method]))
+        self.assertEqual(partition([target]), ([target], [], [], [disabled]))
+        with patch.object(self.module, 'SimulatorLease') as lease, \
+             patch.object(self.module, 'boot_simulator'), \
+             patch.object(self.runner, 'run', return_value=True), \
+             patch.object(self.module, 'SimulatorAudioPin') as audio_pin, \
+             patch.object(self.runner, 'xcode') as xcode:
+            lease.return_value.prepare.return_value = 'test-phone'
+            audio_pin.return_value.pin.return_value = 'fixture-audio'
+
+            def run_suite(stage: str, destination: str, **kwargs: object) -> None:
+                if stage == 'ios-input-unavailable':
+                    audio_pin.assert_not_called()
+                    self.assertEqual(kwargs['only'], [disabled])
+                    self.runner.results[stage + '-build'] = {'status': 'passed'}
+                    self.runner.results[stage + '-acceptance'] = {'status': 'failed'}
+                else:
+                    audio_pin.return_value.pin.assert_called_once()
+                    self.assertEqual(kwargs['skip'], [self.module.RECOVERY_TEST, *self.module.IPAD_ONLY_TESTS, disabled])
+                    self.assertEqual(kwargs['needs'],
+                                     ['simulator-ready', 'simulator-appearance', 'webrtc-artifact',
+                                      'simulator-audio-device'])
+                    self.assertEqual(kwargs['reuse_build'], 'ios-input-unavailable')
+
+            xcode.side_effect = run_suite
+            self.module.run_iphone_tests(self.runner, 'fixture-runtime', [target], [], True,
+                                         unavailable_input_tests=[disabled])
+            self.assertEqual([call.args[0] for call in xcode.call_args_list], ['ios-input-unavailable', 'ios-tests'])
+            audio_pin.return_value.restore.assert_called_once()
 
     def test_iphone_audio_restore_failure_still_releases_the_owned_simulator(self) -> None:
         with patch.object(self.module, 'SimulatorLease') as lease, \
@@ -236,7 +271,8 @@ class ValidationTests(unittest.TestCase):
              patch.object(self.runner, 'run', return_value=True), \
              patch.object(self.runner, 'xcode') as xcode:
             self.module.run_simulator_tests(self.runner, 'ios', [contact])
-            iphone.assert_called_once_with(self.runner, 'iOS-27-2-phone-only', [contact], [], True)
+            iphone.assert_called_once_with(self.runner, 'iOS-27-2-phone-only', [contact], [], True,
+                                           unavailable_input_tests=[])
             lease.assert_not_called()
             iphone.reset_mock()
             self.runner.results['webrtc-artifact'] = {'status': 'passed'}
@@ -305,7 +341,7 @@ class ValidationTests(unittest.TestCase):
 
         self.assertEqual(self.runner.exit_code, 0, self.runner.results.get('simulator-availability'))
         self.assertEqual([call.args[0] for call in xcode_runner.call_args_list],
-                         ['ios-tests', 'ios-recovery', 'ipad-tests', 'watch-tests'])
+                         ['ios-input-unavailable', 'ios-tests', 'ios-recovery', 'ipad-tests', 'watch-tests'])
         self.assertEqual([device['state'] for device in devices], ['Shutdown'] * 3)
         self.assertEqual([device['runtime'] for device in devices], ['fixture-ios', 'fixture-ios', 'fixture-watchos'])
         for index, stage in enumerate(('simulator', 'ipad', 'watch')):
