@@ -663,6 +663,16 @@ def ios_test_selection(selectors: Sequence[str]) -> tuple[list[str], list[str], 
             [test for test in selected_special if test in IPAD_TESTS], unavailable_input)
 
 
+def iphone_test_batches(selectors: list[str], focused: bool) -> list[tuple[str, list[str]]]:
+    if not selectors:
+        return [] if focused else [('ios-tests', ['RideIntercomTests']), ('ios-ui-tests', ['RideIntercomUITests'])]
+    ui = [selector for selector in selectors if includes_test('RideIntercomUITests', selector)]
+    app = [selector for selector in selectors if selector not in ui]
+    if ui and app:
+        return [('ios-tests', app), ('ios-ui-tests', ui)]
+    return [('ios-tests', selectors)]
+
+
 def xctestrun_skips(path: str | os.PathLike[str]) -> list[str]:
     """Scheme-skipped tests recorded in a generated xctestrun, as -skip-testing identifiers."""
     try:
@@ -719,17 +729,19 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                 runner.record('simulator-audio-device', [], 'failed', 1, time.monotonic(), str(error))
             if focused:
                 needs.append('simulator-audio-device')
-        if not focused or iphone_tests:
-            full_ui_suite = not focused or 'RideIntercomUITests' in iphone_tests
-            runner.xcode('ios-tests', destination, only=iphone_tests, needs=needs,
+        batch_checks = []
+        for stage, selectors in iphone_test_batches(iphone_tests, focused):
+            runner.xcode(stage, destination, only=selectors, needs=needs,
                          skip=standard_skips, reuse_build=reuse_build, verify_selection=focused,
-                         timeout=ios_tests_timeout(os.environ) if full_ui_suite else None)
-            needs = [*needs, 'ios-tests-acceptance']
+                         timeout=ios_tests_timeout(os.environ) if 'RideIntercomUITests' in selectors else None)
+            if runner.results.get(stage + '-build', {}).get('status') == 'passed':
+                reuse_build = stage
+            batch_checks.append(stage + '-acceptance')
             if focused:
-                needs.append('ios-tests-selection')
+                batch_checks.append(stage + '-selection')
         if recovery_tests:
-            runner.xcode('ios-recovery', destination, only=recovery_tests, needs=needs,
-                         reuse_build='ios-tests' if not focused or iphone_tests else reuse_build,
+            runner.xcode('ios-recovery', destination, only=recovery_tests, needs=[*needs, *batch_checks],
+                         reuse_build=reuse_build,
                          verify_selection=focused)
     finally:
         started = time.monotonic()
@@ -788,14 +800,17 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
             runtime = os.environ.get('SIMULATOR_RUNTIME') or latest_runtime(runtimes, 'iOS', *requested_devices)
             needs = ['webrtc-artifact']
             build_stage = None
+            phone_checks = []
             if use_iphone:
                 run_iphone_tests(runner, runtime, iphone_tests, recovery_tests, focused,
                                  unavailable_input_tests=unavailable_input_tests)
-                if not focused or iphone_tests:
-                    build_stage = 'ios-tests'
-                    needs.append('ios-tests-acceptance')
+                for stage, _ in iphone_test_batches(iphone_tests, focused):
+                    phone_checks.append(stage + '-acceptance')
                     if focused:
-                        needs.append('ios-tests-selection')
+                        phone_checks.append(stage + '-selection')
+                if phone_checks:
+                    build_stage = 'ios-tests'
+                    needs.extend(phone_checks)
             if ipad_tests:
                 lease = SimulatorLease(runner, simulator_resource_root() / 'reusable-ipad.json', stage='ipad')
                 try:
@@ -810,7 +825,7 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
                     if lease.acquired:
                         lease.cleanup('ipad-final')
             if not focused:
-                run_watch_tests(runner, latest_runtime(runtimes, 'watchOS', watch_device), [], ['ios-tests-acceptance'])
+                run_watch_tests(runner, latest_runtime(runtimes, 'watchOS', watch_device), [], phone_checks)
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
         runner.record('simulator-availability', [], 'blocked', None, time.monotonic(), str(error))
 

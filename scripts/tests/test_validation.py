@@ -148,6 +148,30 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in xcode.call_args_list], ['ios-input-unavailable', 'ios-tests'])
             audio_pin.return_value.restore.assert_called_once()
 
+    def test_mixed_iphone_ui_run_is_independent_of_app_result(self) -> None:
+        app = 'RideIntercomTests/InputDiscontinuityTests'
+        ui = 'RideIntercomUITests/RideIntercomUITestsLaunchTests'
+        with patch.object(self.module, 'SimulatorLease') as lease, \
+             patch.object(self.module, 'boot_simulator'), \
+             patch.object(self.runner, 'run', return_value=True), \
+             patch.object(self.runner, 'xcode') as xcode:
+            lease.return_value.prepare.return_value = 'test-phone'
+
+            def run_batch(stage: str, destination: str, **kwargs: object) -> None:
+                if stage == 'ios-tests':
+                    self.assertEqual(kwargs['only'], [app])
+                    self.runner.results[stage + '-build'] = {'status': 'passed'}
+                    self.runner.record(stage + '-acceptance', [], 'failed', 1, time.monotonic())
+                else:
+                    self.assertEqual(kwargs['only'], [ui])
+                    self.assertEqual(kwargs['reuse_build'], 'ios-tests')
+                    self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact'])
+
+            xcode.side_effect = run_batch
+            self.module.run_iphone_tests(self.runner, 'fixture-runtime', [app, ui], [], True)
+            self.assertEqual([call.args[0] for call in xcode.call_args_list], ['ios-tests', 'ios-ui-tests'])
+            self.assertEqual(self.runner.exit_code, 1)
+
     def test_iphone_audio_restore_failure_still_releases_the_owned_simulator(self) -> None:
         with patch.object(self.module, 'SimulatorLease') as lease, \
              patch.object(self.module, 'boot_simulator'), \
@@ -341,7 +365,8 @@ class ValidationTests(unittest.TestCase):
 
         self.assertEqual(self.runner.exit_code, 0, self.runner.results.get('simulator-availability'))
         self.assertEqual([call.args[0] for call in xcode_runner.call_args_list],
-                         ['ios-input-unavailable', 'ios-tests', 'ios-recovery', 'ipad-tests', 'watch-tests'])
+                         ['ios-input-unavailable', 'ios-tests', 'ios-ui-tests', 'ios-recovery', 'ipad-tests',
+                          'watch-tests'])
         self.assertEqual([device['state'] for device in devices], ['Shutdown'] * 3)
         self.assertEqual([device['runtime'] for device in devices], ['fixture-ios', 'fixture-ios', 'fixture-watchos'])
         for index, stage in enumerate(('simulator', 'ipad', 'watch')):
