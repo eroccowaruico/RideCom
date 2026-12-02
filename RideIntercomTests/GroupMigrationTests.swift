@@ -181,16 +181,21 @@ struct GroupMigrationTests {
         let references = fixture.keys.references()
         let newer = Data("{\"version\":99}".utf8)
         try newer.write(to: fixture.file.url)
-        #expect(throws: GroupStorageError.unsupportedVersion) { try fixture.restart().reset() }
+        let newerRepository = fixture.restart()
+        #expect(throws: GroupStorageError.unsupportedVersion) { try newerRepository.load(localMemberID: "local") }
+        #expect(throws: GroupStorageError.unsupportedVersion) { try newerRepository.reset() }
         #expect(try Data(contentsOf: fixture.file.url) == newer)
+        #expect(fixture.keys.references() == references)
         let broken = Data("broken".utf8)
         try broken.write(to: fixture.file.url)
+        let corruptRepository = fixture.restart()
+        #expect(throws: DecodingError.self) { try corruptRepository.load(localMemberID: "local") }
         fixture.store.failArchive = true
-        #expect(throws: (any Error).self) { try fixture.restart().reset() }
+        #expect(throws: IntercomGroupError.storageUnavailable) { try corruptRepository.reset() }
         #expect(try Data(contentsOf: fixture.file.url) == broken)
         #expect(fixture.keys.references() == references)
         fixture.store.failArchive = false
-        try fixture.restart().reset()
+        try corruptRepository.reset()
         let archive = try #require(
             try FileManager.default.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: nil)
             .first { $0.lastPathComponent.hasPrefix("groups-corrupt-") && $0.pathExtension == "json" })
