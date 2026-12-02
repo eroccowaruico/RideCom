@@ -592,3 +592,21 @@ AppとWidgetは1.0.0、Build 3154。両方の証明書署名を検証し、App G
 採番・Archive・カメラ参照の回帰25件が通り、Xcodeの後処理で次回用Buildは3155へ進んだ。標準保存先への直接作成と署名検証の記録を `457e2c40` で共有し、Archive@2780を完了とした。Organizerの一覧、配布用の再署名、本番通話と通知の着信は未確認。証跡は `.validation/archive-2780-standard/`。[Xcode標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
 
 同時に到来した重要度@2800はArchive@2780の次に扱う。最近の試験結果を基に、利用者への影響と必要な時間を比べる。
+
+## 通常換算2,790コミットの区切りで署名付きiOS Build 3169を作る
+
+2026-12-03 1時台。共有main `0491a4f8` で第一親3,161件、通常換算2,790件に達した。Xcode 27.2の共有 `RideIntercom` schemeで、iPhone向けのReleaseをXcode標準の日付別フォルダに直接作った。既存のArchiveを保持し、次の成果物が1件増えた。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-03/RideIntercom 2026-12-03, 1.21.xcarchive
+```
+
+AppとWidgetは1.0.0、Build 3169、iOS実機用arm64。AppとWidgetの開発署名とApp Groupの一致を確認した。App・Widget・WebRTCの実行ファイルとdSYMのUUIDが一致し、WebRTCは前回の署名付きArchiveとも同じUUIDだった。
+
+通常の保存先、Appleサインイン、本番Workerの接続先を照合した。APNsのアプリ設定はproductionで、このArchiveの署名はdevelopment。Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、カメラ参照、SwiftPMの中間生成物とテストバンドルは含まれなかった。
+
+採番・Archive・カメラ参照の回帰25件が成功した。Xcodeの後処理で次回用Buildは3170へ進んだ。標準保存先への直接作成と署名を検証済み。Organizerの一覧表示、TestFlightへの送信、配布時の再署名と本番通話・通知は未確認。証跡は `.validation/archive-2790-standard/`。[Xcode標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+### 同じ節目の小規模バグ対応
+
+小規模バグ@2790も同時に到来した。先にArchive@2790を閉じ、次に利用者への影響が大きく小さな差分で回帰まで確かめられる既知の不具合を選ぶ。
