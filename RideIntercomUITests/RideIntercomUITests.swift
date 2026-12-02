@@ -196,31 +196,13 @@ extension RideIntercomUITests {
         XCTAssertTrue(app.descendants(matching: .any)["settingsScrollView"].firstMatch.waitForExistence(timeout: 5))
     }
 
-    /// Settings is a lazy Form. Navigate to the requested row rather than assuming
-    /// every target is near Local Network, or a fixed number of screens from the top.
     func revealSettingsControl(
         _ target: XCUIElement,
         fullyVisible: Bool = true,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let scroll = app.descendants(matching: .any)["settingsScrollView"].firstMatch
-        XCTAssertTrue(scroll.waitForExistence(timeout: 5), file: file, line: line)
-        for attempt in 0..<36 {
-            let viewport = scroll.frame.intersection(app.frame).insetBy(dx: 0, dy: 4)
-            if target.exists && !target.frame.isEmpty {
-                let visible = fullyVisible
-                    ? target.isHittable && viewport.contains(target.frame)
-                    : viewport.intersects(target.frame)
-                if visible { return }
-            }
-            let hasFrame = target.exists && !target.frame.isEmpty
-            let down = hasFrame ? target.frame.midY < viewport.midY : (attempt < 6 || attempt >= 30)
-            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.3 : 0.7))
-            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.7 : 0.3))
-            start.press(forDuration: 0.05, thenDragTo: end)
-        }
-        XCTFail("Settings control did not become reachable: \(target.debugDescription)", file: file, line: line)
+        app.revealSettingsControl(target, fullyVisible: fullyVisible, file: file, line: line)
     }
 
     func revealDiagnosticOverview() {
@@ -294,5 +276,34 @@ extension RideIntercomUITests {
             || app.descendants(matching: .any)["callScreen"].firstMatch.exists
             || app.descendants(matching: .any)["standardGroupsList"].firstMatch.exists
             || app.descendants(matching: .any)["standardCallScreen"].firstMatch.exists
+    }
+}
+
+extension XCUIApplication {
+    /// Settings is a lazy Form. Navigate to the requested row rather than assuming
+    /// every target is near Local Network, or a fixed number of screens from the top.
+    func revealSettingsControl(
+        _ target: XCUIElement,
+        fullyVisible: Bool = true,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let scroll = descendants(matching: .any)["settingsScrollView"].firstMatch
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5), file: file, line: line)
+        for attempt in 0..<36 {
+            let viewport = scroll.frame.intersection(frame).insetBy(dx: 0, dy: 4)
+            if target.exists && !target.frame.isEmpty {
+                let visible = fullyVisible
+                    ? target.isHittable && viewport.contains(target.frame)
+                    : viewport.intersects(target.frame)
+                if visible { return }
+            }
+            let hasFrame = target.exists && !target.frame.isEmpty
+            let down = hasFrame ? target.frame.midY < viewport.midY : (attempt < 6 || attempt >= 30)
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.3 : 0.7))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.7 : 0.3))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTFail("Settings control did not become reachable: \(target.debugDescription)", file: file, line: line)
     }
 }

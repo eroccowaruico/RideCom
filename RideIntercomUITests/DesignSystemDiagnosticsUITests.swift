@@ -191,6 +191,7 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         XCTAssertLessThan(vad.frame.minY, bus.frame.minY)
         XCTAssertFalse(app.descendants(matching: .any)["pipeline-effects-step"].firstMatch.exists)
         attachScreen("Voice Isolation before VAD with TX Bus effects closed")
+        verifyTransmitIsolationChanges(in: app, isolation: isolation)
     }
 }
 
@@ -300,6 +301,31 @@ extension DesignSystemDiagnosticsUITests {
 }
 
 extension DesignSystemDiagnosticsUITests {
+    private func verifyTransmitIsolationChanges(in app: XCUIApplication, isolation: XCUIElement) {
+        let accessory = app.buttons["callAccessoryOpenButton"].firstMatch
+        let settings = app.tabBars.buttons["Settings"].firstMatch
+        for (previous, updated, expected) in [("1", "0", "Off · bypassed"), ("0", "1", "On · active")] {
+            XCTAssertTrue(settings.isHittable)
+            settings.tap()
+            let toggle = app.switches["Transmit Voice Isolation Effect"].firstMatch
+            app.revealSettingsControl(toggle)
+            XCTAssertEqual(toggle.value as? String, previous, toggle.debugDescription)
+            toggle.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertEqual(toggle.value as? String, updated, toggle.debugDescription)
+            XCTAssertEqual(accessory.label, "TX Diagnostics, Connecting")
+
+            app.openDiagnosticsTab()
+            let picker = app.segmentedControls["diagnosticsPagePicker"].firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 3))
+            choose("TX", in: picker, app: app)
+            let applied = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value CONTAINS %@", expected), object: isolation)
+            XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 15), .completed, app.debugDescription)
+            XCTAssertEqual(accessory.label, "TX Diagnostics, Connecting")
+            attachScreen("Live transmit isolation \(expected)")
+        }
+    }
+
     private func choose(_ title: String, in picker: XCUIElement, app: XCUIApplication, capture: Bool = false) {
         XCTAssertTrue(picker.isHittable, picker.debugDescription)
         if capture { attachScreen("Diagnostics picker before \(title)") }
