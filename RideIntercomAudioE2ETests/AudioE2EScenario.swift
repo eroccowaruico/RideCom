@@ -243,6 +243,7 @@ struct AudioE2ENetworkRun {
 
     func verifyConfiguration() {
         XCTAssertTrue((0...300).contains(mutedWait))
+        XCTAssertFalse(startsFromSavedGroup && startsFromSavedContact)
         if standaloneDiagnostics { XCTAssertTrue(standaloneReceiver) }
         if standaloneReceiver {
             XCTAssertTrue(role == "b" && transport == "local" && !waitsForLateParticipant && !movesToBackground
@@ -256,9 +257,10 @@ struct AudioE2ENetworkRun {
                 || (checksLocalRecovery && movesToBackground && checksBackgroundMute && mutedWait > 0))
         }
         if startsFromSavedContact {
-            XCTAssertTrue((transport == "webrtc" || delaysInternetRegistration) && !standaloneReceiver)
+            XCTAssertTrue((transport == "local" || transport == "webrtc" || delaysInternetRegistration)
+                && !standaloneReceiver)
             XCTAssertTrue(!waitsForLateParticipant
-                || (checksInternetRecovery && movesToBackground && checksBackgroundMute && mutedWait > 0))
+                || (recovery && movesToBackground && checksBackgroundMute && mutedWait > 0))
         }
         if delaysInternetRegistration { XCTAssertTrue(mixed && startsFromSavedContact && !startsBeforeInternet) }
         if recoversRejectedCredential { XCTAssertTrue(transport == "webrtc" && startsFromSavedContact) }

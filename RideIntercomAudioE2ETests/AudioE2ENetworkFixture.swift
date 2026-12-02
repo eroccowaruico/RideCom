@@ -308,7 +308,7 @@ struct AudioE2EEndpoint {
             print("Audio E2E: Restored saved group and established Local call after \(elapsed)")
         }
         if run.startsFromSavedContact {
-            XCTAssertEqual(viewModel.availableCallRoutes, [run.delaysInternetRegistration ? .multipeer : .webRTC])
+            XCTAssertEqual(viewModel.availableCallRoutes, [run.delaysInternetRegistration ? .multipeer : run.soleRoute])
             XCTAssertEqual(peerID, run.otherMemberID)
         }
         return peerID

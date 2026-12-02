@@ -25,8 +25,11 @@ enum AudioE2ESavedContact {
 
     static func start(for run: AudioE2ENetworkRun, in viewModel: IntercomViewModel) throws {
         XCTAssertEqual(viewModel.enabledRTCTransportRoutes, [.multipeer, .webRTC])
-        XCTAssertEqual(viewModel.hasInternetCredentials, !run.delaysInternetRegistration)
-        if !run.delaysInternetRegistration { viewModel.setRTCTransportRoute(.multipeer, enabled: false) }
+        XCTAssertEqual(viewModel.hasInternetCredentials, run.usesInternet && !run.delaysInternetRegistration)
+        if !run.delaysInternetRegistration {
+            viewModel.setRTCTransportRoute(run.usesInternet ? .multipeer : .webRTC, enabled: false)
+        }
+        XCTAssertEqual(viewModel.enabledRTCTransportRoutes, run.enabledRoutes)
         let contact = try XCTUnwrap(viewModel.savedRemoteUsers.first { $0.memberIDs == [run.otherMemberID] })
         XCTAssertEqual(viewModel.existingDirectCall(for: contact.id)?.id, run.groupID)
         XCTAssertNil(viewModel.activeGroupID)

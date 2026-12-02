@@ -270,9 +270,11 @@ def main() -> int:
                         help='Move both simulators to the background after joining for a credential or registration recovery test')
     parser.add_argument('--cleanup-only', action='store_true', help='Recover managed devices and report old running hosts without stopping unknown owners')
     parser.add_argument('--transport', choices=['local', 'webrtc', 'mixed', 'all'], default='all')
-    parser.add_argument('--saved-group-start', action='store_true', help='Start Local audio from a saved group when Apple credential verification is unavailable')
-    parser.add_argument('--saved-contact-start', action='store_true',
-                        help='Turn off Local and start Internet audio from a saved contact on each endpoint')
+    saved_start = parser.add_mutually_exclusive_group()
+    saved_start.add_argument('--saved-group-start', action='store_true',
+                             help='Start Local audio from a saved group when Apple credential verification is unavailable')
+    saved_start.add_argument('--saved-contact-start', action='store_true',
+                             help='Start audio over the selected route from a saved contact on each endpoint')
     parser.add_argument('--registration-recovery', action='store_true',
                         help='Start a saved call on Local, then supply the Internet registration result during the call')
     credentials = parser.add_mutually_exclusive_group()
@@ -317,8 +319,8 @@ def main() -> int:
     if args.saved_group_start and (args.transport != 'local' or standalone):
         parser.error('--saved-group-start requires --transport local with the network audio test')
     if args.saved_contact_start:
-        if args.transport != 'webrtc' or standalone or args.cleanup_only:
-            parser.error('--saved-contact-start requires --transport webrtc with the network audio test')
+        if args.transport not in ('local', 'webrtc') or standalone or args.cleanup_only:
+            parser.error('--saved-contact-start requires --transport local or webrtc with the network audio test')
         if args.background_recovery is not None and not args.two_simulators:
             parser.error('Use --two-simulators for background recovery from a saved contact')
     if args.unanswered_internet:
