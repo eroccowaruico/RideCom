@@ -87,18 +87,23 @@ extension IntercomViewModel {
         return connectionState != .idle || isAudioReady || !authenticatedPeerIDs.isEmpty || localNetworkStatus != .idle
     }
 
+    var isCurrentCallSelected: Bool {
+        guard let activeGroupID else { return false }
+        return activeGroupID == selectedGroup?.id
+    }
+
     var presentedConnectionState: CallConnectionState {
-        guard selectedGroup?.id == activeGroupID else { return .idle }
+        guard isCurrentCallSelected else { return .idle }
         return connectionState
     }
 
     var presentedLocalNetworkStatus: LocalNetworkStatus {
-        guard selectedGroup?.id == activeGroupID else { return .idle }
+        guard isCurrentCallSelected else { return .idle }
         return localNetworkStatus
     }
 
     var hasPresentedAuthenticatedConnection: Bool {
-        guard selectedGroup?.id == activeGroupID else { return false }
+        guard isCurrentCallSelected else { return false }
         return !authenticatedPeerIDs.isEmpty
     }
 

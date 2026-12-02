@@ -105,6 +105,24 @@ struct StandardPresentationTests {
         #expect(AppTab.settings.available(in: .advanced) == .settings)
     }
 
+    @Test func anEmptySelectionDoesNotPresentUnscopedCallState() {
+        let harness = AppTestSupport.makeHarness()
+        let model = harness.viewModel
+        defer { model.disconnect() }
+        #expect(model.selectedGroup == nil && model.activeGroupID == nil)
+        model.connectionState = .internetConnected
+        model.localNetworkStatus = .connected
+        model.authenticatedPeerIDs = ["late-peer"]
+        model.isAudioPausedForDeviceChange = true
+
+        #expect(model.standardCallStatus == .chooseDestination)
+        #expect(model.presentedConnectionState == .idle)
+        #expect(model.presentedLocalNetworkStatus == .idle)
+        #expect(!model.hasPresentedAuthenticatedConnection && !model.canDisconnectCall)
+        #expect(model.callPresenceLabel == CallConnectionState.idle.label)
+        #expect(model.routeLabel == "Offline")
+    }
+
     @Test func simpleStatusSeparatesSelectionConnectionAndAudioReadiness() throws {
         let harness = AppTestSupport.makeHarness(); defer { harness.viewModel.disconnect() }
         #expect(harness.viewModel.standardCallStatus == .chooseDestination)

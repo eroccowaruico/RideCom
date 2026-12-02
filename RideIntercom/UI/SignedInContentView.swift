@@ -123,7 +123,7 @@ struct SignedInContentView: View {
 
     /// The accessory always returns to the live call, even after another destination was shown.
     private func openLiveCall() {
-        if viewModel.selectedGroup?.id != viewModel.activeGroupID {
+        if !viewModel.isCurrentCallSelected {
             viewModel.showLiveCall()
         }
         selectedTab = .call

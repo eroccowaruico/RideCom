@@ -81,8 +81,14 @@ struct CallActionTests {
         viewModel.selectGroup(second)
         #expect(viewModel.activeGroupID == first.id && viewModel.selectedGroup?.id == second.id)
         #expect(!viewModel.canDisconnectCall && viewModel.presentedConnectionState == .idle)
+        #expect(viewModel.presentedLocalNetworkStatus == .idle && !viewModel.hasPresentedAuthenticatedConnection)
+        #expect(viewModel.routeLabel == "Offline" && viewModel.standardCallStatus == .ready)
         #expect(viewModel.startCall(to: .group(first.id), accountAccessID: viewModel.accountAccessID))
         #expect(viewModel.activeGroupID == first.id)
+        #expect(viewModel.currentCallReference == reference)
+        viewModel.selectGroup(second, connectIfIdle: false)
+        viewModel.showLiveCall()
+        #expect(viewModel.canDisconnectCall && viewModel.standardCallStatus == .connecting)
         #expect(viewModel.currentCallReference == reference)
     }
 

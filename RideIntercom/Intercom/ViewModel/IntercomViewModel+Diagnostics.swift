@@ -10,11 +10,6 @@ import SoundIsolation
 import VADGate
 
 extension IntercomViewModel {
-    var isCurrentCallSelected: Bool {
-        guard let activeGroupID else { return false }
-        return activeGroupID == selectedGroup?.id
-    }
-
     var isInternetOnlyCall: Bool {
         if !availableCallRoutes.isEmpty { return availableCallRoutes == [.webRTC] }
         return enabledRTCTransportRoutes == [.webRTC]
@@ -28,7 +23,7 @@ extension IntercomViewModel {
     }
 
     var callPresenceLabel: String {
-        if selectedGroup?.id == activeGroupID, isAudioPausedForDeviceChange {
+        if isCurrentCallSelected, isAudioPausedForDeviceChange {
             return hasPresentedAuthenticatedConnection ? "Connected / Audio Paused" : String(localized: "Audio paused")
         }
         let connectionState = presentedConnectionState
@@ -43,11 +38,11 @@ extension IntercomViewModel {
     }
 
     var canDisconnectCall: Bool {
-        hasAnyActiveGroupConnection && selectedGroup?.id == activeGroupID
+        hasAnyActiveGroupConnection && isCurrentCallSelected
     }
 
     var routeLabel: String {
-        if selectedGroup?.id == activeGroupID, !availableCallRoutes.isEmpty {
+        if isCurrentCallSelected, !availableCallRoutes.isEmpty {
             let path = availableCallRoutes.contains(.multipeer)
                 ? (availableCallRoutes.contains(.webRTC) ? "Local + Internet / Relay" : "Local / Relay available")
                 : "Internet"

@@ -58,7 +58,7 @@ struct CallView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("directCallHelpLabel")
                 }
-                if viewModel.selectedGroup?.id == viewModel.activeGroupID {
+                if viewModel.isCurrentCallSelected {
                     if let notice = viewModel.connectivityNotice {
                         Label(notice, systemImage: "network")
                             .accessibilityIdentifier("connectivityNotice")
