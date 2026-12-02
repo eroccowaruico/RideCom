@@ -25,6 +25,13 @@ extension AudioE2ETests {
     @MainActor
     func testReceiveIsolationKeepsItsEffectWhenEnabledAgain() async throws {
         try await activateAudioSessionForTest(configuration: .init(prefersEchoCancelledInput: true))
+        for codec in [CodecIdentifier.pcm16, .mpeg4AACELD] {
+            try await verifyReceiveIsolation(codec: codec)
+        }
+    }
+
+    @MainActor
+    private func verifyReceiveIsolation(codec: CodecIdentifier) async throws {
         let engine = AVAudioEngine(), native = RenderedAudioProbe(recordsRenderClock: true)
         let output = SystemAudioOutputStreamBackend(engine: engine)
         try engine.mainMixerNode.installAudioTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, time in
@@ -38,7 +45,7 @@ extension AudioE2ETests {
             peerIDs: ["one", "two"])
 
         let frequencies = [600.0, 1100.0]
-        let feed = ReceiveIsolationPackets(pipeline: pipeline, frequencies: frequencies)
+        let feed = try ReceiveIsolationPackets(pipeline: pipeline, frequencies: frequencies, codec: codec)
         defer { feed.stop() }
         let changes = try await measureReceiveEffects(pipeline: pipeline, native: native, frequencies: frequencies)
         let renderClock = try XCTUnwrap(native.stopRecordingRenderClock())
@@ -47,16 +54,17 @@ extension AudioE2ETests {
         try verifyUnaffectedPeer(
             rendered: rendered, renderClock: renderClock, changes: changes, frequencies: frequencies
         )
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("receive-switches.wav")
+        let name = codec == .pcm16 ? "receive-switches" : "receive-switches-aac"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name + ".wav")
         defer { try? FileManager.default.removeItem(at: url) }
         try native.writeWAV(to: url, rendered: rendered)
         let audio = XCTAttachment(contentsOfFile: url)
-        audio.name = "receive-switches"; audio.lifetime = .keepAlways; add(audio)
+        audio.name = name; audio.lifetime = .keepAlways; add(audio)
         let trace = ReceiveSwitchTrace(
             switches: changes.peer, renderClock: renderClock, rate: rendered.rate, baseline: changes.baseline
         )
         let attachment = XCTAttachment(data: try JSONEncoder().encode(trace), uniformTypeIdentifier: "public.json")
-        attachment.name = "receive-switches-trace"; attachment.lifetime = .keepAlways; add(attachment)
+        attachment.name = name + "-trace"; attachment.lifetime = .keepAlways; add(attachment)
         for attempt in feed.rejected {
             XCTAssertTrue(changes.receiveMix.contains { $0.overlaps(attempt.start...attempt.end) },
                 "A peer effect change cannot reject received audio: \(attempt)")
@@ -81,6 +89,9 @@ extension AudioE2ETests {
             XCTAssertTrue(measured.passed, "\(measured.dictionary)")
             return try XCTUnwrap(measured.amplitudes.count == frequencies.count ? measured.amplitudes : nil)
         }
+        // Measure setting changes after the new codec stream reaches steady output.
+        // Keep the original settling time for every subsequent switch.
+        try await Task.sleep(for: .seconds(1))
         let baseline = try await steadyTones()
         var receiveMixChanges: [ClosedRange<TimeInterval>] = []
         var peerChanges: [ReceiveSwitchTrace.Switch] = []
@@ -168,15 +179,29 @@ private final class ReceiveIsolationPackets {
     var failures: [String] { delivery.failures.withLock { $0 } }
     var rejected: [(start: TimeInterval, end: TimeInterval)] { delivery.rejected.withLock { $0 } }
 
-    init(pipeline: AppAudioPipeline, frequencies: [Double]) {
-        let fixtures = zip(["one", "two"], frequencies).map { peer, frequency in
-            let samples = (0..<480).map { Float(0.12 * sin(Double($0) * 2 * .pi * frequency / 48_000)) }
-            return (PeerID(rawValue: peer), PCM16Codec.encode(samples))
-        }
+    init(pipeline: AppAudioPipeline, frequencies: [Double], codec: CodecIdentifier) throws {
         let format = RTCAudioFormat(sampleRate: 48_000, channelCount: 1)
+        // Encode before starting the clock that delivers packets. Both peers use
+        // independent native codec histories and keep sending during a setting change.
+        let fixtures = try zip(["one", "two"], frequencies).map { peer, frequency in
+            let samples = (0..<480).map { Float(0.12 * sin(Double($0) * 2 * .pi * frequency / 48_000)) }
+            let encoder = try StreamingCodecEncoder(configuration: .init(
+                codec: codec, format: .intercomMixer, aacELDv2Options: .init(bitRate: 48_000)
+            ))
+            let packets = try (0..<2400).map { index -> RTCAudioPacket? in
+                let frame = PCMFrame(sequenceNumber: UInt64(index), format: .intercomMixer,
+                                     capturedAt: Double(index) / 100, samples: samples)
+                return try encoder.encode(frame).map {
+                    RTCAudioPacket(sequenceNumber: $0.sequenceNumber, codec: .init(rawValue: $0.codec.rawValue),
+                                   format: format, capturedAt: $0.capturedAt, sampleCount: $0.sampleCount,
+                                   bitRate: $0.bitRate, payload: $0.payload)
+                }
+            }
+            return (PeerID(rawValue: peer), packets)
+        }
         queue = DispatchQueue(label: "receive-isolation-fixture", qos: .userInitiated)
         timer = DispatchSource.makeTimerSource(queue: queue)
-        let sequence = Mutex<UInt64>(0)
+        let sequence = Mutex(0)
         let delivery = self.delivery
         let start = DispatchTime.now() + .milliseconds(30)
         let captureOrigin = Double(start.uptimeNanoseconds) / 1e9
@@ -185,9 +210,9 @@ private final class ReceiveIsolationPackets {
                 defer { value += 1 }
                 return value
             }
-            for (peer, payload) in fixtures {
-                let packet = RTCAudioPacket(sequenceNumber: index, codec: .pcm16, format: format,
-                    capturedAt: captureOrigin + Double(index) / 100, sampleCount: 480, payload: payload)
+            for (peer, packets) in fixtures {
+                guard packets.indices.contains(index), var packet = packets[index] else { continue }
+                packet.capturedAt += captureOrigin
                 let arrival = ProcessInfo.processInfo.systemUptime
                 do {
                     _ = try pipeline.processReceivedAudioPacket(.init(peerID: peer, packet: packet))
