@@ -54,7 +54,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             }
             source.yield(.iceServers(ice.iceServers))
             source.yield(.connected)
-        } catch { await failStartup(error, generation: generation, step: String(localized: "ICE preparation")) }
+        } catch { await failStartup(error, generation: generation, step: "ICE preparation") }
     }
     public func disconnect() async { await disconnect(generation: UUID()) }
     private func disconnect(generation: UUID) async {
@@ -104,7 +104,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             source.yield(.answer(.init(kind: .answer, sdp: description.sdp), from: Self.sfuID))
             currentLease = lease
             startRenewing(request, generation: generation)
-        } catch { await failStartup(error, generation: generation, step: String(localized: "Call join")) }
+        } catch { await failStartup(error, generation: generation, step: "Call join") }
     }
 
     public func startPublishing() async {
@@ -120,7 +120,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             localChannels += result.channels
             source.yield(.dataChannels(localChannels))
             startSocket(request, id: sessionID, generation: generation)
-        } catch { await failStartup(error, generation: generation, step: String(localized: "Audio publishing")) }
+        } catch { await failStartup(error, generation: generation, step: "Audio publishing") }
     }
     public func sendApplicationData(_ message: ApplicationDataMessage, to peerID: PeerID?) async {
         guard peerID == nil, let socket else { return }
@@ -243,7 +243,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
 
     private func fail(_ error: Error, generation: UUID, step: String? = nil) async {
         guard self.generation == generation else { return }
-        let message = (error as? Failure)?.description ?? "Cloudflare connection failed"
+        let message = (error as? Failure)?.diagnosticDescription ?? "Cloudflare connection failed"
         switch (step, error) {
         case (_, Failure.deviceCredentialRejected):
             source.yield(.blocked(.deviceCredentialRejected))

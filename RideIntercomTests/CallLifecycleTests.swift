@@ -98,7 +98,8 @@ struct CallLifecycleTests {
             ? String(localized: "Internet calling could not verify this device.") : conflict
         #expect(testHarness.viewModel.connectivityNotice == expected)
         #expect(testHarness.viewModel.connectivityNotice?.contains("automatically") == false)
-        #expect(testHarness.viewModel.internetFailureDetail != nil)
+        let diagnostic = credentialRejected ? "Device credential rejected" : conflict
+        #expect(testHarness.viewModel.internetFailureDetail == diagnostic)
         testHarness.viewModel.disconnect()
         #expect(testHarness.viewModel.internetFailureDetail == nil)
     }

@@ -161,7 +161,7 @@ extension IntercomViewModel {
         internetCredentialState = .missing
         internetCheckGeneration = UUID()
         isCheckingInternet = false
-        internetCheckMessage = InternetTransportFailure.blocked(.deviceCredentialRejected).detail
+        internetCheckMessage = InternetTransportFailure.blocked(.deviceCredentialRejected).notice
         callSession.updateInternetConfiguration(nil, preservingCall: true)
         if var call = automaticInternetEnrollment.startedCall, isCurrentEnrollmentCall(call) {
             call.replacesRejectedCredential = true

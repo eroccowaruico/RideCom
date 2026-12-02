@@ -12,24 +12,25 @@ enum InternetTransportFailure {
     case blocked(RTC.ConnectionBlockReason)
     case retrying(String)
 
-    var detail: String {
+    var diagnosticDetail: String {
         switch self {
         case .blocked(.manualRecovery(let reason)), .retrying(let reason): reason
-        case .blocked(.deviceCredentialRejected):
-            String(localized: "Internet calling could not verify this device.")
+        case .blocked(.deviceCredentialRejected): "Device credential rejected"
         }
     }
 
     var notice: String {
         switch self {
-        case .blocked: detail
+        case .blocked(.manualRecovery(let reason)): reason
+        case .blocked(.deviceCredentialRejected):
+            String(localized: "Internet calling could not verify this device.")
         case .retrying: "Internet is unavailable. Retrying automatically; reachable riders stay connected."
         }
     }
 }
 
 extension IntercomViewModel {
-    var internetFailureDetail: String? { internetTransportFailure?.detail }
+    var internetFailureDetail: String? { internetTransportFailure?.diagnosticDetail }
 
     func broadcastControl(_ message: ControlMessage) {
         callSession.sendControl(message)

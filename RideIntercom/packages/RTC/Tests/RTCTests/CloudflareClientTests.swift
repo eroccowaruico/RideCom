@@ -62,11 +62,11 @@ struct CloudflareClientTests {
         }
         switch (code, stage) {
         case ("call_service_paused", _):
-            #expect(message == String(localized: "Internet calling is paused."))
+            #expect(message == "Internet calling is paused.")
         case (_, "ice"):
-            #expect(message == "\(String(localized: "ICE preparation")) · HTTP 503")
+            #expect(message == "ICE preparation · HTTP 503")
         default:
-            #expect(message == "\(String(localized: "Call join")) · HTTP 503")
+            #expect(message == "Call join · HTTP 503")
         }
         #expect(!message.contains("private-upstream-message"))
         #expect(SFUHTTPStub.requests.last?.httpMethod == "DELETE")

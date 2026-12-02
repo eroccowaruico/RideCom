@@ -24,8 +24,12 @@ extension CloudflareRealtimeSignalingClient {
             }
         }
 
-        var errorDescription: String? { description }
-        var description: String {
+        var errorDescription: String? {
+            if case .servicePaused = self { return String(localized: "Internet calling is paused.") }
+            return diagnosticDescription
+        }
+
+        var diagnosticDescription: String {
             switch self {
             case .invalidConfiguration: "A secure Worker URL and device token are required"
             case .invalidResponse: "Invalid Cloudflare response"
@@ -33,7 +37,7 @@ extension CloudflareRealtimeSignalingClient {
                 "This account already has an Internet call. End the existing call, then try again. "
                     + "If the other device lost its connection, wait for that call to expire."
             case .peerSnapshotChanged: "Cloudflare peer snapshot changed"
-            case .servicePaused: String(localized: "Internet calling is paused.")
+            case .servicePaused: "Internet calling is paused."
             case .deviceCredentialRejected: "Device credential rejected"
             case .rateLimited: "Cloudflare Worker rejected request (HTTP 429)"
             case .http(let code): "Cloudflare Worker rejected request (HTTP \(code))"

@@ -53,7 +53,7 @@ struct DiagnosticsNetworkView: View {
         return GroupBox {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
                 if kind == .webRTC, let failure = viewModel.internetFailureDetail {
-                    DiagnosticsValueRow(String(localized: "Connection failure"), value: failure, warns: true)
+                    DiagnosticsValueRow("Connection failure", value: failure, warns: true)
                         .accessibilityIdentifier("diagnosticsNetworkInternetFailure")
                 }
                 DiagnosticsValueRow("Observed peers", value: observedPeers)
