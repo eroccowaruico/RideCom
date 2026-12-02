@@ -235,6 +235,7 @@ class ValidationTests(unittest.TestCase):
         suite = 'RideIntercomTests/FiniteAudioCheckDeliveryTests'
         cases = [
             ('RideIntercomUITests/DesignSystemDiagnosticsUITests/testTXShowsLiveIsolationWithEffectsClosed', True),
+            ('RideIntercomUITests/RideIntercomUITests/testReceiveMixShowsLiveIsolationAcrossCallSettings', True),
             (suite, True),
             (suite + '/nativeRecordingCheckUsesThePreparedGraphForTwoCycles()', True),
             (suite + '/nativeCallCaptureContinuesAfterPipelinePreparationAndRestart()', True),

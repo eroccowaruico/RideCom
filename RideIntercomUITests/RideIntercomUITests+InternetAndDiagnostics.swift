@@ -95,6 +95,41 @@ extension RideIntercomUITests {
         XCTAssertTrue(waitForVisibleRoot(in: app))
     }
 
+    #if os(iOS)
+    @MainActor
+    @objc
+    func testReceiveMixShowsLiveIsolationAcrossCallSettings() {
+        createTalkGroupAndOpenCall(handlesMicrophonePrompt: true)
+        let isolation = app.switches["masterVoiceIsolationToggle"].firstMatch
+        XCTAssertTrue(isolation.waitForExistence(timeout: 3))
+        XCTAssertEqual(isolation.value as? String, "Bypassed")
+        verifyReceiveMixIsolation("Off · bypassed")
+
+        for (setting, state) in [("Enabled", "On · active"), ("Bypassed", "Off · bypassed")] {
+            app.openCurrentCall()
+            for _ in 0..<4 where !isolation.isHittable { app.swipeUp() }
+            XCTAssertTrue(isolation.isHittable)
+            isolation.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertEqual(isolation.value as? String, setting)
+            verifyReceiveMixIsolation(state)
+            attachScreen("Live receive master isolation \(state)")
+        }
+    }
+
+    private func verifyReceiveMixIsolation(_ state: String) {
+        openDiagnosticsTab()
+        selectDiagnosticsPage("RX")
+        let row = app.descendants(matching: .any)["receive-pipeline-master-bus-step-summary"].firstMatch
+        let scroll = app.descendants(matching: .any)["diagnosticsScrollView"].firstMatch
+        for _ in 0..<6 where !row.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(row.isHittable)
+        let applied = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS %@", "Voice Isolation \(state)"), object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 15), .completed, row.debugDescription)
+        XCTAssertEqual(app.buttons["callAccessoryOpenButton"].firstMatch.label, "Talk Group, Connecting")
+    }
+    #endif
+
     func openInternetSettings() {
         openSettingsTab()
         let configure = app.buttons["configureInternetConnection"]

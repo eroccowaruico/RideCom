@@ -647,6 +647,7 @@ SIMULATOR_AUDIO_TESTS = [
     'RideIntercomUITests/RideIntercomUITests/testPhoneAudioCheckRecordsAndPlaysFromSettings',
     'RideIntercomUITests/BackgroundCallLifecycleUITests',
     'RideIntercomUITests/DesignSystemDiagnosticsUITests/testTXShowsLiveIsolationWithEffectsClosed',
+    'RideIntercomUITests/RideIntercomUITests/testReceiveMixShowsLiveIsolationAcrossCallSettings',
 ]
 
 
