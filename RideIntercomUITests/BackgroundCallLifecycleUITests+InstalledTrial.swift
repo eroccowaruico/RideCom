@@ -120,6 +120,47 @@ extension BackgroundCallLifecycleUITests {
             FileHandle.standardOutput.write(Data(line.utf8))
         }
         XCTAssertTrue(rxTab.isSelected)
+        verifyPairedPeerIsolation(in: app)
+    }
+
+    @MainActor
+    private func verifyPairedPeerIsolation(in app: XCUIApplication) {
+        verifyPeerIsolationDiagnosis("Off · bypassed", in: app)
+        let toggle = app.switches["Isolate Voice From Audio E2E b"].firstMatch
+        let receiveMix = app.switches["masterVoiceIsolationToggle"].firstMatch
+        for (previous, setting, state) in [
+            ("Bypassed", "Enabled", "On · active"), ("Enabled", "Bypassed", "Off · bypassed")
+        ] {
+            app.openCurrentCall()
+            XCTAssertTrue(receiveMix.waitForExistence(timeout: 3))
+            XCTAssertEqual(receiveMix.value as? String, "Bypassed")
+            for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+            XCTAssertTrue(toggle.isHittable)
+            XCTAssertEqual(toggle.value as? String, previous)
+            toggle.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertEqual(toggle.value as? String, setting)
+
+            app.openDiagnosticsTab()
+            let rxTab = app.segmentedControls["diagnosticsPagePicker"].buttons["RX"].firstMatch
+            if !rxTab.isSelected { rxTab.tap() }
+            verifyPeerIsolationDiagnosis(state, in: app)
+        }
+    }
+
+    @MainActor
+    private func verifyPeerIsolationDiagnosis(_ state: String, in app: XCUIApplication) {
+        let details = app.descendants(matching: .any)["diagnosticsReceiveDetails"].firstMatch
+        let peer = details.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Audio E2E b, ")).firstMatch
+        let applied = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "Voice Isolation \(state)"), object: peer)
+        XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 5), .completed, details.debugDescription)
+        let offline = details.buttons["Inviter, Offline, Voice Isolation Off · Not measured"].firstMatch
+        XCTAssertTrue(offline.exists, details.debugDescription)
+
+        let rtc = app.descendants(matching: .any)["receive-pipeline-rtc-step"].firstMatch
+        XCTAssertTrue((rtc.value as? String)?.contains("1 authenticated") == true, rtc.debugDescription)
+        let mix = app.descendants(matching: .any)["receive-pipeline-master-bus-step-summary"].firstMatch
+        XCTAssertTrue((mix.value as? String)?.contains("Voice Isolation Off · bypassed") == true, mix.debugDescription)
     }
 
     @MainActor

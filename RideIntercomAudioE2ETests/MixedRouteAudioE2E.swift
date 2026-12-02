@@ -367,7 +367,7 @@ private extension MixedRouteObservation {
                 ["stage": $0.title, "state": $0.state.statusText, "detail": $0.detail]
             },
             "receive": receive.map { ["stage": $0.title, "state": $0.state.statusText, "detail": $0.detail] },
-            "lastReceiptAt": input.lastReceivedAudioAt as Any? ?? NSNull(),
+            "lastReceiptAt": input.rtcReceiptTimes.latest as Any? ?? NSNull(),
             "lastPCMAt": input.receiveDecodeCounts.lastPCMAt as Any? ?? NSNull(),
             "lastAudibleAt": input.lastNativeAudibleOutputAt as Any? ?? NSNull()
         ]
