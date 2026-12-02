@@ -172,8 +172,8 @@ def tests_passed(text: str) -> bool:
 
 
 # The iPhone stage runs the App tests and then every UI test one at a time on one Simulator;
-# 61 UI tests alone took 4307 s (2026-11-17), so the general stage limit cannot hold it.
-IOS_TESTS_SECONDS = 7200
+# The 141-case iPhone UI run took 8483.494 seconds on 2026-12-02.
+IOS_TESTS_SECONDS = 10800
 
 
 def ios_tests_timeout(environment: Mapping[str, str]) -> int | None:

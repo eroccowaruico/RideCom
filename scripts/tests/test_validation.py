@@ -73,7 +73,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_iphone_test_stage_has_its_own_limit_unless_one_is_requested(self) -> None:
         self.assertEqual(self.module.ios_tests_timeout({}), self.module.IOS_TESTS_SECONDS)
-        self.assertGreater(self.module.IOS_TESTS_SECONDS, 4307)
+        self.assertGreater(self.module.IOS_TESTS_SECONDS, 8484)
         self.assertIsNone(self.module.ios_tests_timeout({'VALIDATION_TIMEOUT_SECONDS': '600'}))
 
     def test_explicit_iphone_ui_target_keeps_the_full_suite_timeout(self) -> None:
