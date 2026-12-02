@@ -30,6 +30,7 @@ enum InternetTransportFailure {
 }
 
 extension IntercomViewModel {
+    var availableCallRoutes: Set<RTC.RouteKind> { reportedAvailableCallRoutes ?? [] }
     var internetFailureDetail: String? { internetTransportFailure?.diagnosticDetail }
 
     func broadcastControl(_ message: ControlMessage) {
@@ -111,7 +112,7 @@ extension IntercomViewModel {
 
     private func handleCallRoutesChanged(_ snapshot: RTC.ActiveRouteSnapshot) {
         let newlyAvailable = snapshot.availableRoutes.subtracting(availableCallRoutes)
-        availableCallRoutes = snapshot.availableRoutes
+        reportedAvailableCallRoutes = snapshot.availableRoutes
         if !authenticatedPeerIDs.isEmpty {
             connectionState = routeConnectionState(isConnected: true)
         } else if connectionState == .localConnecting || connectionState == .internetConnecting {
@@ -178,6 +179,7 @@ extension IntercomViewModel {
         automaticInternetEnrollment.startedCall = nil
         callSession.onEvent = nil
         callDisconnectDeadline = nil
+        reportedAvailableCallRoutes = nil
         networkDiagnostics = nil
         callTicker.stop()
         connectedPeerIDs = []

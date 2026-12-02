@@ -111,7 +111,7 @@ final class IntercomViewModel {
     var isAudioPausedForDeviceChange = false
     var audioRouteNotice: String?
     var internetTransportFailure: InternetTransportFailure?
-    var availableCallRoutes: Set<RTC.RouteKind> = []
+    var reportedAvailableCallRoutes: Set<RTC.RouteKind>?
     var selectedInputPort: AudioPortInfo = .systemDefault
     var selectedOutputPort: AudioPortInfo = .systemDefault
     var audioSessionProfile = IntercomViewModel.defaultAudioSessionProfile

@@ -9,10 +9,7 @@ struct DiagnosticsNetworkView: View {
     var body: some View {
         let report = viewModel.networkDiagnostics
         VStack(alignment: .leading, spacing: AppSpacing.large) {
-            Text(
-                report == nil && viewModel.internetFailureDetail == nil
-                    ? "Not measured. Connect to a group to collect network diagnostics." : "Network diagnostics"
-            )
+            Text(verbatim: summaryText)
                 .accessibilityIdentifier("networkDiagnosticsSummary")
             if let report {
                 DiagnosticsValueRow(
@@ -31,6 +28,15 @@ struct DiagnosticsNetworkView: View {
             )
                 .font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    var summaryText: String {
+        let showingCurrentCall = viewModel.hasAnyActiveGroupConnection
+            && viewModel.selectedGroup?.id == viewModel.activeGroupID
+        if showingCurrentCall || viewModel.networkDiagnostics != nil || viewModel.internetFailureDetail != nil {
+            return "Network diagnostics"
+        }
+        return "Not measured. Connect to a group to collect network diagnostics."
     }
 
     private func updated(_ report: RTCNetworkDiagnostics?) -> String? {
@@ -56,6 +62,8 @@ struct DiagnosticsNetworkView: View {
                     DiagnosticsValueRow("Connection failure", value: failure, warns: true)
                         .accessibilityIdentifier("diagnosticsNetworkInternetFailure")
                 }
+                DiagnosticsValueRow("Availability", value: availability(for: kind))
+                    .accessibilityIdentifier("\(cardID)Availability")
                 DiagnosticsValueRow("Observed peers", value: observedPeers)
                     .accessibilityIdentifier("\(cardID)ObservedPeers")
                 DiagnosticsValueRow(
@@ -87,6 +95,12 @@ struct DiagnosticsNetworkView: View {
             DiagnosticsCardHeader(kind == .webRTC ? "Internet" : "Local", trailing: updated(report))
         }
         .accessibilityIdentifier(cardID)
+    }
+
+    func availability(for kind: RouteKind) -> String {
+        guard let current = viewModel.activeGroupID, viewModel.selectedGroup?.id == current,
+              let available = viewModel.reportedAvailableCallRoutes else { return "Not measured" }
+        return available.contains(kind) ? "Available" : "Unavailable"
     }
 
     /// The last authenticated reception per peer: who, how, and the hops as short ids.

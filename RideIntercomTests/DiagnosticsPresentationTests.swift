@@ -33,6 +33,8 @@ struct DiagnosticsPresentationTests {
         drops.overflow = 7
         drops.expired = 12
         model.lastRouteMetrics = .init(route: .webRTC, jitter: 0.006)
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .multipeer, mediaRoute: .multipeer,
+            availableRoutes: [.multipeer], isHandoverInProgress: false)))
         model.handleTransportEvent(.serviceError("Audio publishing · HTTP 502"))
         model.networkDiagnostics = .init(generatedAt: now - 20,
                 routes: [.init(route: .webRTC, statistics: internet, eventDrops: ["transport": drops])],

@@ -313,7 +313,6 @@ extension IntercomViewModel {
         audioOutputRenderer = nativeAudioOutputRenderer
         if wasUsingWatchAudio { applyEffectiveInputMute() }
         callSession.disconnect()
-        availableCallRoutes = []
         internetTransportFailure = nil
         audioRouteNotice = nil
         isAudioPausedForDeviceChange = false

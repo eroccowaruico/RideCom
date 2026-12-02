@@ -140,8 +140,55 @@ extension AppTests.DiagnosticsTests {
         model.handleTransportEvent(.networkDiagnostics(older))
         #expect(model.networkDiagnostics == older)
         #expect(model.networkDiagnostics?.observedPeerCount(on: .multipeer) == nil)
-        model.disconnect()
+        model.selectGroup(IntercomSeedData.recentGroups[0])
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .webRTC, mediaRoute: .webRTC,
+            availableRoutes: [.webRTC], isHandoverInProgress: false)))
+        #expect(model.availableCallRoutes == [.webRTC])
+        model.handleTransportEvent(.disconnected)
+        #expect(model.availableCallRoutes.isEmpty)
         #expect(model.networkDiagnostics == nil)
+    }
+
+    @Test func networkAvailabilityUsesOnlyTheSelectedCallReport() {
+        let model = AppTestSupport.makeHarness().viewModel
+        let first = IntercomSeedData.recentGroups[0], second = IntercomSeedData.recentGroups[1]
+        let network = DiagnosticsNetworkView(viewModel: model)
+
+        #expect(network.availability(for: .multipeer) == "Not measured")
+        #expect(network.summaryText.contains("Connect to a group"))
+        model.selectGroup(first)
+        #expect(network.availability(for: .webRTC) == "Not measured")
+        #expect(network.summaryText == "Network diagnostics")
+
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .multipeer, mediaRoute: .multipeer,
+            availableRoutes: [.multipeer, .webRTC], isHandoverInProgress: false)))
+        #expect(network.availability(for: .multipeer) == "Available")
+        #expect(network.availability(for: .webRTC) == "Available")
+        #expect(model.networkDiagnostics == nil)
+
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .multipeer, mediaRoute: .multipeer,
+            availableRoutes: [.multipeer], isHandoverInProgress: false)))
+        #expect(network.availability(for: .multipeer) == "Available")
+        #expect(network.availability(for: .webRTC) == "Unavailable")
+
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: nil, mediaRoute: nil,
+            availableRoutes: [], isHandoverInProgress: true)))
+        #expect(network.availability(for: .multipeer) == "Unavailable")
+        #expect(network.availability(for: .webRTC) == "Unavailable")
+
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .webRTC, mediaRoute: .webRTC,
+            availableRoutes: [.webRTC], isHandoverInProgress: false)))
+        #expect(network.availability(for: .multipeer) == "Unavailable")
+        #expect(network.availability(for: .webRTC) == "Available")
+        model.selectGroup(second, connectIfIdle: false)
+        #expect(model.activeGroupID == first.id)
+        #expect(network.availability(for: .webRTC) == "Not measured")
+        model.selectGroup(first, connectIfIdle: false)
+        #expect(network.availability(for: .webRTC) == "Available")
+        model.disconnect()
+        model.selectGroup(second)
+        #expect(network.availability(for: .webRTC) == "Not measured")
+        model.disconnect()
     }
 
     @Test func verdictNamesTheFirstStoppedThenWaitingStageWithItsReason() {

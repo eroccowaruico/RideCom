@@ -266,9 +266,10 @@ ViewModelは、Internetの失敗理由と手動復帰・自動再試行の区分
 
 | 表示 | identifier | 意味 |
 |---|---|---|
-| Network | `networkDiagnosticsSummary` | RTCNetworkDiagnosticsの表示。計測処理はRTC/native側が所有 |
+| Network | `networkDiagnosticsSummary` | 経路の診断。計測はRTC/native側が行う。現在の通話を表示中は、計測を受け取る前も新しい通話の接続を促さない |
 | Local / Internet | `diagnosticsNetworkLocal`／`diagnosticsNetworkInternet` | 経路ごとに観測結果をまとめるカード |
 | Connection failure | `diagnosticsNetworkInternetFailure` | Internetカードの先頭に、ViewModelの `internetFailureDetail` がある間だけ表示。端末の言語にかかわらず、見出しと理由を英語で表示する。一般の失敗では処理名（`ICE preparation`、`Call join`、`Audio publishing`）にHTTP状態などの理由を続ける。端末資格が拒否された場合は `Device credential rejected`。経路が復帰するか通話を開始し直す・終了すると表示を消す |
+| Availability | `diagnosticsNetworkLocalAvailability`／`diagnosticsNetworkInternetAvailability` | 現在の通話を選択中なら、RTCの最新の経路報告に利用可能として含まれる経路を `Available`、含まれない経路を `Unavailable` と表示する。現在の通話がない、別の通話を選択中、報告がない場合は `Not measured`。通話が終わるか切り替わると報告を消去する。音声の送出受付はTXのRTC、最後に観測した受信経路はPathsで読む |
 | Observed peers | `diagnosticsNetworkLocalObservedPeers`／`diagnosticsNetworkInternetObservedPeers` | Pathsと同じ報告から、最後に認証済みの受信を観測した相手を経路ごとに数える。経路が報告され、該当する相手がいなければ `0`。経路と相手のいずれも報告されなければ `Not measured`。Pathsの観測時刻と合わせて読む |
 | RTT / Send queue | 経路カード | ICE transport RTTをms、DataChannel送信待ちをBで表示する。未取得は `Not measured` |
 | Loss / Jitter | 経路カード | Lossを%・Jitterをmsで別々に表示する。未取得は各項目で `Not measured` |
