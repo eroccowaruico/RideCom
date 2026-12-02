@@ -153,7 +153,11 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 
 ## 受信 effect chain 表示
 
-受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。effect の default 値や stage 配列を持たない。peer 側は全体で 1 つの共有 Peer FX 行にまとめず、参加者内訳の各参加者にstageの要約（`effectSummary`）として表示する。stage別のchipと識別子は持たない。TX Bus EffectsとMaster FXの共通表示は、幅に応じてstage名と状態を縦に並べ、アクセシビリティ文字サイズではstageを1列にする。 音声の準備後は、TXとRXのエフェクトの要約をBlocked、Waiting、Passing、Idleの優先順で決める。該当する段がなければIdleとする。音声の準備前はIdle。個々の段には処理の実状態を示す。
+受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。effect の default 値や stage 配列を持たない。peer 側は全体で 1 つの共有 Peer FX 行にまとめず、参加者内訳の各参加者にstageの要約（`effectSummary`）として表示する。stage別のchipと識別子は持たない。TX Bus EffectsとMaster FXの共通表示は、幅に応じてstage名と状態を縦に並べ、アクセシビリティ文字サイズではstageを1列にする。
+
+音声の準備後は、TXとRXのエフェクトを同じ規則で要約する。状態はBlocked、Waiting、Passing、Idleの優先順とし、該当する段がなければIdleとする。現行のエフェクトの利用不能と待機はWaiting、動作中はPassing、バイパスと停止中はIdleに対応する。現行の要約にはWaiting、Passing、Idleが現れる。個別の段にBlockedが加わる場合は最優先にする。
+
+要約の説明には段数を添え、登録順で最初の`unavailable`または`waiting`の段の短い名前と説明を使う。該当する段がなければ最後の段を使い、段が0件なら`No effects`と表示する。音声の準備前は状態をIdle、説明を`Not available`とする。個々の段には処理の実状態を示す。
 
 | chain | stage | accessibilityIdentifier | package | 表示する状態 |
 |---|---|---|---|---|
@@ -193,7 +197,11 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 | decode 表示 | 参加者内訳のDecodeは、自端末でその相手のPCMを得たときの形式と経過秒を表示する。観測がない間は `Not measured` |
 | RTC 接続と受信 | 参加者内訳のRTC RXに `GroupMember.connectionState`、`GroupMember.authenticationState`、経路、その相手の受信状態を並べる |
 
-相手別のRTC RXは、選択中の通話で認証済みの相手から音声パケットを受け取った時刻を使う。無音や復号に失敗したパケットも受信に含める。直近2秒以内はPassingと `Audio received`、2秒超はWaitingと `Audio RX idle`。受信時刻があれば `Last receipt` と経過秒を添える。未観測はWaitingと `Audio RX not measured`。音声の準備前はIdleと `Media Idle`。参加者が認証済みの一覧から外れた時点で、その人の時刻を消す。切断、メンバーからの除外、認証状態の更新、接続全体の再試行も同じ規則に従う。音声の停止や再構築では、認証済みの相手が残っていても全員分を消す。
+相手別のRTC RXは、選択中の通話で認証済みの相手から音声パケットを受け取った時刻を使う。無音や復号に失敗したパケットも受信に含める。直近2秒以内はPassingと `Audio received`、2秒超はWaitingと `Audio RX idle`。受信時刻があれば `Last receipt` と経過秒を添える。未観測はWaitingと `Audio RX not measured`。音声の準備前はIdleと `Media Idle`。参加者が認証済みの一覧から外れた時点で、その人の時刻を消す。切断、メンバーからの除外、認証状態の更新、接続全体の再試行も同じ規則に従う。
+
+相手別の記録とRTC RX全体の最終受信時刻には、自端末でパケットを受け取った時刻を使う。音声処理を続けている間は、相手の認証解除や接続全体の再試行で相手別の時刻を消しても、全体の時刻を保つ。音声の停止・再構築、または診断用の音声カウンターをリセットしたときに、全体と相手別の時刻をすべて消す。
+
+例えば、認証済みの相手Aから無音、続けて相手Bから復号に失敗する音声を受け取ると、全体にはBの受信時刻を記録する。Bだけが外れるとBの時刻を消し、Aの時刻と全体の時刻を保つ。音声処理を続けたまま接続全体を再試行すると、相手別は全員分が未観測になる。再認証後の最初のパケットからその相手の記録が始まる。音声を停止すると全体も未観測になる。
 
 ## 現在状態一覧
 
