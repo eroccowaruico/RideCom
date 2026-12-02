@@ -7,12 +7,17 @@ struct LocalMicrophoneHeaderControl: View {
     var canControlMicrophone = true
     let onToggleMute: () -> Void
 
+    private var microphoneStateLabel: String {
+        guard canControlMicrophone else { return "Control the microphone on your Watch" }
+        return isMuted ? "Muted" : "Unmuted"
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: AppSpacing.extraLarge) {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
                 HStack(alignment: .firstTextBaseline, spacing: AppSpacing.medium) {
                     Label {
-                        Text("Input")
+                        Text(verbatim: "Input")
                             .font(AppTypography.subheadlineStrong)
                             .foregroundStyle(AppColorPalette.textPrimary)
                     } icon: {
@@ -20,7 +25,7 @@ struct LocalMicrophoneHeaderControl: View {
                             .foregroundStyle(isMuted ? AppColorPalette.danger : AppColorPalette.textSecondary)
                     }
 
-                    Text(!canControlMicrophone ? "Control the microphone on your Watch" : isMuted ? "Muted" : "Unmuted")
+                    Text(verbatim: microphoneStateLabel)
                         .font(AppTypography.captionStrongMono)
                         .foregroundStyle(AppColorPalette.textPrimary)
                         .accessibilityIdentifier("localMicrophoneStateLabel")
@@ -42,19 +47,15 @@ struct LocalMicrophoneHeaderControl: View {
                 }
                 .appSecondaryButtonStyle()
                 .modifier(AdvancedSelectedControlStyle(isSelected: isMuted, tint: AppColorPalette.danger))
-                .accessibilityLabel("Mute")
-                .accessibilityValue(
-                    !canControlMicrophone ? "Control the microphone on your Watch" : isMuted ? "Muted" : "Unmuted"
-                )
+                .accessibilityLabel(Text(verbatim: "Mute"))
+                .accessibilityValue(Text(verbatim: microphoneStateLabel))
                 .accessibilityAddTraits(isMuted ? .isSelected : [])
                 .accessibilityIdentifier("localMicrophoneMuteButton")
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Your microphone")
-        .accessibilityValue(
-            !canControlMicrophone ? "Control the microphone on your Watch" : isMuted ? "Muted" : "Unmuted"
-        )
+        .accessibilityValue(Text(verbatim: microphoneStateLabel))
         .accessibilityIdentifier("localMicrophoneHeaderControl")
     }
 }
@@ -112,9 +113,13 @@ struct RemoteParticipantRowView: View {
 
     private var participantMeter: some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
-            Label("Input", systemImage: member.isMuted ? "mic.slash.fill" : "mic.fill")
-                .font(AppTypography.captionStrong)
-                .foregroundStyle(member.isMuted ? AppColorPalette.danger : AppColorPalette.textSecondary)
+            Label {
+                Text(verbatim: "Input")
+            } icon: {
+                Image(systemName: member.isMuted ? "mic.slash.fill" : "mic.fill")
+            }
+            .font(AppTypography.captionStrong)
+            .foregroundStyle(member.isMuted ? AppColorPalette.danger : AppColorPalette.textSecondary)
 
             VoiceMeterView(
                 level: member.isMuted ? 0 : member.voiceLevel,
@@ -129,9 +134,13 @@ struct RemoteParticipantRowView: View {
     private var participantOutputControls: some View {
         VStack(alignment: .leading, spacing: AppSpacing.small) {
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
-                Label("Output", systemImage: "speaker.wave.2.fill")
-                    .font(AppTypography.captionStrong)
-                    .foregroundStyle(AppColorPalette.textSecondary)
+                Label {
+                    Text(verbatim: "Output")
+                } icon: {
+                    Image(systemName: "speaker.wave.2.fill")
+                }
+                .font(AppTypography.captionStrong)
+                .foregroundStyle(AppColorPalette.textSecondary)
 
                 Text(participantOutputPercentLabel)
                     .font(AppTypography.caption2Mono)

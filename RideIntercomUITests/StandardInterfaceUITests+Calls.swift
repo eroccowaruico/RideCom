@@ -5,6 +5,7 @@ extension StandardInterfaceUITests {
     @MainActor
     @objc
     func testDirectCallHidesMembersAcrossReopeningAndLayoutSwitch() throws {
+        XCUIApplication().resetAuthorizationStatus(for: .microphone)
         launch()
         let suffix = String(UUID().uuidString.prefix(6))
         let peerName = "Direct " + suffix
@@ -17,6 +18,7 @@ extension StandardInterfaceUITests {
         let row = inviterRows(peerName).firstMatch
         XCTAssertTrue(row.exists)
         row.tap()
+        allowDirectCallMicrophone()
         assertDirectCallHasNoMembers(peerName)
         let receiveIsolation = app.switches.matching(NSPredicate(format: "identifier == %@ OR label == %@",
             "standardReceiveVoiceIsolationToggle", "Voice Isolation")).firstMatch
@@ -99,6 +101,7 @@ extension StandardInterfaceUITests {
     @MainActor
     @objc
     func testJapaneseDirectCallKeepsAdvancedIsolationLabelsInEnglish() throws {
+        XCUIApplication().resetAuthorizationStatus(for: .microphone)
         launch(japanese: true)
         let suffix = String(UUID().uuidString.prefix(6))
         let peerName = "Direct " + suffix
@@ -113,6 +116,7 @@ extension StandardInterfaceUITests {
         let person = inviterRows(peerName).firstMatch
         XCTAssertTrue(person.waitForExistence(timeout: 5))
         person.tap()
+        allowDirectCallMicrophone()
         let receive = app.switches["standardReceiveVoiceIsolationToggle"].firstMatch
         XCTAssertTrue(receive.waitForExistence(timeout: 5))
         XCTAssertEqual(receive.label, "相手の声を分離")
@@ -122,12 +126,32 @@ extension StandardInterfaceUITests {
         let allVoiceIsolation = app.switches["masterVoiceIsolationToggle"].firstMatch
         XCTAssertTrue(allVoiceIsolation.waitForExistence(timeout: 5))
         XCTAssertEqual(allVoiceIsolation.label, "Isolate All Received Voices")
+        XCTAssertEqual(app.staticTexts["directCallHelpLabel"].firstMatch.label, "Individual call")
+        XCTAssertTrue(app.staticTexts["Input"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Output"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["入力"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["出力"].firstMatch.exists)
+        let state = app.staticTexts["localMicrophoneStateLabel"].firstMatch
+        let mute = app.buttons["localMicrophoneMuteButton"].firstMatch
+        XCTAssertEqual(state.label, "Unmuted")
+        mute.tap()
+        XCTAssertEqual(state.label, "Muted")
+        mute.tap()
+        screenshot("Advanced direct call labels in Japanese")
         let peer = app.switches["participantVoiceIsolationToggle0"].firstMatch
         for _ in 0..<4 where !peer.isHittable { app.swipeUp() }
         XCTAssertTrue(peer.isHittable, app.debugDescription)
         XCTAssertEqual(peer.label, "Isolate Voice From \(peerName)")
         XCTAssertTrue(peer.staticTexts["Isolate This Voice"].exists)
         screenshot("English Advanced receive controls in Japanese")
+    }
+
+    @MainActor private func allowDirectCallMicrophone() {
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .alerts["kTCCServiceMicrophone-alert"].firstMatch
+            .buttons["kTCCServiceMicrophone-allow-button"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 8))
+        allow.tap()
     }
 
     @MainActor private func assertDirectCallHasNoMembers(_ name: String) {

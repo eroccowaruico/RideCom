@@ -53,7 +53,7 @@ struct CallView: View {
                 CallAppleEnrollmentButton(viewModel: viewModel)
                 if viewModel.selectedGroup?.kind == .direct {
                     // Deleting the person deletes this call, so there is no "removed user" state to show.
-                    Text("Individual call")
+                    Text(verbatim: "Individual call")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("directCallHelpLabel")
@@ -213,10 +213,14 @@ extension CallView {
             HStack(alignment: .center, spacing: AppSpacing.extraLarge) {
                 VStack(alignment: .leading, spacing: AppSpacing.small) {
                     HStack(alignment: .firstTextBaseline, spacing: AppSpacing.small) {
-                        Label("Output", systemImage: "speaker.wave.2.fill")
-                            .font(AppTypography.captionStrong)
-                            .foregroundStyle(
-                                viewModel.isOutputMuted ? AppColorPalette.danger : AppColorPalette.textSecondary)
+                        Label {
+                            Text(verbatim: "Output")
+                        } icon: {
+                            Image(systemName: "speaker.wave.2.fill")
+                        }
+                        .font(AppTypography.captionStrong)
+                        .foregroundStyle(
+                            viewModel.isOutputMuted ? AppColorPalette.danger : AppColorPalette.textSecondary)
 
                         if showsDuckingStatusIcon {
                             Image(systemName: "waveform")

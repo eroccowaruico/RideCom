@@ -648,6 +648,8 @@ SIMULATOR_AUDIO_TESTS = [
     'RideIntercomUITests/BackgroundCallLifecycleUITests',
     'RideIntercomUITests/DesignSystemDiagnosticsUITests/testTXShowsLiveIsolationWithEffectsClosed',
     'RideIntercomUITests/RideIntercomUITests/testReceiveMixShowsLiveIsolationAcrossCallSettings',
+    'RideIntercomUITests/StandardInterfaceUITests/testDirectCallHidesMembersAcrossReopeningAndLayoutSwitch',
+    'RideIntercomUITests/StandardInterfaceUITests/testJapaneseDirectCallKeepsAdvancedIsolationLabelsInEnglish',
 ]
 
 

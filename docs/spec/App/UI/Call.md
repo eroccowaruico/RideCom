@@ -224,6 +224,8 @@ Advanced Group Settingsの新規招待行（`groupSettingsMember-{id}`）に表�
 
 ### ステータスヘッダー
 
+Advancedの `Input` と `Output` は、この端末の入出力と参加者ごとの入出力で英語表示を使う。個別通話の `Individual call` も同じ。マイクの状態表示と読み上げは `Unmuted` と `Muted` を使う。Standardの入出力の案内は利用者の言語に従う。
+
 | 項目名（日本語） | 親項目 | 項目ID | ラベル | データ仕様 | 表示仕様 | 状態 |
 |---|---|---|---|---|---|---|
 | 通話状態要約 | `callStatusHeader` | `connectionStatusIcon` | `Call status` | `callPresenceLabel`、`routeLabel`、`connectionState`、`isAudioReady`、`isCallMediaStarted` | 接続アイコン + 2 行テキスト | Idle、Waiting、Connected / Audio Idle、通話中 |
