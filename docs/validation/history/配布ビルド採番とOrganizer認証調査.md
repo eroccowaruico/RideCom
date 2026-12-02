@@ -556,3 +556,9 @@ AppのAPNs設定は `production`、Archiveの署名では `development`。配布
 AppとWidgetはVersion 1.0.0、Build 3099で、両方の署名が有効だった。AppとWebRTCのarm64実行ファイルはそれぞれのdSYMとUUIDが一致した。本番Workerのカスタムドメイン、通常の保存先とAppleサインインの権限を照合した。カメラ参照の検査が通り、Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、SwiftPMの中間生成物は含まれなかった。
 
 AppのAPNs設定は `production`、Archiveの署名は `development`。配布用の再署名後にAPNs環境を確認する。Organizerの一覧表示は未確認。TestFlightへの送信、本番通話と通知の到着は未試行。証跡は `.validation/audit-3100-7ddaf742/archive-3099/`。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+## 通常換算2,770コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-02 21時台。通常換算2,770コミットは `443a5640` で到来した。相手別の受信診断を検証・共有した `40fff497`（第一親3,123件、次回用Build 3114）から作成する。
+
+iPhone向けの共有 `RideIntercom` schemeのReleaseを使い、Xcode標準の日付別フォルダへ直接作成する。前回のBuild 3099に続き、AppとWidgetの署名、AppとWebRTCのdSYM、本番の接続先、通常の保存先、同梱範囲を確かめる。Organizerの一覧表示は確認できた範囲を記録する。
