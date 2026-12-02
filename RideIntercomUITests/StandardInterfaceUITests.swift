@@ -98,8 +98,13 @@ final class StandardInterfaceUITests: XCTestCase {
         // Without a call, the reason stays on the list instead of an empty call screen.
         tab(japanese ? "ユーザー" : "Users", id: "usersTab")
         XCTAssertFalse(app.descendants(matching: .any)["standardCallScreen"].firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any)["groupErrorLabel"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts[message].waitForExistence(timeout: 5))
+        let users = app.descendants(matching: .any)["standardUsersList"].firstMatch
+        XCTAssertTrue(users.waitForExistence(timeout: 5))
+        let notice = users.descendants(matching: .any)["groupErrorLabel"].firstMatch
+        let reason = users.staticTexts[message].firstMatch
+        for _ in 0..<16 where !reason.isHittable { users.swipeUp() }
+        XCTAssertTrue(notice.exists)
+        XCTAssertTrue(reason.isHittable)
         screenshot("Invitation recovery in Advanced")
         #endif
     }
