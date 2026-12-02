@@ -277,7 +277,7 @@ extension BackgroundCallLifecycleUITests {
         app.openDiagnosticsTab()
         let picker = app.segmentedControls["diagnosticsPagePicker"].firstMatch
         let notices = app.descendants(matching: .any).matching(identifier: "diagnosticsPausedCall")
-        for page in ["Overview", "TX", "RX", "Network", "Applied"] {
+        for page in ["TX", "RX", "Network", "Applied"] {
             picker.buttons[page].tap()
             let notice = notices.firstMatch
             XCTAssertTrue(notice.waitForExistence(timeout: 3), page)

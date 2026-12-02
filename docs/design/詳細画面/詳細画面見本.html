@@ -85,13 +85,6 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
 .vline { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; }
 .vline b { font-size: 12px; }
 .vline .r { color: var(--label2); }
-.dots { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; }
-.dots .flow { display: flex; flex-wrap: wrap; gap: 3px 6px; min-width: 0; }
-.dots .flow-stage + .flow-stage::before { content: "→"; color: var(--label2); }
-.dots .flow-stage .ok-t { color: var(--ok); }
-.dots .flow-stage .err-t { color: var(--err); }
-.dots span { display: inline-flex; gap: 3px; align-items: center; white-space: nowrap; }
-.dots .lab { font-weight: 700; min-width: 28px; }
 .row { display: grid; grid-template-columns: 58px 1fr auto; gap: 1px 6px; padding: 4px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
 .row:last-child { border-bottom: 0; }
 .row .k { color: var(--label2); white-space: nowrap; }
@@ -248,55 +241,20 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
   <p class="note" style="margin-top:10px">状態の語と記号・色・寸法・部品（Pipelineの流れ・段の行・合流する木）は <a href="../デザインシステム見本.html">デザインシステム見本</a> を参照する。ここでは詳細表示（Advanced）の画面の組み合わせだけを示す。</p>
 
   <h2 id="diag">診断（Diagnostics）</h2>
-  <p class="note">上部からOverview、TX、RX、Network、Appliedを選ぶ。Overviewの送信・受信の判定から、止まった段を各ページで読む。TXとRXの詳細は段・相手・出力ごとに開く。<a href="../../spec/App/UI/Diagnostics.md#画面構成">現行の画面仕様</a></p>
-  <p class="note">診断に使える幅が900pt以上で通常の文字サイズのとき、TX・RX・Network・Appliedを選ぶとOverviewを左に並べる。2列では各列が最大560pt。Overviewだけを選んだとき、幅が足りないとき、アクセシビリティ文字サイズでは、選んだページだけを最大640ptの1列で表示する。iOSのアクセシビリティ文字サイズでは上部の「Diagnostics」から一覧を開き、Overviewに戻れる。</p>
+  <p class="note">最初にTXを表示する。上部からTX、RX、Network、Appliedを選ぶ。TXとRXでは見出しの直下に判定と理由があり、その下に段を処理順に並べる。詳細は段・相手・出力ごとに開く。<a href="../../spec/App/UI/Diagnostics.md#画面構成">現行の画面仕様</a></p>
+  <p class="note">Macの広いウインドウでも、選んだページを最大640ptの1列で中央に表示する。iOSのアクセシビリティ文字サイズでは上部の「Diagnostics」から一覧を開き、選んだページを表示する。</p>
   <p class="note">ナオのグループ通話の例。Harukaは近距離で直接、KentaはHaruka経由の中継で低帯域のOpus、MikaはインターネットでPCMへフォールバック、Yuは未接続。ナオは相手ごとの経路と音声の状態を確認する。<a href="../操作の流れ.md#人物と場面での立場">人物と立場の定義</a></p>
   <div class="gallery">
-
-    <!-- Overview -->
-    <figure>
-      <div class="phone tall"><div class="screen">
-        <div class="sbar"><span>9:41</span><span class="island"></span><span></span></div>
-        <div class="ptitle">Diagnostics</div>
-        <div class="pseg"><span class="on">Overview</span><span>TX</span><span>RX</span><span>Network</span><span>Applied</span></div>
-        <div class="pbody">
-          <div class="card">
-            <div class="vline"><span class="d ok"></span><b>TX: Passing</b></div>
-            <div class="vline" style="padding-left:14px;color:var(--label2)">100 packets/s · Local + Internet</div>
-            <div class="vline"><span class="d ok"></span><b>RX: Passing</b></div>
-            <div class="vline" style="padding-left:14px;color:var(--label2)">2 of 3 connected participants speaking</div>
-          </div>
-          <div class="hd">Pipeline</div>
-          <div class="card">
-            <div class="dots"><span class="lab">TX</span><div class="flow"><span class="flow-stage" aria-label="Session Passing"><span class="ok-t" aria-hidden="true">✓</span>Session</span><span class="flow-stage" aria-label="Input Passing"><span class="ok-t" aria-hidden="true">✓</span>Input</span><span class="flow-stage" aria-label="Voice Isolation Passing"><span class="ok-t" aria-hidden="true">✓</span>Voice Isolation</span><span class="flow-stage" aria-label="VAD Passing"><span class="ok-t" aria-hidden="true">✓</span>VAD</span><span class="flow-stage" aria-label="TX Bus Passing"><span class="ok-t" aria-hidden="true">✓</span>TX Bus</span><span class="flow-stage" aria-label="Codec Passing"><span class="ok-t" aria-hidden="true">✓</span>Codec</span><span class="flow-stage" aria-label="RTC Passing"><span class="ok-t" aria-hidden="true">✓</span>RTC</span></div></div>
-            <div class="dots" style="border-top:1px solid var(--line);margin-top:3px;padding-top:5px"><span class="lab">RX</span><div class="flow"><span class="flow-stage" aria-label="RTC RX Passing"><span class="ok-t" aria-hidden="true">✓</span>RTC RX</span><span class="flow-stage" aria-label="Decode Passing"><span class="ok-t" aria-hidden="true">✓</span>Decode</span><span class="flow-stage" aria-label="Peer Buses Passing"><span class="ok-t" aria-hidden="true">✓</span>Peer Buses</span><span class="flow-stage" aria-label="Mix Down Passing"><span class="ok-t" aria-hidden="true">✓</span>Mix Down</span><span class="flow-stage" aria-label="RX Master Passing"><span class="ok-t" aria-hidden="true">✓</span>RX Master</span><span class="flow-stage" aria-label="Master FX Passing"><span class="ok-t" aria-hidden="true">✓</span>Master FX</span><span class="flow-stage" aria-label="Output Passing"><span class="ok-t" aria-hidden="true">✓</span>Output</span></div></div>
-          </div>
-          <div class="hd">Participants <span>4 members</span></div>
-          <div class="card">
-            <div class="row"><b>Haruka</b><span class="v">Local · direct</span><span class="x num"><span class="d ok"></span> RX <b>100</b>/s</span></div>
-            <div class="row"><b>Kenta</b><span class="v">Local · relayed</span><span class="x"><span class="d warn"></span> Not speaking</span></div>
-            <div class="row"><b>Mika</b><span class="v">Internet</span><span class="x num"><span class="d ok"></span> RX <b>100</b>/s · 3 dropped</span></div>
-            <div class="row dim"><b>Yu</b><span class="v">—</span><span class="x"><span class="d idle"></span> Offline</span></div>
-          </div>
-          <div class="hd">Network</div>
-          <div class="card">
-            <div class="row"><b>Local</b><span class="v">2 participants</span><span class="x"><span class="d ok"></span> RTT Not available</span></div>
-            <div class="row"><b>Internet</b><span class="v">1 participant</span><span class="x num"><span class="d ok"></span> RTT 42 ms</span></div>
-          </div>
-        </div>
-        <div class="tabbar"><span class="tab"><svg class="i"><use href="#person2"/></svg>Users</span><span class="tab"><svg class="i"><use href="#person3"/></svg>Groups</span><span class="tab on"><svg class="i"><use href="#gauge"/></svg>Diagnostics</span><span class="tab"><svg class="i"><use href="#gear"/></svg>Settings</span></div>
-      </div></div>
-      <figcaption><b>Overview（スクロール全体）</b>TXとRXの判定に続けて、処理順を矢印、状態を記号と色で示す。相手待ちは RX: Waiting at RTC RX と Control Waiting を使う。接続後に受信をまだ観測していなければ、同じ段に Audio RX not measured を含む情報を表示する。実際の復号や描画は後の段で確認する。ParticipantsとNetworkは各1行で一覧する。声が途切れるときは上部でRXを選び、RTC RXの破棄、復号失敗、相手別のPlayoutを上から読む。LossとEvent dropsはNetworkで確認する。</figcaption>
-    </figure>
 
     <!-- TX -->
     <figure>
       <div class="phone tall"><div class="screen">
         <div class="sbar"><span>9:41</span><span class="island"></span><span></span></div>
         <div class="ptitle">Diagnostics</div>
-        <div class="pseg"><span>Overview</span><span class="on">TX</span><span>RX</span><span>Network</span><span>Applied</span></div>
+        <div class="pseg"><span class="on">TX</span><span>RX</span><span>Network</span><span>Applied</span></div>
         <div class="pbody">
           <div class="hd">Live TX Pipeline</div>
+          <div class="sub">Session → Input → Voice Isolation → VAD → TX Bus → Codec → RTC</div>
           <div class="card">
             <div class="vline"><span class="d ok"></span><b>TX: Passing</b></div>
             <div class="row"><span class="k"><span class="d ok"></span> Session</span><span class="v">Burst mode · active</span><span class="x"></span></div>
@@ -329,7 +287,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
       <div class="phone tall"><div class="screen">
         <div class="sbar"><span>9:41</span><span class="island"></span><span></span></div>
         <div class="ptitle">Diagnostics</div>
-        <div class="pseg"><span>Overview</span><span>TX</span><span class="on">RX</span><span>Network</span><span>Applied</span></div>
+        <div class="pseg"><span>TX</span><span class="on">RX</span><span>Network</span><span>Applied</span></div>
         <div class="pbody">
           <div class="hd">Live RX Pipeline <span>Peers -&gt; mix -&gt; RX master -&gt; output</span></div>
           <div class="card rx-entry">
@@ -403,7 +361,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
       <div class="phone tall"><div class="screen">
         <div class="sbar"><span>9:41</span><span class="island"></span><span></span></div>
         <div class="ptitle">Diagnostics</div>
-        <div class="pseg"><span>Overview</span><span>TX</span><span>RX</span><span class="on">Network</span><span>Applied</span></div>
+        <div class="pseg"><span>TX</span><span>RX</span><span class="on">Network</span><span>Applied</span></div>
         <div class="pbody">
           <div class="hd network-heading">Local <span>Updated 20 s ago · Stale</span></div>
           <div class="card network-metrics">
@@ -442,7 +400,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
       <div class="phone tall"><div class="screen">
         <div class="sbar"><span>9:41</span><span class="island"></span><span></span></div>
         <div class="ptitle">Diagnostics</div>
-        <div class="pseg"><span>Overview</span><span>TX</span><span>RX</span><span>Network</span><span class="on">Applied</span></div>
+        <div class="pseg"><span>TX</span><span>RX</span><span>Network</span><span class="on">Applied</span></div>
         <div class="pbody">
           <div class="hd">Requested → Applied</div>
           <div class="card">
@@ -483,7 +441,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
     <div class="row"><span class="k"><span class="ok-t" role="img" aria-label="Passing">✓</span> RTC RX</span><span class="v num">Local / 1 connected / 1 authenticated / Received packets 241 / Last receipt · 0s ago</span></div>
     <div class="row"><span class="k"><span class="err-t" role="img" aria-label="Blocked">×</span> Decode</span><span class="v num">PCM 238 / Last PCM · AAC-ELD · 3s ago / Decode errors 3 / Last error · 0s ago</span></div>
   </div>
-  <p class="note">受信が続く間に復号だけが止まった例。RXとOverviewの判定に同じ段名と理由が出る。</p>
+  <p class="note">受信が続く間に復号だけが止まった例。RXの判定に段名と理由が出る。</p>
   <div class="card rx-stop-example" id="rx-output-stalled">
     <div class="hd">Live RX Pipeline</div>
     <div class="vline"><span class="d warn"></span><b>RX: Waiting at Output</b></div>
@@ -492,33 +450,36 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
     <div class="row"><span class="k"><span class="ok-t" role="img" aria-label="Passing">✓</span> Decode</span><span class="v num">PCM 460 / Last PCM · AAC-ELD · 0s ago</span></div>
     <div class="row"><span class="k"><span class="warn-t" role="img" aria-label="Waiting">Ⅱ</span> Output</span><span class="v num">Last audible PCM · 3s ago / Last render · 3s ago</span></div>
   </div>
-  <p class="note">受信と復号が続く間に出力の描画が止まった例。RXとOverviewの判定に同じ段名と理由が出る。</p>
-  <p class="note">音声機器が外れ、通話の接続を保っている間のOverview。どのページでも内容の先頭に音声停止の理由を表示する。二列の配置では両列の上に一度表示する。</p>
+  <p class="note">受信と復号が続く間に出力の描画が止まった例。RXの判定に段名と理由が出る。</p>
+  <p class="note">音声機器が外れ、通話の接続を保っている間のTX。どのページでも内容の先頭に音声停止と理由を一度表示する。</p>
   <div class="gallery">
     <figure id="audio-paused-overview">
       <div class="phone tall"><div class="screen">
         <div class="sbar"><span>9:41</span><span class="island"></span><span></span></div>
         <div class="ptitle">Diagnostics</div>
-        <div class="pseg"><span class="on">Overview</span><span>TX</span><span>RX</span><span>Network</span><span>Applied</span></div>
+        <div class="pseg"><span class="on">TX</span><span>RX</span><span>Network</span><span>Applied</span></div>
         <div class="pbody">
           <div class="card">
             <div class="vline"><span class="warn-t" aria-hidden="true">Ⅱ</span><b>Connected / Audio Paused</b></div>
             <div class="vline" style="padding-left:14px;color:var(--label2)">Audio device disconnected. Your microphone and playback are paused; the group connection and relay continue. Check your audio device, then resume.</div>
           </div>
+          <div class="hd">Live TX Pipeline</div>
+          <div class="sub">Session → Input → Voice Isolation → VAD → TX Bus → Codec → RTC</div>
           <div class="card">
             <div class="vline"><span class="d idle"></span><b>TX: Idle at Input</b></div>
             <div class="vline" style="padding-left:14px;color:var(--label2)">Not available</div>
-            <div class="vline"><span class="d idle"></span><b>RX: Idle</b></div>
-          </div>
-          <div class="hd">Pipeline</div>
-          <div class="card">
-            <div class="dots"><span class="lab">TX</span><div class="flow"><span class="flow-stage" aria-label="Session Passing"><span class="ok-t" aria-hidden="true">✓</span>Session</span><span class="flow-stage" aria-label="Input Idle"><span class="idle-t" aria-hidden="true">◌</span>Input</span><span class="flow-stage" aria-label="Voice Isolation Idle"><span class="idle-t" aria-hidden="true">◌</span>Voice Isolation</span><span class="flow-stage" aria-label="VAD Idle"><span class="idle-t" aria-hidden="true">◌</span>VAD</span><span class="flow-stage" aria-label="TX Bus Idle"><span class="idle-t" aria-hidden="true">◌</span>TX Bus</span><span class="flow-stage" aria-label="Codec Idle"><span class="idle-t" aria-hidden="true">◌</span>Codec</span><span class="flow-stage" aria-label="RTC Passing"><span class="ok-t" aria-hidden="true">✓</span>RTC</span></div></div>
-            <div class="dots" style="border-top:1px solid var(--line);margin-top:3px;padding-top:5px"><span class="lab">RX</span><div class="flow"><span class="flow-stage" aria-label="RTC RX Idle"><span class="idle-t" aria-hidden="true">◌</span>RTC RX</span><span class="flow-stage" aria-label="Decode Idle"><span class="idle-t" aria-hidden="true">◌</span>Decode</span><span class="flow-stage" aria-label="Peer Buses Idle"><span class="idle-t" aria-hidden="true">◌</span>Peer Buses</span><span class="flow-stage" aria-label="Mix Down Idle"><span class="idle-t" aria-hidden="true">◌</span>Mix Down</span><span class="flow-stage" aria-label="RX Master Idle"><span class="idle-t" aria-hidden="true">◌</span>RX Master</span><span class="flow-stage" aria-label="Master FX Idle"><span class="idle-t" aria-hidden="true">◌</span>Master FX</span><span class="flow-stage" aria-label="Output Idle"><span class="idle-t" aria-hidden="true">◌</span>Output</span></div></div>
+            <div class="row"><b><span class="d ok"></span> Session</b><span class="v">Burst mode · active</span></div>
+            <div class="row"><b><span class="d idle"></span> Input</b><span class="v">Not available</span></div>
+            <div class="row"><b><span class="d idle"></span> Voice Isolation</b><span class="v">On · Not measured</span></div>
+            <div class="row"><b><span class="d idle"></span> VAD</b><span class="v">Not measured</span></div>
+            <div class="row"><b><span class="d idle"></span> TX Bus</b><span class="v">Not available</span></div>
+            <div class="row"><b><span class="d idle"></span> Codec</b><span class="v">Not available</span></div>
+            <div class="row"><b><span class="d idle"></span> RTC</b><span class="v">Local / Control Connected / Media Idle</span></div>
           </div>
         </div>
         <div class="tabbar"><span class="tab"><svg class="i"><use href="#person2"/></svg>Users</span><span class="tab"><svg class="i"><use href="#person3"/></svg>Groups</span><span class="tab on"><svg class="i"><use href="#gauge"/></svg>Diagnostics</span><span class="tab"><svg class="i"><use href="#gear"/></svg>Settings</span></div>
       </div></div>
-      <figcaption><b>機器の切断（Overview上部）</b>通話の接続を保った音声停止と理由が分かる。送受信の各段は最後の報告から判定する。iOSで同じ入出力先の構成変更から戻った場合は、同じ通話の実動作を表示する。機器が外れたりOSが音声を中断したりした場合は明示した再開を待つ。再構成に必要なマイクの許可が得られなかった場合は、通話画面の再開操作のそばで設定での許可を案内する。<a href="../../spec/App/UI/Diagnostics.md#通話の音声が一時停止したとき">画面仕様</a></figcaption>
+      <figcaption><b>機器の切断（TX）</b>通話の接続を保った音声停止と理由が分かる。送受信の各段は最後の報告から判定する。iOSで同じ入出力先の構成変更から戻った場合は、同じ通話の実動作を表示する。機器が外れたりOSが音声を中断したりした場合は明示した再開を待つ。再構成に必要なマイクの許可が得られなかった場合は、通話画面の再開操作のそばで設定での許可を案内する。<a href="../../spec/App/UI/Diagnostics.md#通話の音声が一時停止したとき">画面仕様</a></figcaption>
     </figure>
   </div>
 

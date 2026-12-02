@@ -52,13 +52,13 @@ struct MacScreenRenderingTests {
         try await render(.call, language: language)
     }
 
-    @Test func diagnosticsOverview() async throws {
+    @Test(arguments: [520, 1100]) func diagnosticsStartsOnTransmit(width: Int) async throws {
         let harness = try AppTestSupport.makeHarnessWithSavedUser(), viewModel = harness.viewModel
         defer { viewModel.disconnect() }
         let group = try #require(viewModel.regularGroups.first)
         #expect(viewModel.openDestination(.group(group.id)) == .opened)
         try await record(NavigationStack { DiagnosticsView(viewModel: viewModel) },
-                         size: .init(width: 520, height: 760), language: "en", named: "diagnostics-overview")
+                         size: .init(width: width, height: 760), language: "en", named: "diagnostics-tx-\(width)")
     }
 
     @Test func diagnosticsNetworkAndApplied() async throws {

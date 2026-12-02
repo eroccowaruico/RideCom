@@ -15,32 +15,18 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         app.openDiagnosticsTab()
         let picker = app.segmentedControls["diagnosticsPagePicker"].firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 3), app.debugDescription)
-        // Every page is visible at once, without opening a menu.
-        for page in ["Overview", "TX", "RX", "Network", "Applied"] {
+        XCTAssertEqual(picker.buttons.count, 4)
+        for page in ["TX", "RX", "Network", "Applied"] {
             XCTAssertTrue(picker.buttons[page].isHittable, page)
         }
-        XCTAssertTrue(picker.buttons["Overview"].isSelected)
-        verifyOverviewUsesPagePicker(in: app)
-        let txVerdict = app.staticTexts["diagnosticsVerdict-TX"].firstMatch.label
-        let rxVerdict = app.staticTexts["diagnosticsVerdict-RX"].firstMatch.label
-        let flow = app.descendants(matching: .any)["diagnosticsStageDots-TX"].firstMatch
-        XCTAssertTrue(flow.waitForExistence(timeout: 3))
-        let txLabel = flow.label
-        guard let input = txLabel.range(of: "Input "), let isolation = txLabel.range(of: "Voice Isolation "),
-              let vadStage = txLabel.range(of: "VAD "),
-              let bus = txLabel.range(of: "TX Bus ") else {
-            return XCTFail("The transmit flow must include Input, Voice Isolation, VAD and TX Bus. \(txLabel)")
-        }
-        XCTAssertLessThan(input.lowerBound, isolation.lowerBound)
-        XCTAssertLessThan(isolation.lowerBound, vadStage.lowerBound)
-        XCTAssertLessThan(vadStage.lowerBound, bus.lowerBound)
-        attachScreen("Diagnostics pages as segments")
+        XCTAssertTrue(picker.buttons["TX"].isSelected)
+        verifyTransmitEntry(in: app)
+        verifyIdleTransmitPage(in: app)
         picker.buttons["Network"].tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["diagnosticsNetworkPaths"].firstMatch.waitForExistence(timeout: 3))
         XCTAssertTrue(picker.buttons["Network"].isSelected)
-        verifyIdleTransmitPage(in: app, picker: picker, verdictLabel: txVerdict)
-        verifyIdleReceivePage(in: app, picker: picker, verdictLabel: rxVerdict)
+        verifyIdleReceivePage(in: app, picker: picker)
         picker.buttons["Applied"].tap()
         let call = app.staticTexts["Call"].firstMatch
         let invite = app.staticTexts["Invite"].firstMatch
@@ -49,9 +35,9 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         XCTAssertLessThan(call.frame.minY, invite.frame.minY)
     }
 
-    private func verifyIdleTransmitPage(in app: XCUIApplication, picker: XCUIElement, verdictLabel: String) {
-        picker.buttons["TX"].tap()
+    private func verifyIdleTransmitPage(in app: XCUIApplication) {
         let verdict = app.descendants(matching: .any)["liveDiagnosticsVerdict-TX"].firstMatch
+        let input = app.descendants(matching: .any)["pipeline-input-step"].firstMatch
         let isolation = app.descendants(matching: .any)["pipeline-isolation-step"].firstMatch
         let vad = app.descendants(matching: .any)["pipeline-vad-step"].firstMatch
         XCTAssertTrue(isolation.waitForExistence(timeout: 3), app.debugDescription)
@@ -59,8 +45,8 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         XCTAssertTrue(vad.waitForExistence(timeout: 3), app.debugDescription)
         let bus = app.descendants(matching: .any)["pipeline-mixer-step"].firstMatch
         XCTAssertTrue(verdict.label.hasPrefix("TX: "))
-        XCTAssertEqual(verdict.label, verdictLabel)
-        XCTAssertLessThan(verdict.frame.minY, isolation.frame.minY)
+        XCTAssertLessThan(verdict.frame.minY, input.frame.minY)
+        XCTAssertLessThan(input.frame.minY, isolation.frame.minY)
         XCTAssertLessThan(isolation.frame.minY, vad.frame.minY)
         XCTAssertLessThan(vad.frame.minY, bus.frame.minY)
         vad.tap()
@@ -81,7 +67,7 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         attachScreen("TX diagnostics route branches before a call")
     }
 
-    private func verifyIdleReceivePage(in app: XCUIApplication, picker: XCUIElement, verdictLabel: String) {
+    private func verifyIdleReceivePage(in app: XCUIApplication, picker: XCUIElement) {
         picker.buttons["RX"].tap()
         let verdict = app.descendants(matching: .any)["liveDiagnosticsVerdict-RX"].firstMatch
         let receipt = app.descendants(matching: .any)["receive-pipeline-rtc-step"].firstMatch
@@ -89,7 +75,6 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         XCTAssertTrue(receipt.waitForExistence(timeout: 3))
         XCTAssertTrue(decode.exists)
         XCTAssertTrue(verdict.label.hasPrefix("RX: "))
-        XCTAssertEqual(verdict.label, verdictLabel)
         XCTAssertLessThan(verdict.frame.minY, receipt.frame.minY)
         XCTAssertLessThan(receipt.frame.minY, decode.frame.minY)
         XCTAssertEqual(receipt.value as? String, "Idle, Media Idle")
@@ -139,11 +124,8 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         choose("Applied", in: picker, app: app, capture: true)
         XCTAssertTrue(
             app.descendants(matching: .any)["diagnosticsAppliedCodec"].firstMatch.waitForExistence(timeout: 3))
-        choose("Overview", in: picker, app: app, capture: true)
-        verifyOverviewUsesPagePicker(in: app)
-        XCTAssertFalse(
-            app.descendants(matching: .any)["diagnosticsOverviewGrid"].firstMatch.exists,
-            "The summary cards are retired")
+        choose("TX", in: picker, app: app, capture: true)
+        verifyTransmitEntry(in: app)
         choose("Applied", in: picker, app: app, capture: true)
         XCTAssertTrue(
             app.descendants(matching: .any)["diagnosticsAppliedCodec"].firstMatch.waitForExistence(timeout: 3))
@@ -225,23 +207,7 @@ extension DesignSystemDiagnosticsUITests {
         XCTAssertTrue(tab.waitForExistence(timeout: 8)); tab.tap()
         let picker = app.descendants(matching: .any)["diagnosticsPagePicker"].firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        verifyOverviewUsesPagePicker(in: app)
-        XCTAssertFalse(
-            app.descendants(matching: .any)["diagnosticsOverviewGrid"].firstMatch.exists,
-            "The summary cards are retired")
-        // Every stage of each direction on one wrapping line of state dots, then one row per participant.
-        for direction in ["TX", "RX"] {
-            let dots = app.descendants(matching: .any)["diagnosticsStageDots-\(direction)"].firstMatch
-            XCTAssertTrue(dots.waitForExistence(timeout: 3))
-            XCTAssertTrue(dots.label.hasPrefix("\(direction): "), dots.label)
-        }
-        XCTAssertTrue(app.descendants(matching: .any)["diagnosticsStageDots-TX"].firstMatch.label.contains("Session"))
-        XCTAssertTrue(app.descendants(matching: .any)["diagnosticsOverviewParticipants"].firstMatch.exists)
-        attachScreen("Diagnostics overview with stage dots")
-
-        choose("TX", in: picker, app: app)
-        XCTAssertTrue(
-            app.descendants(matching: .any)["liveTransmitPipelineView"].firstMatch.waitForExistence(timeout: 3))
+        verifyTransmitEntry(in: app)
         XCTAssertTrue(app.descendants(matching: .any)["pipeline-session-step"].firstMatch.exists)
         attachScreen("Diagnostics TX AX5 portrait")
         choose("RX", in: picker, app: app)
@@ -291,17 +257,17 @@ extension DesignSystemDiagnosticsUITests {
         reveal(check, app: app)
         XCTAssertTrue(check.exists)
         XCTAssertFalse(check.isEnabled, "Without credentials the existing service check remains disabled")
-        choose("Overview", in: picker, app: app)
-        verifyOverviewUsesPagePicker(in: app)
+        choose("TX", in: picker, app: app)
+        verifyTransmitEntry(in: app)
         choose("Applied", in: picker, app: app)
         reveal(status, app: app)
         XCTAssertTrue(status.waitForExistence(timeout: 3))
         XCTAssertEqual(status.label, before)
     }
 
-    private func verifyOverviewUsesPagePicker(in app: XCUIApplication) {
+    private func verifyTransmitEntry(in app: XCUIApplication) {
         XCTAssertTrue(
-            app.descendants(matching: .any)["diagnosticsStageDots-RX"].firstMatch.waitForExistence(timeout: 3))
+            app.descendants(matching: .any)["liveTransmitPipelineView"].firstMatch.waitForExistence(timeout: 3))
         for label in [
             "Others can't hear me", "I can't hear someone", "Audio drops out", "Audio is delayed"
         ] {
@@ -355,7 +321,7 @@ extension DesignSystemDiagnosticsUITests {
         }
         XCTAssertTrue(choice.waitForExistence(timeout: 3), app.debugDescription)
         for _ in 0..<5 where !choice.isHittable {
-            let visible = ["Overview", "TX", "RX", "Network", "Applied"]
+            let visible = ["TX", "RX", "Network", "Applied"]
                 .map { app.buttons[$0].firstMatch }
                 .first { $0.exists && $0.isHittable && app.frame.intersection($0.frame).height > 30 }
             guard let visible else { XCTFail("No visible menu item: \(app.debugDescription)"); return }

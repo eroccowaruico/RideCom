@@ -39,9 +39,15 @@ Diagnostics は package から得た runtime snapshot / report を正とする�
 
 ## 画面構成
 
-`diagnosticsPagePicker`でOverview、TX、RX、Network、Appliedを切り替える。5ページの選択には、全ページが一目で見える標準のsegmented Pickerを使う。iOSのアクセシビリティ文字サイズでは5つの区画が入らないため、同じ識別子の標準NavigationLinkから選択List（`diagnosticsPageSelection`、選択中にcheckmark）を開き、選ぶと元の画面へ戻る。幅900pt以上（`AppSize.diagnosticsTwoColumnMinimumWidth`）で通常の文字サイズを使い、Overview以外を選んだときは、Overviewと選んだページの2列を並べる。2列では各列が最大560pt（`AppSize.callColumnMaxWidth`）。幅が足りない場合、アクセシビリティ文字サイズの場合、またはOverviewを選んだ場合は、選んだページを最大640pt（`AppSize.singleColumnMaxWidth`）の1列で表示する。Overviewには送受信の判定と流れ、参加者、経路を表示する。通話と招待の現在状態はAppliedのCall・Inviteに表示する。画面内のページ選択は表示状態であり、ViewModelのsnapshotや通話状態を作り直さない。ページは上部の選択から切り替える。TXの各段とRXの相手および出力詳細は標準DisclosureGroupで開閉する。
+最初にTXを表示する。`diagnosticsPagePicker`でTX、RX、Network、Appliedを切り替える。上部の標準segmented Pickerに4ページを並べる。iOSのアクセシビリティ文字サイズでは、同じ識別子の標準NavigationLinkから選択List（`diagnosticsPageSelection`、選択中にcheckmark）を開き、選んだページに戻る。Macの広いウインドウを含め、選んだページを最大640pt（`AppSize.singleColumnMaxWidth`）の1列で中央に表示する。ページの選択は表示状態だけを変え、ViewModelのsnapshotや通話状態を作り直さない。TXの各段とRXの相手および出力詳細は標準DisclosureGroupで開閉する。
 
-TX/RXは従来のpipeline、Networkは、[Network診断](#network診断)のとおり、Local・Internetの計測カードと、最後に観測した相手ごとの経路を示すPathsを表示する。session全体のevent dropsはカードの上の1行。Appliedは`Requested → Applied`のカードで、1行に項目名・値（要求と適用が違えば「要求 → 適用」）・判定を置く。判定は、実装が比べている行（Codec・Session・Input sample rate）だけに出し、同じなら「Same」（success）、違えば「⚠ Differs」（warning）。Codecは`CodecIdentifier.displayName`と`48 kHz · 48 kbps`の単位で出す。経路が一致する単一の最新metricsのみ利用し、未取得値をNot measuredとする。TXとRXは、パイプラインの見出しと最初の段の間に、各方向の判定（`liveDiagnosticsVerdict-TX`／`-RX`）を出す。Overviewの判定（`diagnosticsVerdict-TX`／`-RX`）と同じ処理順と `PipelineVerdict` を使い、各方向で最初のblocked／mutedの段を選ぶ。該当する段がなければ最初のwaitingを選ぶ。その段を`TX: Waiting at VAD`の形で太字にし、下の行にdetailを理由として出す。全段passingは`Passing`、全段idleは`Idle`、passingの後にidleが残るときは`Idle at {段}`。状態は文字サイズに合わせて大きくなる8ptの点（idleは破線の輪）と語で示す。Overviewの`Pipeline`には、TXとRXの主要な段を方向ごと（`diagnosticsStageDots-TX`／`-RX`）に並べ、処理順を矢印で、状態を記号と色で示す。TXではInputとTX Busの間にVoice Isolation、VADの順に置く。VADは観測したSpeechならPassing、SilenceならWaiting、音声準備前やミュート中はIdle。TX Busのエフェクトはその段の詳細に並べる。バス未観測またはエフェクトが待機・利用不能の場合は、TX BusをWaitingとして理由を表示する。狭い幅では直前の矢印・記号・段名をまとめて折り返す。VoiceOverは「TX: Session Passing, …」と1要素で読む。`Participants`は見出しに自分以外の人数を出す。1人1行で名前と観測した経路を表示する。経路は`Local · direct`／`Local · relayed`／`Internet`、未観測は`—`。RXと同じ `PeerConnectionState` を点と語（`Connected`／`Connecting`／`Offline`）で出し、Offlineを薄く表示する。`Network`は経路が観測されたときだけ、1経路1行で経路名・相手数・`RTT`（未取得は`Not measured`）。TX/RXは機器、VAD、観測経路、相手別情報と出力buffer/resetを既存値から表示し、差分履歴を持たない毎秒値はNot measuredとする。Appliedはcodec、Sessionの要求と解決済み設定、stream実測sample rate、未計測のIO bufferを表示する。Unsupported、Ducking、機器、VAD、isolation、Call/InviteおよびInternet Serviceも表示する。Sessionの解決済み設定はハードウェア実測と区別し、未取得はNot measuredとする。
+TXとRXは、パイプラインの見出しと最初の段の間に、各方向の判定（`liveDiagnosticsVerdict-TX`／`-RX`）を出す。`PipelineVerdict`は各方向の処理順で最初のblocked／mutedの段を選ぶ。該当する段がなければ最初のwaitingを選ぶ。その段を`TX: Waiting at VAD`の形で太字にし、下の行にdetailを理由として出す。全段passingは`Passing`、全段idleは`Idle`、passingの後にidleが残るときは`Idle at {段}`。判定の状態は文字サイズに合わせて大きくなる8ptの点（idleは破線の輪）と語で示す。
+
+段は上から処理順に並び、各行の記号と語で状態を示す。TXはSession、Input、Voice Isolation、VAD、TX Bus、Codec、RTCの順。VADは観測したSpeechならPassing、SilenceならWaiting、音声準備前やミュート中はIdle。TX Busのエフェクトはその段の詳細に並べる。バス未観測またはエフェクトが待機・利用不能の場合は、TX BusをWaitingとして理由を表示する。RXはRTC RX、Decode、Peer Buses、相手別の枝が合流するMix Down、RX Masterとその中のMaster FX、Outputの順。相手の名前、接続、最後の観測経路はRXの`Participants`で読む。TX/RXは機器、VAD、観測経路、相手別情報と出力buffer/resetを既存値から表示し、差分履歴を持たない毎秒値はNot measuredとする。
+
+Networkは[Network診断](#network診断)のとおり、Local・Internetの計測カードに観測した相手の数とRTTを表示する。相手と経路の対応はPathsで読む。session全体のevent dropsはカードの上の1行。
+
+Appliedは`Requested → Applied`のカードで、1行に項目名・値（要求と適用が違えば「要求 → 適用」）・判定を置く。判定は、実装が比べている行（Codec・Session・Input sample rate）だけに出し、同じなら「Same」（success）、違えば「⚠ Differs」（warning）。Codecは`CodecIdentifier.displayName`と`48 kHz · 48 kbps`の単位で出す。経路が一致する単一の最新metricsのみ利用し、未取得値をNot measuredとする。Sessionの要求と解決済み設定、stream実測sample rate、未計測のIO bufferを表示する。Unsupported、Ducking、機器、VAD、isolation、Call/InviteおよびInternet Serviceも表示する。Sessionの解決済み設定はハードウェア実測と区別し、未取得はNot measuredとする。
 
 | 項目名（日本語） | 項目ID | 目的 | 実装 | 更新周期 | 表示仕様 |
 |---|---|---|---|---|---|
@@ -51,17 +57,17 @@ TX/RXは従来のpipeline、Networkは、[Network診断](#network診断)のと�
 
 ### 通話の音声が一時停止したとき
 
-選択中の通話が現在の通話と一致し、`isAudioPausedForDeviceChange` が真の場合に、どのページでも内容の先頭に音声停止の行（`diagnosticsPausedCall`）を表示する。二列の配置では両列の上に一度表示する。認証済みの相手がいれば `Connected / Audio Paused`、認証済みの相手がいなければ `Audio paused` とする。理由にはCallと同じ `audioRouteNotice` を使い、再開の失敗で通知文がない場合は `audioPauseError` を使う。送受信の判定と各段はそれぞれの観測を示す。再開の操作はCallで行い、成功後は音声停止の行が消える。[音声機器の切替・切断と復旧](../音声処理仕様.md)
+選択中の通話が現在の通話と一致し、`isAudioPausedForDeviceChange` が真の場合に、どのページでも内容の先頭に音声停止の行（`diagnosticsPausedCall`）を表示する。認証済みの相手がいれば `Connected / Audio Paused`、認証済みの相手がいなければ `Audio paused` とする。理由にはCallと同じ `audioRouteNotice` を使い、再開の失敗で通知文がない場合は `audioPauseError` を使う。送受信の判定と各段はそれぞれの観測を示す。再開の操作はCallで行い、成功後は音声停止の行が消える。[音声機器の切替・切断と復旧](../音声処理仕様.md)
 
 ### Diagnosticsの状態と遷移
 
-[UIスタック](../../../design/デザインシステム.md#uiスタック)の5状態を、既存のpackage report・snapshotの有無と各段の状態から導出する。ページ選択は表示状態だけを変え、どの状態でも全5ページへ移動できる。
+[UIスタック](../../../design/デザインシステム.md#uiスタック)の5状態を、既存のpackage report・snapshotの有無と各段の状態から導出する。ページ選択は表示状態だけを変え、どの状態でも全4ページへ移動できる。
 
 | 状態 | 成立条件・表示 | 操作・遷移・復帰先 |
 |---|---|---|
-| Ideal | 通話中で各段がPassing、Networkの最新metricsが15秒以内。Overviewの要約は`Passing` | 上部から該当ページを選び、必要な段を開く。同じ選択でOverviewへ戻る |
+| Ideal | 通話中で各段がPassing、Networkの最新metricsが15秒以内。TXとRXの判定は`Passing` | 上部から該当ページを選び、必要な段を開く。上部で選んだページに戻れる |
 | Empty | 通話先・通話がなく、reportが未取得。各段の値は`Not available`（状態の記号はIdleの点線の円、RTCの段だけ`Media Idle`）。Networkは接続を促す`Not measured`の文言、Appliedの未取得値は`Not measured` | 通話はCall／Users／Groupsから開始する。Diagnosticsから通話を開始・変更しない |
-| Error | いずれかの段がBlocked（session・codec・RTC等の失敗）。Overviewと各方向の診断の判定が、該当する段と理由を示し、記号と語で色以外でも区別する | TX・RXから該当する段を開く。復旧操作は各機能の画面（Call・Settings）で行う |
+| Error | いずれかの段がBlocked（session・codec・RTC等の失敗）。その方向の判定が、該当する段と理由を示し、記号と語で色以外でも区別する | TX・RXから該当する段を開く。復旧操作は各機能の画面（Call・Settings）で行う |
 | Partial | 一部の段がWaiting／Muted、Networkが15秒超で`Stale`、相手や経路の値が未取得。取得済みの値と`Not measured`を並べ、未取得値を推測で埋めない | 値は0.5秒ごとの更新で自然に変わる。経路の再接続はDiagnosticsから行わない |
 | Loading | 画面を開いた直後。表示時に即時のreport公開を要求し、届くまでは直前のsnapshotまたはEmptyの表示を使う。専用の読込画面は持たない | 次の0.5秒更新で該当状態へ移る |
 
@@ -132,7 +138,7 @@ effect chain は AudioMixer package の `MixerBusSnapshot.effectChain` を正と
 | master effect chainステップ | `liveReceivePipelineView` | `receive-pipeline-master-effects-step` | Master FX | `AudioMixerSnapshot` の `rx-master.effectChain` + `rx-output.effectChain` から導出した `receiveMixEffectChainSnapshot.stages` | RX Master 配下に適用される ordered stage chip として inline 表示（Isolation → master fader → 出力Limiter） | stage 単位で unavailable / bypassed を表示 |
 | outputステップ | `liveReceivePipelineView` | `receive-pipeline-output-step` | Output | native出力を最後に描画した時刻と最後の有声PCMの時刻、別rendererの最後に再生を予約した時刻、mute、volume | nativeは `Last audible PCM` と `Last render` の経過秒。展開時に機器名、取得した実形式・buffer・reset数 | muteはMuted、音量0はWaiting。直近2秒にnativeの有声PCMを観測していればPassing |
 
-OverviewとRXは同じ判定を使い、表示中に経過秒を更新する。RTC RXとDecodeは該当する最新の観測が2秒を超えるとWaitingに戻り、累計と最後の観測を表示する。DecodeがBlockedの間はOverviewにも段名と直近の失敗が出る。別のpacketからPCMが得られればDecodeはPassingに戻る。再生予約と実出力は後の段で独立に観測する。nativeの有声PCMは `Last audible PCM · n s ago`（画面では `3s ago` の形）。2秒を超えると時刻は残したままWaitingになる。未観測は `No audible PCM observed`。別rendererは `Playback scheduled` または `No playback scheduled` に `Render not measured` を併記し、出力段はWaitingとする。音声処理が停止・再構築されると出力の時刻を初期化する。
+RXは表示中に観測からの経過秒を更新する。RTC RXとDecodeは該当する最新の観測が2秒を超えるとWaitingに戻り、累計と最後の観測を表示する。DecodeがBlockedの間はRXの判定に段名と直近の失敗が出る。別のpacketからPCMが得られればDecodeはPassingに戻る。再生予約と実出力は後の段で独立に観測する。nativeの有声PCMは `Last audible PCM · n s ago`（画面では `3s ago` の形）。2秒を超えると時刻は残したままWaitingになる。未観測は `No audible PCM observed`。別rendererは `Playback scheduled` または `No playback scheduled` に `Render not measured` を併記し、出力段はWaitingとする。音声処理が停止・再構築されると出力の時刻を初期化する。
 
 相手の内訳にあるDecodeは、その相手の復号だけを集計し、全体と同じ判定で状態を表示する。一人がPassingでも、別の相手に直近2秒の失敗があり、PCMの成功が直近2秒にない場合は、その相手のDecodeをBlockedとする。最後の成功と失敗の経過秒は状態がWaitingに戻っても残る。空のPCMは成功に数えない。相手の受信経路を外したらその相手の観測を消し、受信グラフを作り直したらすべての観測を初期化する。
 
@@ -151,7 +157,7 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 | 相手の再生予約 | `receive-peer-playout` | Decodeの次の`Playout`行で、相手のPCM再生予約を共通の記号と状態で示す。受信グラフの準備前はIdleと`Not available`。準備後は、相手の経路で最後に予約した時刻が直近2秒以内ならPassing、2秒超・未観測・経路なしはWaiting。予約があれば`Last schedule · 2s ago`のように経過秒を表示する。PCM sourceの`bufferedDuration`は`n ms queued`、そのsourceの累計は`Adjustments: n / Resets: n`と表示する。0は観測値。調整回数が欠ける場合は`Not measured`。予約量がなければ予約時刻だけを示し、両方取れなければ`Not measured`。実出力はOutputで確認する |
 | master mix row | `receive-master-mix-card` | source bus count、総 RX、master volume / mute、RX master effect summary、出力 level |
 
-現在の通話を選んでいるときは、通信層が接続・認証した相手の一覧を、その相手の接続状態と認証状態に反映する。接続の通知が外れた時点で、それまでConnectedだった相手をOfflineにする。OverviewとRXは同じ参加者を使い、観測した経路と受話処理はそれぞれの報告から読む。
+現在の通話を選んでいるときは、通信層が接続・認証した相手の一覧を、その相手の接続状態と認証状態に反映する。接続の通知が外れた時点で、それまでConnectedだった相手をOfflineにする。RXでは、観測した経路と受話処理をそれぞれの報告から読む。
 
 ## 受信 effect chain 表示
 

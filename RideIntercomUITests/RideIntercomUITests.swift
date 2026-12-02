@@ -205,14 +205,6 @@ extension RideIntercomUITests {
         app.revealSettingsControl(target, fullyVisible: fullyVisible, file: file, line: line)
     }
 
-    func revealDiagnosticOverview() {
-        let scroll = app.descendants(matching: .any)["diagnosticsScrollView"].firstMatch
-        for _ in 0..<8 {
-            if app.descendants(matching: .any)["diagnosticsStageDots-RX"].exists { return }
-            scroll.swipeUp()
-        }
-    }
-
     func revealAudioCheckControlsIfNeeded() {
         revealSettingsControl(audioCheckButtonElement())
     }
