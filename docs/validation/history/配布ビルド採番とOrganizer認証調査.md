@@ -548,3 +548,11 @@ AppとWidgetはVersion 1.0.0、Build 3011で、証明書による署名を検証
 AppのAPNs設定は `production`、Archiveの署名では `development`。配布用の再署名後にAPNs環境を確認する。標準の採番処理で次回用Buildは3012に進んだ。証跡は `.validation/archive-2760-standard/`。[Archiveと配布時の署名](../../development/OS権限と配布設定.md#apns環境を一つの設定から渡す)
 
 標準保存先への直接作成と署名検証をもってArchive@2760を完了とする。Organizerの一覧表示は確認待ち。TestFlightへの送信、本番通話と通知の到着は未試行。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+## iOS Build 3099を標準保存先へ作る
+
+2026-12-02。共有 `main` と固定 `preview` が一致した `91fdb86e` から、共有 `RideIntercom` schemeのRelease（`generic/platform=iOS`）で作成した。Xcodeは標準の日付別フォルダ `~/Library/Developer/Xcode/Archives/2026-12-02/` に直接保存した。ファイル名は `RideIntercom 2026-12-02, 19.34.xcarchive`。標準の採番処理で次回用Buildは3100に進んだ。
+
+AppとWidgetはVersion 1.0.0、Build 3099で、両方の署名が有効だった。AppとWebRTCのarm64実行ファイルはそれぞれのdSYMとUUIDが一致した。本番Workerのカスタムドメイン、通常の保存先とAppleサインインの権限を照合した。カメラ参照の検査が通り、Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、SwiftPMの中間生成物は含まれなかった。
+
+AppのAPNs設定は `production`、Archiveの署名は `development`。配布用の再署名後にAPNs環境を確認する。Organizerの一覧表示は未確認。TestFlightへの送信、本番通話と通知の到着は未試行。証跡は `.validation/audit-3100-7ddaf742/archive-3099/`。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
