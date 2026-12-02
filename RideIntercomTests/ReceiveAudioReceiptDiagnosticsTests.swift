@@ -11,6 +11,29 @@ import SwiftUI
 extension AppTests {
     @MainActor
     struct ReceiveAudioReceiptDiagnosticsTests {
+        @Test func receiveParticipantConnectionUsesTheLiveMembershipOfTheSelectedCall() throws {
+            let group = try receiptGroup()
+            let model = AppTestSupport.makeHarness(groups: [group]).viewModel
+            model.selectedGroup = group
+            model.activeGroupID = group.id
+            model.connectedPeerIDs = ["first", "second"]
+            model.authenticatedPeerIDs = ["first"]
+            func members() -> [GroupMember] {
+                ReceivePipelinePresentation(input: DiagnosticsInput(model)).receiveParticipants
+            }
+            #expect(members().map(\.connectionState) == [.connected, .connected])
+            #expect(members().map(\.authenticationState) == [.authenticated, .pending])
+
+            model.connectedPeerIDs = []
+            model.authenticatedPeerIDs = []
+            #expect(members().map(\.connectionState) == [.offline, .offline])
+
+            model.activeGroupID = UUID()
+            model.authenticatedPeerIDs = ["other-call-peer"]
+            #expect(members().map(\.id) == ["first", "second"])
+            #expect(members().map(\.connectionState) == [.offline, .offline])
+        }
+
         @Test func receiveActivityFollowsThePeerEvenWhenSilentOrDecodeFails() async throws {
             let group = try receiptGroup()
             let harness = AppTestSupport.makeHarness(groups: [group])

@@ -152,9 +152,11 @@ extension BackgroundCallLifecycleUITests {
         let details = app.descendants(matching: .any)["diagnosticsReceiveDetails"].firstMatch
         let peer = details.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Audio E2E b, ")).firstMatch
         let applied = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label CONTAINS %@", "Voice Isolation \(state)"), object: peer)
+            predicate: NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                   "Connected / Last path: Local ", "Voice Isolation \(state)"), object: peer)
         XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 5), .completed, details.debugDescription)
-        let offline = details.buttons["Inviter, Offline, Voice Isolation Off · Not measured"].firstMatch
+        let offline = details.buttons["Inviter, Offline / Path not measured, Voice Isolation Off · Not measured"]
+            .firstMatch
         XCTAssertTrue(offline.exists, details.debugDescription)
 
         let rtc = app.descendants(matching: .any)["receive-pipeline-rtc-step"].firstMatch

@@ -125,11 +125,12 @@ struct DiagnosticsView: View {
             let now = context.date.timeIntervalSince1970
             let input = DiagnosticsInput(viewModel, now: now, localDispatch: localDispatch)
             let transmit = TransmitPipelinePresentation(input: input).flowSteps
-            let receive = ReceivePipelinePresentation(input: input).flowSteps
+            let receive = ReceivePipelinePresentation(input: input)
             VStack(alignment: .leading, spacing: AppSpacing.large) {
-                verdicts(transmit: transmit, receive: receive)
-                pipelineOverview(transmit: transmit, receive: receive)
-                participantsOverview
+                let receiveSteps = receive.flowSteps
+                verdicts(transmit: transmit, receive: receiveSteps)
+                pipelineOverview(transmit: transmit, receive: receiveSteps)
+                participantsOverview(receive)
                 networkOverview
             }
         }
@@ -205,9 +206,9 @@ extension DiagnosticsView {
     }
 
     /// One row per other member: name, the measured path, and `PeerConnectionState` as stored.
-    private var participantsOverview: some View {
-        let members = Array(viewModel.selectedGroup?.members.dropFirst() ?? [])
-        let peers = viewModel.networkDiagnostics?.peers ?? []
+    private func participantsOverview(_ receive: ReceivePipelinePresentation) -> some View {
+        let members = receive.receiveParticipants
+        let peers = receive.input.networkDiagnostics?.peers ?? []
         return GroupBox {
             VStack(spacing: AppSpacing.small) {
                 if members.isEmpty { Text("No participants").foregroundStyle(.secondary) }

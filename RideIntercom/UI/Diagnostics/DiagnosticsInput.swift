@@ -52,6 +52,7 @@ struct DiagnosticsInput {
     var audioMixerSnapshot: AudioMixerSnapshot
     var authenticatedPeerCount: Int
     var authenticatedPeerIDs: [String]
+    var connectedPeerIDs: [String]?
     var connectedPeerCount: Int
     var diagnosticsOutputLevel: Float
     var diagnosticsOutputPeakLevel: Float
@@ -103,7 +104,8 @@ struct DiagnosticsInput {
         transmitEffectChainSnapshot = viewModel.transmitEffectChainSnapshot
         audioMixerSnapshot = viewModel.audioMixerSnapshot
         authenticatedPeerCount = viewModel.authenticatedPeerCount
-        authenticatedPeerIDs = viewModel.authenticatedPeerIDs
+        authenticatedPeerIDs = showsActiveCall ? viewModel.authenticatedPeerIDs : []
+        connectedPeerIDs = showsActiveCall ? viewModel.connectedPeerIDs : nil
         connectedPeerCount = viewModel.connectedPeerCount
         diagnosticsOutputLevel = viewModel.diagnosticsOutputLevel
         diagnosticsOutputPeakLevel = viewModel.diagnosticsOutputPeakLevel

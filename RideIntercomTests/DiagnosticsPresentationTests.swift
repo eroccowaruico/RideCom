@@ -243,6 +243,7 @@ struct DiagnosticsPresentationTests {
         let harness = AppTestSupport.makeHarness(groups: [])
         var input = DiagnosticsInput(harness.viewModel)
         input.authenticatedPeerIDs = ["new-peer"]
+        input.connectedPeerIDs = []
         let presentation = ReceivePipelinePresentation(input: input)
         #expect(presentation.receiveParticipants.map(\.id) == ["new-peer"])
         #expect(presentation.receiveParticipants.first?.activeCodec == nil)
@@ -254,6 +255,25 @@ struct DiagnosticsPresentationTests {
         input.isOutputMuted = false
         input.outputVolume = 0
         #expect(ReceivePipelinePresentation(input: input).outputStep.state == .waiting)
+    }
+
+    @Test func receivePeerRoutesReportTheLastObservationForEachPeer() {
+        var input = DiagnosticsInput(AppTestSupport.makeHarness().viewModel, now: 100)
+        let first = PeerID(rawValue: "first")
+        let second = PeerID(rawValue: "second")
+        let third = PeerID(rawValue: "third")
+        let relay = PeerID(rawValue: "relay")
+        let local = PeerID(rawValue: "local")
+        input.networkDiagnostics = .init(peers: [
+            .init(peerID: first, route: .multipeer, path: [first, relay, local], observedAt: 97),
+            .init(peerID: second, route: .webRTC, path: [second, local], observedAt: 84),
+            .init(peerID: third, route: .multipeer, path: [third, local], observedAt: 101)
+        ])
+        let presentation = ReceivePipelinePresentation(input: input)
+        #expect(presentation.peerPathDetail(for: first.rawValue) == "Last path: Local relayed · 3s ago")
+        #expect(presentation.peerDetail(for: second.rawValue).paths == "Last path: Internet · 16s ago · Stale")
+        #expect(presentation.peerPathDetail(for: third.rawValue) == "Last path: Local direct · 0s ago")
+        #expect(presentation.peerPathDetail(for: "unobserved") == "Path not measured")
     }
 }
 }

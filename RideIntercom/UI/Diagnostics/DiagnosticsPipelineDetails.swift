@@ -87,11 +87,14 @@ struct DiagnosticsReceiveDetails: View {
         } label: {
             VStack(alignment: .leading, spacing: AppSpacing.extraExtraSmall) {
                 Text(member.resolvedDisplayName)
+                Text(verbatim: "\(member.connectionState.rawValue) / \(presentation.peerPathDetail(for: member.id))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 if let state {
                     Label(state.statusText, systemImage: state.statusSymbol)
                         .foregroundStyle(state.color)
-                } else {
-                    Text(member.connectionState == .offline ? "Offline" : "No mixer route")
+                } else if member.connectionState != .offline {
+                    Text("No mixer route")
                         .foregroundStyle(.secondary)
                 }
                 Text(presentation.peerIsolationDetail(for: member.id))

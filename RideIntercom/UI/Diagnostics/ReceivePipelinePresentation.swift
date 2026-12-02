@@ -96,18 +96,6 @@ struct ReceivePipelinePresentation {
         )
     }
 
-    var receiveParticipants: [GroupMember] {
-        let members = Array(input.selectedGroup?.members.dropFirst() ?? [])
-        let knownIDs = Set(members.map(\.id))
-        let authenticated = Set(input.authenticatedPeerIDs)
-        let extraIDs = authenticated.union(playoutObservations.keys).subtracting(knownIDs).sorted()
-        return members + extraIDs.map { id in
-            GroupMember(id: id, displayName: id,
-                authenticationState: authenticated.contains(id) ? .authenticated : .open,
-                connectionState: authenticated.contains(id) ? .connected : .offline)
-        }
-    }
-
     func peerIsolationDetail(for peerID: String) -> String {
         pipelineIsolationDetail(
             isEnabled: input.isolationSettings.receivePeerEnabled[peerID]
@@ -129,7 +117,6 @@ struct ReceivePipelinePresentation {
 
     func peerDetail(for peerID: String) -> PeerDetail {
         let status = input.receivePeerRuntimeStatuses[peerID]
-        let paths = input.networkDiagnostics?.peers.filter { $0.peerID.rawValue == peerID } ?? []
         let age = status.map { max(0, input.capturedAt - $0.generatedAt) }
         return PeerDetail(
             status: status,
@@ -141,9 +128,7 @@ struct ReceivePipelinePresentation {
                 $0.package == "SoundIsolation" && $0.kind == "transmitRuntimeSnapshot"
             }
                 .flatMap { try? $0.decodeJSON(VoiceIsolationRuntimeSnapshot.self) },
-            paths: paths.isEmpty ? "Path not measured" : paths.map {
-                $0.route == .webRTC ? "Internet" : ($0.path.count > 2 ? "Local relayed" : "Local direct")
-            }.joined(separator: ", "),
+            paths: peerPathDetail(for: peerID),
             effectSummary: input.receivePeerEffectChainSnapshot(peerID: peerID).summary,
             volume: input.receivePeerVolumes[peerID] ?? IntercomViewModel.defaultRemoteOutputVolume,
             age: age.map(Int.init), isStale: (age ?? 0) > 15
@@ -281,5 +266,39 @@ struct ReceivePipelinePresentation {
             isMuted: input.isOutputMuted,
             state: outputBusStep.state
         )
+    }
+}
+
+extension ReceivePipelinePresentation {
+    var receiveParticipants: [GroupMember] {
+        var members = Array(input.selectedGroup?.members.dropFirst() ?? [])
+        guard let connectedIDs = input.connectedPeerIDs else { return members }
+        let authenticated = Set(input.authenticatedPeerIDs)
+        let connected = Set(connectedIDs).union(authenticated)
+        for index in members.indices {
+            let id = members[index].id
+            if connected.contains(id) {
+                members[index].connectionState = .connected
+                members[index].authenticationState = authenticated.contains(id) ? .authenticated : .pending
+            } else if members[index].connectionState == .connected {
+                members[index].leaveCall()
+            }
+        }
+        let knownIDs = Set(members.map(\.id))
+        let extraIDs = authenticated.union(playoutObservations.keys).subtracting(knownIDs).sorted()
+        return members + extraIDs.map { id in
+            GroupMember(id: id, displayName: id,
+                authenticationState: authenticated.contains(id) ? .authenticated : .open,
+                connectionState: authenticated.contains(id) ? .connected : .offline)
+        }
+    }
+
+    func peerPathDetail(for peerID: String) -> String {
+        guard let path = input.networkDiagnostics?.peers.first(where: { $0.peerID.rawValue == peerID }) else {
+            return "Path not measured"
+        }
+        let route = path.route == .webRTC ? "Internet" : (path.path.count > 2 ? "Local relayed" : "Local direct")
+        let age = max(0, input.capturedAt - path.observedAt)
+        return "Last path: \(route) · \(Int(age))s ago\(age > 15 ? " · Stale" : "")"
     }
 }
