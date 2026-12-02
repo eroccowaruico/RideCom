@@ -41,6 +41,25 @@ struct ReceivePipelinePresentation {
         decodeStep(input.receiveDecodeDiagnostics.peerCounts[peerID] ?? .init(), forPeer: true)
     }
 
+    func peerRTCReceiveStep(for member: GroupMember, paths: String) -> PipelineStep {
+        let control = "\(member.connectionState.rawValue) / \(member.authenticationState.rawValue) / \(paths)"
+        let receipt = audioReceipt(input.rtcReceiptTimes.byPeer[member.id])
+        let audio = input.isAudioReady ? receipt.detail : "Media Idle"
+        return PipelineStep(
+            id: "rtc-receive-peer", package: "RTC", title: "RTC RX", detail: "\(control) / \(audio)",
+            icon: "dot.radiowaves.left.and.right", state: input.isAudioReady ? receipt.state : .idle,
+            accessibilityIdentifier: "receive-peer-rtc-step"
+        )
+    }
+
+    private func audioReceipt(_ timestamp: TimeInterval?, packetCount: String = "")
+        -> (detail: String, state: PipelineStepState) {
+        let observation = input.observation(timestamp)
+        guard let elapsed = observation.elapsed else { return ("Audio RX not measured" + packetCount, .waiting) }
+        let activity = observation.state == .passing ? "Audio received" : "Audio RX idle"
+        return (activity + packetCount + " / Last receipt · \(elapsed)", observation.state)
+    }
+
     private var receivePeerBusCount: Int { receivePeerStates.count }
     private var mixState: PipelineStepState { receivePeerStates.values.contains(.passing) ? .passing : .waiting }
 
@@ -130,13 +149,10 @@ struct ReceivePipelinePresentation {
                 \(input.routeLabel) / \(input.connectedPeerCount) connected / \
                 \(input.authenticatedPeerCount) authenticated
                 """
-            let receipt = input.observation(input.lastReceivedAudioAt)
-            let audio = receipt.elapsed == nil ? "Audio RX not measured"
-                : (receipt.state == .passing ? "Audio received" : "Audio RX idle")
-            let lastReceipt = receipt.elapsed.map { " / Last receipt · \($0)" } ?? ""
             let media = received > 0 || dropped > 0 ? " / Received packets \(received)" : ""
+            let receipt = audioReceipt(input.rtcReceiptTimes.latest, packetCount: media)
             let failures = dropped > 0 ? " / Dropped packets \(dropped)" : ""
-            value = ("\(peers) / \(audio)" + media + lastReceipt + failures, receipt.state)
+            value = ("\(peers) / \(receipt.detail)" + failures, receipt.state)
         }
         return PipelineStep(
             id: "rtc-receive", package: "RTC", title: "RTC RX", detail: value.detail,

@@ -13,6 +13,7 @@ extension IntercomViewModel {
         // Local delivery is observable even when the decoder rejects the packet.
         let receivedAt = Date().timeIntervalSince1970
         lastReceivedAudioAt = receivedAt
+        peerAudioReceivedAt[peerID] = receivedAt
         let level: Float
         switch reception {
         case .processed(let measured): level = measured
@@ -66,6 +67,11 @@ extension IntercomViewModel {
         }
     }
 
+    func resetAudioReceiptObservations() {
+        lastReceivedAudioAt = nil
+        peerAudioReceivedAt.removeAll()
+    }
+
     func applyReceivedVoiceMemberState(peerID: String, voiceLevel: Float) {
         let clampedLevel = min(1, max(0, voiceLevel))
         let peakLevel = remoteVoicePeakWindows[peerID, default: VoicePeakWindow()].record(clampedLevel)
@@ -87,6 +93,7 @@ extension IntercomViewModel {
         retryWaitingRepresentativeProfiles(afterDeparture: !disconnectedPeerIDs.isEmpty)
 
         for peerID in disconnectedPeerIDs {
+            peerAudioReceivedAt.removeValue(forKey: peerID)
             do { try audioPipeline.stopReceivePeer(peerID) } catch {
                 audioErrorMessage = "Could not release the rider's audio. Reconnect to reset audio."
             }

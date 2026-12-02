@@ -129,12 +129,7 @@ struct DiagnosticsReceiveDetails: View {
                 if let age = detail.age {
                     Text("Sender updated \(age)s ago\(detail.isStale ? " / Stale" : "")")
                 }
-                Text(
-                    """
-                    RTC RX: \(member.connectionState.rawValue) / \(member.authenticationState.rawValue) / \
-                    \(detail.paths)
-                    """
-                )
+                CompactPipelineStepRow(step: presentation.peerRTCReceiveStep(for: member, paths: detail.paths))
                 CompactPipelineStepRow(step: presentation.peerDecodeStep(for: member.id))
                 Text(presentation.playoutDetail(for: member.id))
                     .accessibilityIdentifier("receive-peer-playout")

@@ -1,0 +1,79 @@
+import AudioCore
+import Foundation
+import RTC
+import Testing
+#if os(iOS)
+import SwiftUI
+#endif
+@testable import RideIntercom
+
+extension AppTests {
+    @MainActor
+    struct ReceiveAudioReceiptDiagnosticsTests {
+        @Test func receiveActivityFollowsThePeerEvenWhenSilentOrDecodeFails() async throws {
+            let group = try IntercomGroup(name: "RX receipt", members: [
+                .init(id: "member-local", displayName: "You"),
+                .init(id: "first", displayName: "Haruka"),
+                .init(id: "second", displayName: "Kenta")
+            ], accessSecret: "fixture-rx-receipt")
+            let harness = AppTestSupport.makeHarness(groups: [group])
+            let model = harness.viewModel
+            model.selectGroup(group)
+            harness.callSession.authenticate(["first", "second"])
+            defer { model.disconnect() }
+            await AppTestSupport.waitUntil { model.isAudioReady }
+            try #require(model.isAudioReady)
+            func presentation() -> ReceivePipelinePresentation { .init(input: DiagnosticsInput(model)) }
+
+            let snapshot = presentation()
+            let first = try #require(snapshot.receiveParticipants.first { $0.id == "first" })
+            let second = try #require(snapshot.receiveParticipants.first { $0.id == "second" })
+            #expect(snapshot.peerRTCReceiveStep(for: first, paths: "Local direct").state == .waiting)
+            let silent = PCMFrame(sequenceNumber: 0, format: .intercomMixer,
+                                  samples: Array(repeating: 0, count: 480))
+            harness.callSession.receive(
+                try AppTestSupport.receivedAudioPacket(peerID: first.id, frame: silent, codec: .pcm16))
+            #expect(model.remoteVoiceReceivedAt[first.id] == nil)
+            let silence = presentation()
+            #expect(silence.peerRTCReceiveStep(for: first, paths: "Local direct").detail.contains("Audio received"))
+            #expect(silence.peerRTCReceiveStep(for: first, paths: "Local direct").state == .passing)
+            #expect(silence.peerRTCReceiveStep(for: second, paths: "Path not measured").detail
+                .contains("Audio RX not measured"))
+
+            try await Task.sleep(for: .milliseconds(2_100))
+            var invalid = try AppTestSupport.receivedAudioPacket(peerID: second.id, frame: silent, codec: .pcm16)
+            invalid.packet.payload = Data([0xff])
+            harness.callSession.receive(invalid)
+            let failure = presentation()
+            let stale = failure.peerRTCReceiveStep(for: first, paths: "Local direct")
+            #expect(stale.state == .waiting)
+            #expect(stale.detail.contains("Audio RX idle / Last receipt"))
+            #expect(stale.detail.contains(first.connectionState.rawValue))
+            #expect(failure.peerRTCReceiveStep(for: second, paths: "Internet").state == .passing)
+            #expect(failure.peerDecodeStep(for: second.id).state == .blocked)
+            #if os(iOS)
+            try attachPeerReceipt(failure, peerID: second.id)
+            #endif
+            harness.callSession.receive(
+                try AppTestSupport.receivedAudioPacket(peerID: first.id, frame: silent, codec: .pcm16))
+            #expect(presentation().peerRTCReceiveStep(for: first, paths: "Local direct").state == .passing)
+            harness.callSession.authenticate(["second"])
+            harness.callSession.authenticate(["first", "second"])
+            #expect(presentation().peerRTCReceiveStep(for: first, paths: "Local direct").detail
+                .contains("Audio RX not measured"))
+            model.disconnect()
+            #expect(presentation().peerRTCReceiveStep(for: second, paths: "Internet").state == .idle)
+        }
+
+        #if os(iOS)
+        private func attachPeerReceipt(_ presentation: ReceivePipelinePresentation, peerID: String) throws {
+            for (name, size) in [("standard", DynamicTypeSize.large), ("accessibility", .accessibility5)] {
+                let view = DiagnosticsReceiveDetails(presentation: presentation, expandedStage: .constant(peerID))
+                    .dynamicTypeSize(size).frame(width: 370).padding().background(AppColorPalette.listScreenBackground)
+                Attachment.record(try #require(ImageRenderer(content: view).uiImage?.pngData()),
+                                  named: "rx-peer-receipt-\(name).png")
+            }
+        }
+        #endif
+    }
+}

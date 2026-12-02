@@ -260,7 +260,7 @@ extension IntercomViewModel {
         audioPipeline.stop()
         audioPipeline.onTransmitPacket = nil
         lastPlaybackScheduledAt = nil
-        lastReceivedAudioAt = nil
+        resetAudioReceiptObservations()
         _ = audioInputCapture.stop()
         _ = audioOutputRenderer.stop()
         if callDisconnectDeadline == nil && (!enforceCallAccess || activeGroupID == nil) { callTicker.stop() }

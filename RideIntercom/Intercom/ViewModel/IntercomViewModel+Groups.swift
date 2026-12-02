@@ -217,6 +217,7 @@ extension IntercomViewModel {
             callSession.setAudioPolicy(currentCallAudioPolicy())
             refreshCallAccess()
             for id in removed {
+                peerAudioReceivedAt.removeValue(forKey: id)
                 remoteVoiceReceivedAt.removeValue(forKey: id)
                 remoteVoicePeakWindows.removeValue(forKey: id)
                 do { try audioPipeline.stopReceivePeer(id) } catch {

@@ -146,7 +146,7 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 |---|---|---|
 | 参加者内訳 | `diagnosticsReceiveDetails` | 見出しと参加者の一覧。通話先がなければNo participants |
 | 内訳の見出し | `receive-mix-topology` | Participants |
-| 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 表示名、経路の状態、自端末で相手の受信音に使う分離の設定と実状態。経路なしはOfflineまたはNo mixer route。経路ありは、その相手の入力に直近2秒以内のPCM再生予約があればPassing、未観測か2秒超はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（Internet／Local direct／Local relayed、未観測時はPath not measured）を表示する。その次に相手のDecode、Playout、Peer Busの音量・FX要約が続く。offlineはOfflineだけを表示する。未取得値はNot measured |
+| 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 表示名、経路の状態、自端末で相手の受信音に使う分離の設定と実状態。経路なしはOfflineまたはNo mixer route。経路ありは、その相手の入力に直近2秒以内のPCM再生予約があればPassing、未観測か2秒超はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（Internet／Local direct／Local relayed、未観測時はPath not measured）を表示する。同じ行（`receive-peer-rtc-step`）で、相手ごとの音声受信を状態記号とVoiceOverの状態名で示す。その次に相手のDecode、Playout、Peer Busの音量・FX要約が続く。offlineはOfflineだけを表示する。未取得値はNot measured |
 | 相手の復号 | `receive-peer-decode` | その相手のDecodeの状態を共通の行で示す。PCMと失敗の累計、最後にPCMを生成した形式と経過秒、最後の失敗からの経過秒を表示する。`packets/s` は `Not measured` と示す |
 | 相手の再生予約 | `receive-peer-playout` | PCM sourceの`bufferedDuration`を`Playout: n ms queued`、そのsourceの累計を`Adjustments: n / Resets: n`と表示する。0は観測値。受信グラフの未準備・相手の経路なし・PCM sourceなしは`Playout: Not measured`。旧snapshotで調整回数が欠ける場合は調整回数に`Not measured`を表示する。再生予約の観測と状態は同じsnapshotを使い、実出力はOutputで確認する |
 | master mix row | `receive-master-mix-card` | source bus count、総 RX、master volume / mute、RX master effect summary、出力 level |
@@ -191,7 +191,9 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 |---|---|
 | codec metadata | keepalive metadata に remote peer の active codec を載せ、受信側の `GroupMember.activeCodec` に反映する |
 | decode 表示 | 参加者内訳のDecodeは、自端末でその相手のPCMを得たときの形式と経過秒を表示する。観測がない間は `Not measured` |
-| RTC 接続表示 | 参加者内訳のRTC RXに `GroupMember.connectionState`、`GroupMember.authenticationState`、経路を並べる |
+| RTC 接続と受信 | 参加者内訳のRTC RXに `GroupMember.connectionState`、`GroupMember.authenticationState`、経路、その相手の受信状態を並べる |
+
+相手別のRTC RXは、選択中の通話で認証済みの相手から音声パケットを受け取った時刻を使う。無音や復号に失敗したパケットも受信に含める。直近2秒以内はPassingと `Audio received`、2秒超はWaitingと `Audio RX idle`。受信時刻があれば `Last receipt` と経過秒を添える。未観測はWaitingと `Audio RX not measured`。音声の準備前はIdleと `Media Idle`。参加者の切断・認証の解除・除外でその人の時刻を消す。音声の停止や再構築、接続全体の再試行では全員分を消す。
 
 ## 現在状態一覧
 

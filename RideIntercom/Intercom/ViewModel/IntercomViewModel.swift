@@ -151,6 +151,7 @@ final class IntercomViewModel {
     var lastLocalNetworkPeerID: String?
     var lastLocalNetworkEventAt: TimeInterval?
     var lastReceivedAudioAt: TimeInterval?
+    @ObservationIgnored var peerAudioReceivedAt: [String: TimeInterval] = [:]
     var lastAudibleReceivedAudioAt: TimeInterval?
     var droppedAudioPacketCount = 0
     var jitterQueuedFrameCount = 0

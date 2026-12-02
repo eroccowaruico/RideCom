@@ -106,7 +106,7 @@ extension IntercomViewModel {
     @discardableResult
     func rebuildAudioPipeline(startsOutputClock: Bool = true) -> Bool {
         lastPlaybackScheduledAt = nil
-        lastReceivedAudioAt = nil
+        resetAudioReceiptObservations()
         do {
             audioPipeline.setHardwareOutputEnabled(audioOutputRenderer.rendersToHardware)
             try audioPipeline.rebuild(

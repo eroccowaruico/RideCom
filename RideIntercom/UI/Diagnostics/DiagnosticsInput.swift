@@ -61,7 +61,7 @@ struct DiagnosticsInput {
     var receiveOutputEffectChainSnapshot: AudioEffectChainSnapshot
     let receiveDecodeDiagnostics: ReceiveDecodeDiagnostics
     var receiveDecodeCounts: ReceiveDecodeCounts { receiveDecodeDiagnostics.counts }
-    var lastReceivedAudioAt: TimeInterval?
+    let rtcReceiptTimes: (latest: TimeInterval?, byPeer: [String: TimeInterval])
     var receivedVoicePacketCount: Int
     var selectedGroup: IntercomGroup?
     var receivePeerRuntimeStatuses: [String: RTCRuntimeStatus]
@@ -115,7 +115,7 @@ struct DiagnosticsInput {
         lastPlaybackScheduledAt = viewModel.lastPlaybackScheduledAt
         receiveOutputEffectChainSnapshot = viewModel.receiveMixEffectChainSnapshot
         receiveDecodeDiagnostics = viewModel.audioPipeline.receiveDecodeDiagnostics
-        lastReceivedAudioAt = showsActiveCall ? viewModel.lastReceivedAudioAt : nil
+        rtcReceiptTimes = showsActiveCall ? (viewModel.lastReceivedAudioAt, viewModel.peerAudioReceivedAt) : (nil, [:])
         receivedVoicePacketCount = viewModel.receivedVoicePacketCount
         selectedGroup = viewModel.selectedGroup
         receivePeerRuntimeStatuses = viewModel.remoteRuntimeStatuses

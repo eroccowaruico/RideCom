@@ -13,7 +13,7 @@ extension IntercomViewModel {
         nativeRenderedOutputBatchCount = 0
         scheduledOutputBatchCount = 0
         lastPlaybackScheduledAt = nil
-        lastReceivedAudioAt = nil
+        resetAudioReceiptObservations()
         lastAudibleReceivedAudioAt = nil
         droppedAudioPacketCount = 0
         jitterQueuedFrameCount = 0
