@@ -4,7 +4,7 @@ import Foundation
 import XCTest
 @testable import AudioMixer
 
-private struct PlaybackProbe {
+struct PlaybackProbe {
     let mixer: AudioMixer
     let source: MixerPCMSource
     let received: QuantumFrames
