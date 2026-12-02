@@ -483,9 +483,9 @@ class Runner:
             command.append(f'-only-testing:{identifier}')
         skips = [skip] if isinstance(skip, str) else list(skip or [])
         configured_skips = xctestrun_skips(test_run) if test_run else []
-        if skips:
-            # A command-line skip replaces the scheme's skipped tests in the xctestrun,
-            # so restate them; otherwise scheme-excluded suites would run here.
+        if skips or (selectors and not plan_name):
+            # CLI selection can override the generated xctestrun's skips.
+            # Restate them for normal schemes; explicit plans own their selection.
             configured_skips = ([] if plan_name else configured_skips) + skips
             for identifier in configured_skips:
                 command.append(f'-skip-testing:{identifier}')

@@ -697,6 +697,13 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(self.runner.results['macos-tests-acceptance']['status'], 'passed')
         self.assertEqual(self.runner.results['macos-tests-selection']['status'], 'passed')
 
+    def test_broad_app_selection_preserves_the_scheme_exclusions(self) -> None:
+        commands, _ = self.xcode_fixture('macos-tests', 'platform=macOS', only_tests=['RideIntercomTests'])
+        for action in ('macos-tests', 'macos-tests-enumeration'):
+            self.assertIn('-only-testing:RideIntercomTests', commands[action])
+            self.assertIn('-skip-testing:RideIntercomTests/LocalStoreKitTests', commands[action])
+        self.assertEqual(self.runner.results['macos-tests-selection']['status'], 'passed')
+
     def test_successful_xcode_without_a_result_cannot_claim_acceptance(self) -> None:
         commands, _ = self.xcode_fixture('macos-tests', 'platform=macOS', fault='missing-result')
         self.assertNotIn('macos-tests-summary', commands)
@@ -787,6 +794,7 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(execution[execution.index('-scheme') + 1], 'RideIntercom-StoreKitTests')
         self.assertEqual(execution[execution.index('-testPlan') + 1], 'StoreKit')
         self.assertNotIn('-xctestrun', execution)
+        self.assertFalse(any(argument.startswith('-skip-testing:') for argument in execution))
 
     def test_newer_xctestrun_for_other_platform_is_not_selected(self) -> None:
         commands, marker = self.xcode_fixture('ios-tests', 'platform=iOS Simulator,id=owned', stale_platform=True)
