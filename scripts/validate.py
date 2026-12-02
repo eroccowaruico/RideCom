@@ -577,6 +577,8 @@ IPAD_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12
 WATCH_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm'
 RECOVERY_TEST = 'RideIntercomUITests/RideIntercomUITests/testCorruptGroupStoreRecovery'
 SIMULATOR_AUDIO_TESTS = [
+    'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeRecordingCheckUsesThePreparedGraphForTwoCycles',
+    'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeCallCaptureContinuesAfterPipelinePreparationAndRestart',
     'RideIntercomUITests/RideIntercomUITests/testPhoneAudioCheckRecordsAndPlaysFromSettings',
     'RideIntercomUITests/BackgroundCallLifecycleUITests',
     'RideIntercomUITests/DesignSystemDiagnosticsUITests/testTXShowsLiveIsolationWithEffectsClosed',

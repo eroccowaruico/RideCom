@@ -128,18 +128,28 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(self.runner.results['simulator-audio-restore']['status'], 'failed')
         self.assertEqual(self.runner.exit_code, 1)
 
-    def test_live_tx_isolation_requests_audio_preparation_when_selected(self) -> None:
-        test = 'RideIntercomUITests/DesignSystemDiagnosticsUITests/testTXShowsLiveIsolationWithEffectsClosed'
-        with patch.object(self.module, 'SimulatorLease') as lease, \
-             patch.object(self.module, 'boot_simulator'), \
-             patch.object(self.runner, 'run', return_value=True), \
-             patch.object(self.module, 'SimulatorAudioPin') as audio_pin, \
-             patch.object(self.runner, 'xcode') as xcode:
-            lease.return_value.prepare.return_value = 'test-phone'
-            audio_pin.return_value.pin.return_value = 'fixture-audio'
-            self.module.run_iphone_tests(self.runner, 'fixture-runtime', [test], [], True)
-            audio_pin.return_value.pin.assert_called_once()
-            self.assertIn('simulator-audio-device', xcode.call_args.kwargs['needs'])
+    def test_focused_live_audio_requires_simulator_audio_preparation(self) -> None:
+        suite = 'RideIntercomTests/FiniteAudioCheckDeliveryTests'
+        cases = [
+            ('RideIntercomUITests/DesignSystemDiagnosticsUITests/testTXShowsLiveIsolationWithEffectsClosed', True),
+            (suite, True),
+            (suite + '/nativeRecordingCheckUsesThePreparedGraphForTwoCycles()', True),
+            (suite + '/nativeCallCaptureContinuesAfterPipelinePreparationAndRestart()', True),
+            (suite + '/finiteRecordingSurvivesActorDelayAndTrimsAtFiveSeconds()', False),
+        ]
+        for selector, needs_audio in cases:
+            with self.subTest(selector=selector), \
+                 patch.object(self.module, 'SimulatorLease') as lease, \
+                 patch.object(self.module, 'boot_simulator'), \
+                 patch.object(self.runner, 'run', return_value=True), \
+                 patch.object(self.module, 'SimulatorAudioPin') as audio_pin, \
+                 patch.object(self.runner, 'xcode') as xcode:
+                lease.return_value.prepare.return_value = 'test-phone'
+                audio_pin.return_value.pin.return_value = 'fixture-audio'
+                self.module.run_iphone_tests(self.runner, 'fixture-runtime', [selector], [], True)
+                self.assertEqual(audio_pin.return_value.pin.call_count, int(needs_audio))
+                self.assertEqual(audio_pin.return_value.restore.call_count, int(needs_audio))
+                self.assertEqual('simulator-audio-device' in xcode.call_args.kwargs['needs'], needs_audio)
 
     def test_selected_results_identify_missing_selectors_and_unexpected_tests(self) -> None:
         cases = [{'nodeType': 'Test Case', 'nodeIdentifier': identifier, 'result': 'Passed'}
