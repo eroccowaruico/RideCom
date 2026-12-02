@@ -1,6 +1,7 @@
 import AudioCore
 import Foundation
 import RTC
+import SoundIsolation
 import Testing
 #if os(iOS)
 import SwiftUI
@@ -100,6 +101,49 @@ extension AppTests {
             #expect(receiptTimes().latest == latest)
             model.disconnect()
             #expect(receiptTimes().latest == nil)
+        }
+
+        @Test func receiveIsolationChangesOnlyTheSelectedAuthenticatedPeer() async throws {
+            let group = try receiptGroup()
+            let harness = AppTestSupport.makeHarness(groups: [group])
+            let model = harness.viewModel
+            defer { model.disconnect() }
+            model.selectGroup(group)
+            harness.callSession.authenticate(["first", "second"])
+            await AppTestSupport.waitUntil { model.isCallMediaStarted }
+            try #require(model.isCallMediaStarted)
+            let call = model.currentCallReference
+            let peers = ["first", "second"]
+            let label = String(localized: "Voice Isolation")
+            let bypassed = "\(label) \(String(localized: "Off")) · bypassed"
+            let active = "\(label) \(String(localized: "On")) · active"
+
+            for (index, enabled) in [false, true, false].enumerated() {
+                model.setRemoteSoundIsolationEnabled(peerID: "first", enabled: enabled)
+                let frame = PCMFrame(sequenceNumber: UInt64(index), format: .intercomMixer,
+                                     capturedAt: 1000 + Double(index) * 0.01,
+                                     samples: Array(repeating: 0.15, count: 480))
+                for peer in peers {
+                    harness.callSession.receive(
+                        try AppTestSupport.receivedAudioPacket(peerID: peer, frame: frame, codec: .pcm16))
+                }
+                model.refreshPackageRuntimeSnapshots()
+                let input = DiagnosticsInput(model)
+                let presentation = ReceivePipelinePresentation(input: input)
+                let states = model.audioPipeline.isolationRuntimeSnapshots
+                #expect(states["rx-peer-first"]?.state == (enabled ? .active : .bypassed))
+                #expect(states["rx-peer-second"]?.state == .bypassed)
+                #expect(states["rx-master"]?.state == .bypassed)
+                #expect(presentation.peerIsolationDetail(for: "first") == (enabled ? active : bypassed))
+                #expect(presentation.peerIsolationDetail(for: "second") == bypassed)
+                #expect(presentation.outputBusStep.detail.contains(bypassed))
+                for peer in peers {
+                    #expect(input.receiveDecodeDiagnostics.peerCounts[peer]?.pcmPackets == index + 1)
+                    #expect(presentation.peerPlayoutStep(for: peer).state == .passing)
+                }
+                #expect(model.currentCallReference == call)
+                #expect(model.authenticatedPeerIDs.sorted() == peers)
+            }
         }
 
         private func receiptGroup() throws -> IntercomGroup {
