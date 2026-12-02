@@ -9,9 +9,7 @@ import Testing
 import VADGate
 import SoundIsolation
 import PeakLimiter
-#if os(iOS)
 import SwiftUI
-#endif
 @testable import RideIntercom
 
 extension AppTests.DiagnosticsTests {
@@ -189,6 +187,65 @@ extension AppTests.DiagnosticsTests {
         model.selectGroup(second)
         #expect(network.availability(for: .webRTC) == "Not measured")
         model.disconnect()
+    }
+
+    @Test func receivePeerDetailsUseCapturedValuesAndKeepPeerEffectsSeparate() throws {
+        let model = AppTestSupport.makeHarness().viewModel
+        model.selectedGroup = try IntercomGroup(name: "Peer Bus Test", members: [
+            .init(id: "local", displayName: "Local"),
+            .init(id: "first", displayName: "First", connectionState: .connected),
+            .init(id: "second", displayName: "Second", connectionState: .connected)
+        ])
+        model.remoteOutputVolumes = ["first": 0.4, "second": 0.8]
+        var input = DiagnosticsInput(model, now: 100)
+        input.isAudioReady = true
+        input.audioMixerSnapshot.buses = [
+            .init(id: "rx-peer-first", volume: 1, sourceCount: 0, effectCount: 2, effectChain: [
+                effect("isolation", "Isolation", .active, index: 0),
+                effect("limiter", "Limiter", .bypassed, index: 1)
+            ]),
+            .init(id: "rx-peer-second", volume: 1, sourceCount: 0, effectCount: 0)
+        ]
+        let presentation = ReceivePipelinePresentation(input: input)
+        model.remoteOutputVolumes["first"] = 0.9
+        input.audioMixerSnapshot.buses.removeAll()
+        let first = presentation.peerDetail(for: "first"), second = presentation.peerDetail(for: "second")
+        #expect(first.effectStages.map(\.id) == ["isolation", "limiter"])
+        #expect(first.effectStages.map(\.runtimeState) == ["active", "bypassed"])
+        #expect(second.effectStages.isEmpty)
+        #expect(presentation.peerBusStep(for: "first", detail: first).detail == "Volume 40% / 2 FX")
+        #expect(presentation.peerBusStep(for: "second", detail: second).detail == "Volume 80% / No effects")
+        #expect(first.paths == "Path not measured")
+        #expect(first.age == nil)
+        #expect(ReceivePipelinePresentation(input: input).peerDetail(for: "first").effectStages.isEmpty)
+
+        #if os(iOS)
+        try renderPeerBus(presentation, width: 320, size: .accessibility5)
+        try renderPeerBus(presentation, width: 390, size: .large)
+        #elseif os(macOS)
+        try renderPeerBus(presentation, width: 520, size: .large)
+        try renderPeerBus(presentation, width: 640, size: .large)
+        #endif
+    }
+
+    private func effect(_ id: String, _ name: String, _ state: MixerEffectState, index: Int) -> MixerEffectSnapshot {
+        .init(id: id, typeName: name, index: index, state: state,
+            parameters: [.init(id: "name", value: name), .init(id: "detail", value: "Voice processing")])
+    }
+
+    private func renderPeerBus(_ presentation: ReceivePipelinePresentation, width: Int, size: DynamicTypeSize) throws {
+        let view = DiagnosticsReceiveDetails(presentation: presentation, expandedStage: .constant("first"))
+            .padding()
+            .frame(width: CGFloat(width))
+            .background(AppColorPalette.listScreenBackground)
+            .environment(\.dynamicTypeSize, size)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        #if os(iOS)
+        Attachment.record(try #require(renderer.uiImage?.pngData()), named: "peer-bus-\(width).png")
+        #elseif os(macOS)
+        Attachment.record(try #require(renderer.nsImage?.tiffRepresentation), named: "peer-bus-\(width).tiff")
+        #endif
     }
 
     @Test func verdictNamesTheFirstStoppedThenWaitingStageWithItsReason() {

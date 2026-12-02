@@ -165,6 +165,26 @@ extension BackgroundCallLifecycleUITests {
         XCTAssertTrue((rtc.value as? String)?.contains("1 authenticated") == true, rtc.debugDescription)
         let mix = app.descendants(matching: .any)["receive-pipeline-master-bus-step-summary"].firstMatch
         XCTAssertTrue((mix.value as? String)?.contains("Voice Isolation Off · bypassed") == true, mix.debugDescription)
+        if state == "On · active" {
+            verifyPeerBus(in: app, peer: peer)
+        }
+    }
+
+    @MainActor
+    private func verifyPeerBus(in app: XCUIApplication, peer: XCUIElement) {
+        let scroll = app.descendants(matching: .any)["diagnosticsScrollView"].firstMatch
+        for _ in 0..<5 where !peer.isHittable {
+            if peer.frame.minY < scroll.frame.minY { scroll.swipeDown() } else { scroll.swipeUp() }
+        }
+        XCTAssertTrue(peer.isHittable)
+        peer.tap()
+        let group = scroll.descendants(matching: .any)["receive-peer-bus"].firstMatch
+        let bus = group.descendants(matching: .any)["receive-peer-bus-step"].firstMatch
+        XCTAssertTrue(bus.waitForExistence(timeout: 4))
+        let effect = group.descendants(matching: .any)["receive-peer-effect-stage-sound-isolation"].firstMatch
+        XCTAssertTrue(effect.waitForExistence(timeout: 4))
+        XCTAssertTrue((effect.value as? String)?.hasPrefix("active,") == true, effect.debugDescription)
+        XCTAssertLessThan(bus.frame.minY, effect.frame.minY)
     }
 
     @MainActor

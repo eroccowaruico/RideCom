@@ -142,8 +142,22 @@ struct DiagnosticsReceiveDetails: View {
                 CompactPipelineStepRow(step: presentation.peerRTCReceiveStep(for: member, paths: detail.paths))
                 CompactPipelineStepRow(step: presentation.peerDecodeStep(for: member.id))
                 CompactPipelineStepRow(step: presentation.peerPlayoutStep(for: member.id))
-                Text("Peer Bus: volume \(Int(detail.volume * 100))% / FX \(detail.effectSummary)")
+                peerBus(for: member.id, detail: detail)
             } else { Text("Offline").foregroundStyle(.secondary) }
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func peerBus(for peerID: String, detail: ReceivePipelinePresentation.PeerDetail) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
+            CompactPipelineStepRow(step: presentation.peerBusStep(for: peerID, detail: detail))
+            ForEach(detail.effectStages) { stage in
+                EffectChainStageChip(stage: stage)
+                    .accessibilityIdentifier("receive-peer-effect-stage-\(stage.id)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appDiagnosticsCardStyle()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("receive-peer-bus")
     }
 }

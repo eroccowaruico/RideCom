@@ -152,16 +152,17 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 |---|---|---|
 | 参加者内訳 | `diagnosticsReceiveDetails` | 見出しと参加者の一覧。通話先がなければNo participants |
 | 内訳の見出し | `receive-mix-topology` | `Participants` と、自分を除いた一覧の人数。接続していない登録メンバーを含む。空なら `0` と表示し、一覧には `No participants` を出す |
-| 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 閉じた行では、表示名、接続状態（Connected／Connecting／Offline）と最後の観測経路、受話処理の状態、分離の設定と実状態をこの順に出す。観測経路は `Last path: Local direct · 2s ago` の形で表示し、15秒超は `Stale`、未観測は `Path not measured`。ミックスの経路がなければ `No mixer route` を出す。Offlineでは接続状態を表示する。ミックスの経路がある相手は、入力で直近2秒以内にPCM再生を予約した場合はPassing、未観測か2秒超の場合はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（閉じた行と同じ経路名と時刻）を表示する。同じ行（`receive-peer-rtc-step`）で、相手ごとの音声受信を状態記号とVoiceOverの状態名で示す。その次に相手のDecode、Playout、Peer Busの音量・FX要約が続く。offlineはOfflineだけを表示する。未取得値はNot measured |
+| 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 閉じた行では、表示名、接続状態（Connected／Connecting／Offline）と最後の観測経路、受話処理の状態、分離の設定と実状態をこの順に出す。観測経路は `Last path: Local direct · 2s ago` の形で表示し、15秒超は `Stale`、未観測は `Path not measured`。ミックスの経路がなければ `No mixer route` を出す。Offlineでは接続状態を表示する。ミックスの経路がある相手は、入力で直近2秒以内にPCM再生を予約した場合はPassing、未観測か2秒超の場合はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（閉じた行と同じ経路名と時刻）を表示する。同じ行（`receive-peer-rtc-step`）で、相手ごとの音声受信を状態記号とVoiceOverの状態名で示す。その次に相手のDecode、Playout、Peer Busが続く。offlineはOfflineだけを表示する。未取得値はNot measured |
 | 相手の復号 | `receive-peer-decode` | その相手のDecodeの状態を共通の行で示す。PCMと失敗の累計、最後にPCMを生成した形式と経過秒、最後の失敗からの経過秒を表示する。`packets/s` は `Not measured` と示す |
 | 相手の再生予約 | `receive-peer-playout` | Decodeの次の`Playout`行で、相手のPCM再生予約を共通の記号と状態で示す。受信グラフの準備前はIdleと`Not available`。準備後は、相手の経路で最後に予約した時刻が直近2秒以内ならPassing、2秒超・未観測・経路なしはWaiting。予約があれば`Last schedule · 2s ago`のように経過秒を表示する。PCM sourceの`bufferedDuration`は`n ms queued`、そのsourceの累計は`Adjustments: n / Resets: n`と表示する。0は観測値。調整回数が欠ける場合は`Not measured`。予約量がなければ予約時刻だけを示し、両方取れなければ`Not measured`。実出力はOutputで確認する |
+| 相手のPeer Bus | `receive-peer-bus`、`receive-peer-bus-step` | Playoutの後に枠を置く。相手の音量設定とエフェクト数を示し、枠の中に登録済みの段を処理順で縦に並べる。未準備はIdle、再生予約の観測はPlayoutと同じ状態。バス未取得は `FX not measured`。バスを取得し、段数が0なら `No effects` |
 | master mix row | `receive-master-mix-card` | source bus count、総 RX、master volume / mute、RX master effect summary、出力 level |
 
 現在の通話を選んでいるときは、通信層が接続・認証した相手の一覧を、その相手の接続状態と認証状態に反映する。接続の通知が外れた時点で、それまでConnectedだった相手をOfflineにする。RXでは、観測した経路と受話処理をそれぞれの報告から読む。
 
 ## 受信 effect chain 表示
 
-受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。effect の default 値や stage 配列を持たない。peer 側は全体で 1 つの共有 Peer FX 行にまとめず、参加者内訳の各参加者にstageの要約（`effectSummary`）として表示する。stage別のchipと識別子は持たない。TX Bus EffectsとMaster FXの共通表示は、幅に応じてstage名と状態を縦に並べ、アクセシビリティ文字サイズではstageを1列にする。
+受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。effect の default 値や stage 配列を持たない。受信の相手別エフェクトは、その相手のPeer Busの枠に置く。段は1列で、同じ状態記号と語を使う。TX Bus EffectsとMaster FXの共通表示は、幅に応じてstage名と状態を縦に並べ、アクセシビリティ文字サイズではstageを1列にする。
 
 音声の準備後は、TXとRXのエフェクトを同じ規則で要約する。状態はBlocked、Waiting、Passing、Idleの優先順とし、該当する段がなければIdleとする。現行のエフェクトの利用不能と待機はWaiting、動作中はPassing、バイパスと停止中はIdleに対応する。現行の要約にはWaiting、Passing、Idleが現れる。個別の段にBlockedが加わる場合は最優先にする。
 
@@ -169,7 +170,7 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 
 | chain | stage | accessibilityIdentifier | package | 表示する状態 |
 |---|---|---|---|---|
-| Peer FX | SoundIsolation | 参加者内訳の`FX`要約（stage別の識別子なし） | SoundIsolation | enabled / bypassed / unavailable |
+| Peer Busのエフェクト | Isolation | `receive-peer-effect-stage-sound-isolation` | SoundIsolation | active / bypassed / unavailable |
 | Master FX | SoundIsolation | `receive-master-effect-stage-sound-isolation` | SoundIsolation | enabled / bypassed / unavailable |
 | Master FX | PeakLimiter | `receive-master-effect-stage-peak-limiter` | PeakLimiter | final peak guard ready / idle |
 

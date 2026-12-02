@@ -109,7 +109,7 @@ struct ReceivePipelinePresentation {
         let vad: VADGateRuntimeSnapshot?
         let isolation: VoiceIsolationRuntimeSnapshot?
         let paths: String
-        let effectSummary: String
+        let effectStages: [EffectChainStage]
         let volume: Float
         let age: Int?
         let isStale: Bool
@@ -129,7 +129,7 @@ struct ReceivePipelinePresentation {
             }
                 .flatMap { try? $0.decodeJSON(VoiceIsolationRuntimeSnapshot.self) },
             paths: peerPathDetail(for: peerID),
-            effectSummary: input.receivePeerEffectChainSnapshot(peerID: peerID).summary,
+            effectStages: input.receivePeerEffectChainSnapshot(peerID: peerID).stages.map(EffectChainStage.init),
             volume: input.receivePeerVolumes[peerID] ?? IntercomViewModel.defaultRemoteOutputVolume,
             age: age.map(Int.init), isStale: (age ?? 0) > 15
         )
@@ -270,6 +270,18 @@ struct ReceivePipelinePresentation {
 }
 
 extension ReceivePipelinePresentation {
+    func peerBusStep(for peerID: String, detail: PeerDetail) -> PipelineStep {
+        let effects = input.mixerBusSnapshot(id: Self.peerBusPrefix + peerID).map { _ in
+            detail.effectStages.isEmpty ? "No effects" : "\(detail.effectStages.count) FX"
+        } ?? "FX not measured"
+        let state = playoutObservations[peerID]?.state ?? (input.isAudioReady ? .waiting : .idle)
+        return PipelineStep(
+            id: "peer-bus", package: "AudioMixer", title: "Peer Bus",
+            detail: "Volume \(Int(detail.volume * 100))% / \(effects)",
+            icon: "slider.horizontal.3", state: state, accessibilityIdentifier: "receive-peer-bus-step"
+        )
+    }
+
     var receiveParticipants: [GroupMember] {
         var members = Array(input.selectedGroup?.members.dropFirst() ?? [])
         guard let connectedIDs = input.connectedPeerIDs else { return members }
