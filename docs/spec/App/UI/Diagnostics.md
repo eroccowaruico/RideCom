@@ -162,7 +162,7 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 
 ## 受信 effect chain 表示
 
-受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。effect の default 値や stage 配列を持たない。受信の相手別エフェクトは、その相手のPeer Busの枠に置く。段は1列で、同じ状態記号と語を使う。TX Bus EffectsとMaster FXの共通表示は、幅に応じてstage名と状態を縦に並べ、アクセシビリティ文字サイズではstageを1列にする。
+受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。相手IDと受信busの対応は [受信処理の識別](../音声処理仕様.md#出力クロックの共有) を使う。effect の default 値や stage 配列を持たない。受信の相手別エフェクトは、その相手のPeer Busの枠に置く。段は1列で、同じ状態記号と語を使う。TX Bus EffectsとMaster FXの共通表示は、幅に応じてstage名と状態を縦に並べ、アクセシビリティ文字サイズではstageを1列にする。
 
 音声の準備後は、TXとRXのエフェクトを同じ規則で要約する。状態はBlocked、Waiting、Passing、Idleの優先順とし、該当する段がなければIdleとする。現行のエフェクトの利用不能と待機はWaiting、動作中はPassing、バイパスと停止中はIdleに対応する。現行の要約にはWaiting、Passing、Idleが現れる。個別の段にBlockedが加わる場合は最優先にする。
 

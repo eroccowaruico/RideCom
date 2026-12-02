@@ -82,7 +82,7 @@ extension IntercomViewModel {
         append("PeakLimiter", "receiveMasterConfiguration", PeakLimiterConfiguration())
         append("SoundIsolation", "support", VoiceIsolationSupport.snapshot)
         for (busID, snapshot) in audioPipeline.isolationRuntimeSnapshots.sorted(by: { $0.key < $1.key }) {
-            append("SoundIsolation", Self.isolationReportKind(for: busID), snapshot)
+            if let kind = Self.isolationReportKind(for: busID) { append("SoundIsolation", kind, snapshot) }
         }
         if let snapshot = audioPipeline.dynamicsRuntimeSnapshot {
             append("DynamicsProcessor", "transmitRuntimeSnapshot", snapshot)
@@ -109,11 +109,11 @@ extension IntercomViewModel {
         return reports
     }
 
-    private static func isolationReportKind(for busID: String) -> String {
+    private static func isolationReportKind(for busID: String) -> String? {
         switch busID {
         case AppAudioTransmitter.isolationBusID: "transmitRuntimeSnapshot"
-        case "rx-master": "receiveMasterRuntimeSnapshot"
-        default: "receivePeerRuntimeSnapshot:\(busID.dropFirst("rx-peer-".count))"
+        case AppAudioReceiver.mixBusID: "receiveMasterRuntimeSnapshot"
+        default: AppAudioReceiver.peerID(fromBusID: busID).map { "receivePeerRuntimeSnapshot:\($0)" }
         }
     }
 }

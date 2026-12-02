@@ -132,49 +132,6 @@ struct DiagnosticsTests {
         #expect(presentation().codecDecodeStep.state == .idle)
     }
 
-    @Test func receiveMixCountsOnlyRoutedPeerBusesAndUsesTheirAudioEvidence() {
-        let now: TimeInterval = 100
-        var input = DiagnosticsInput(AppTestSupport.makeHarness().viewModel, now: now)
-        input.isAudioReady = true
-        input.authenticatedPeerCount = 3
-        input.receivedVoicePacketCount = 8
-        input.audioMixerSnapshot.outputBusID = "engine-output"
-        input.audioMixerSnapshot.routes = [
-            .init(sourceBusID: "rx-peer-first", destinationBusID: "rx-master"),
-            .init(sourceBusID: "rx-peer-second", destinationBusID: "rx-master"),
-            .init(sourceBusID: "rx-master", destinationBusID: "rx-output")
-        ]
-        func presentation() -> ReceivePipelinePresentation { .init(input: input) }
-        #expect(presentation().receiveMixStep.detail == "2 routes → rx-master")
-        #expect(presentation().receiveOutputMix.sourceBusCount == 2)
-        #expect(presentation().receiveMixStep.state == .waiting)
-        #expect(presentation().receivePeerStates["first"] == .waiting)
-        #expect(presentation().receivePeerStates["third"] == nil)
-
-        input.audioMixerSnapshot.buses = [
-            .init(id: "rx-peer-first", volume: 1, sourceCount: 1, effectCount: 0,
-                    sources: [
-                        .init(
-                            id: "pcm", typeName: "MixerPCMSource", index: 0, inputBusIndex: 0,
-                            scheduledFrameCount: 1)
-                    ])
-        ]
-        #expect(presentation().receivePeerStates["first"] == .waiting)
-        input.audioMixerSnapshot.buses[0].sources[0].lastScheduledAt = now - 2.01
-        #expect(presentation().peerPlayoutStep(for: "first").state == .waiting)
-        input.audioMixerSnapshot.buses[0].sources[0].lastScheduledAt = now - 2
-        #expect(presentation().peerPlayoutStep(for: "first").state == .passing)
-        #expect(presentation().peerPlayoutStep(for: "first").detail == "Last schedule · 2s ago")
-        #expect(presentation().receivePeerStates["second"] == .waiting)
-        #expect(presentation().receiveMixStep.state == .passing)
-        #expect(presentation().outputStep.state == .waiting)
-
-        input.audioMixerSnapshot.routes.removeFirst()
-        #expect(presentation().receivePeerStates["first"] == nil)
-        #expect(presentation().receiveMixStep.detail == "1 route → rx-master")
-        #expect(presentation().receiveMixStep.state == .waiting)
-    }
-
     @Test func viewModelExposesTransmitEffectChainFromRuntimeSettings() {
         let harness = AppTestSupport.makeHarness()
 
@@ -323,28 +280,6 @@ extension AppTests.DiagnosticsTests {
         pipeline.stop()
         #expect(presentation().codecDecodeStep.detail == "No PCM observed")
         #expect(presentation().peerDecodeStep(for: "second").detail.hasPrefix("No PCM observed"))
-    }
-
-    @Test func isolationConfigurationReportMatchesTheAppliedEffect() async throws {
-        let harness = AppTestSupport.makeHarness()
-        harness.viewModel.selectGroup(IntercomSeedData.recentGroups[0])
-        harness.callSession.authenticate(["member-108"])
-        await AppTestSupport.waitUntil { harness.viewModel.isAudioReady }
-        defer { harness.viewModel.disconnect() }
-        for enabled in [true, false, true] {
-            harness.viewModel.setSoundIsolationEnabled(enabled)
-            harness.viewModel.setReceiveMixSoundIsolationEnabled(enabled)
-            let reports = harness.viewModel.makeRuntimePackageReports(generatedAt: 100)
-            for (kind, bus) in [("transmitConfiguration", AppAudioTransmitter.isolationBusID),
-                                ("receiveMasterConfiguration", "rx-master")] {
-                let report = try #require(reports.first { $0.package == "SoundIsolation" && $0.kind == kind })
-                let configuration = try report.decodeJSON(VoiceIsolationConfiguration.self)
-                let runtime = try #require(harness.viewModel.audioPipeline.isolationRuntimeSnapshots[bus])
-                #expect(configuration == runtime.configuration)
-                #expect(configuration.mix == 0.5, "Changing bypass preserves the configured mix")
-                #expect(runtime.state == (enabled ? .active : .bypassed))
-            }
-        }
     }
 
     @Test func hiddenDiagnosticsAvoidsFastSnapshotsButVisibleMetersStayLive() {

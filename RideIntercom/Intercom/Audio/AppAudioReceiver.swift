@@ -31,8 +31,8 @@ nonisolated final class AppAudioReceiver: @unchecked Sendable {
 
         var busID: String {
             switch self {
-            case .mix: "rx-master"
-            case .peer(let id): "rx-peer-\(id)"
+            case .mix: AppAudioReceiver.mixBusID
+            case .peer(let id): AppAudioReceiver.peerBusID(for: id)
             }
         }
 
@@ -76,11 +76,11 @@ nonisolated final class AppAudioReceiver: @unchecked Sendable {
         )
         let mixer = try AudioMixer(engine: engine, audioFormat: receiveFormat)
         self.mixer = mixer
-        let mixBus = try mixer.createBus(IsolationTarget.mix.busID)
+        let mixBus = try mixer.createBus(Self.mixBusID)
         self.mixBus = mixBus
         mixBus.volume = configuration.isOutputMuted ? 0 : configuration.overallOutputVolume
         try installIsolation(for: .mix, on: mixBus)
-        let output = try mixer.createBus("rx-output")
+        let output = try mixer.createBus(Self.outputBusID)
         limiter = try AppAudioPipeline.installLimiter(on: output)
         try mixer.route(mixBus, to: output)
         // Hardware playback follows the graph directly. Batch only its meter
@@ -238,7 +238,7 @@ nonisolated final class AppAudioReceiver: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         graphGeneration.wrappingAdd(1, ordering: .releasing)
         defer { graphGeneration.wrappingAdd(1, ordering: .releasing) }
-        let output = mixer?.bus("rx-output")
+        let output = mixer?.bus(Self.outputBusID)
         return withOutputProtection(
             output,
             settlingDuration: { output?.processingLatency ?? 0 },
@@ -318,7 +318,7 @@ extension AppAudioReceiver {
         // Only a change to the receive mix invalidates all player reservations. The
         // lock already serializes a peer's reconnection with packet scheduling.
         let changesMix = changes.contains { $0.target == .mix }
-        let output = changesMix ? mixer?.bus("rx-output") : nil
+        let output = changesMix ? mixer?.bus(Self.outputBusID) : nil
         let playoutDelay = configuration.receivePlayoutDelay ?? 0
         if changesMix { graphGeneration.wrappingAdd(1, ordering: .releasing) }
         defer {

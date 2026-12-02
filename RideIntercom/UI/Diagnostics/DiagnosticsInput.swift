@@ -132,8 +132,7 @@ struct DiagnosticsInput {
     }
 
     func receivePeerEffectChainSnapshot(peerID: String) -> AudioEffectChainSnapshot {
-        let id = "rx-peer-" + peerID
-        return AudioEffectChainSnapshot(id: id, effects: mixerBusSnapshot(id: id)?.effectChain ?? [])
+        AppAudioReceiver.peerEffectChain(for: peerID, in: audioMixerSnapshot)
     }
     func mixerBusSnapshot(id: String) -> MixerBusSnapshot? { audioMixerSnapshot.buses.first { $0.id == id } }
 }

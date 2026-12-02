@@ -327,7 +327,7 @@ extension AppTests.AudioPipelineTests {
                 ).frame(width: 320).padding().background(AppColorPalette.listScreenBackground).environment(
                     \.dynamicTypeSize, size)
                 let renderer = ImageRenderer(content: view)
-                renderer.scale = 2
+                renderer.scale = size.isAccessibilitySize ? 1 : 2
                 let data = try #require(renderer.uiImage?.pngData())
                 Attachment.record(
                     data, named: size == .large ? "rx-playout-standard.png" : "rx-playout-accessibility.png")
@@ -338,7 +338,7 @@ extension AppTests.AudioPipelineTests {
             let view = LiveReceivePipelineView(viewModel: model, expandedStage: .constant(nil)).frame(width: 370)
                 .padding().background(AppColorPalette.listScreenBackground).environment(\.dynamicTypeSize, size)
             let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
+            renderer.scale = size.isAccessibilitySize ? 1 : 2
             let data = try #require(renderer.uiImage?.pngData())
             Attachment.record(data, named: "rx-mix-\(name).png")
         }

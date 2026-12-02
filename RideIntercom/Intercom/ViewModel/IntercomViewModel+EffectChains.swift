@@ -15,17 +15,14 @@ extension IntercomViewModel {
     }
 
     func receivePeerEffectChainSnapshot(peerID: String) -> AudioEffectChainSnapshot {
-        AudioEffectChainSnapshot(
-            id: "rx-peer-\(peerID)",
-            effects: mixerBusSnapshot(id: "rx-peer-\(peerID)")?.effectChain ?? []
-        )
+        AppAudioReceiver.peerEffectChain(for: peerID, in: audioMixerSnapshot)
     }
 
     var receiveMixEffectChainSnapshot: AudioEffectChainSnapshot {
         AudioEffectChainSnapshot(
-            id: "rx-master",
-            effects: (mixerBusSnapshot(id: "rx-master")?.effectChain ?? [])
-                + (mixerBusSnapshot(id: "rx-output")?.effectChain ?? [])
+            id: AppAudioReceiver.mixBusID,
+            effects: (mixerBusSnapshot(id: AppAudioReceiver.mixBusID)?.effectChain ?? [])
+                + (mixerBusSnapshot(id: AppAudioReceiver.outputBusID)?.effectChain ?? [])
         )
     }
 }

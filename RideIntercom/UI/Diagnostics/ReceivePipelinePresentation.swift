@@ -8,7 +8,6 @@ import Foundation
 
 /// Pure projection of one captured input; owns no live state.
 struct ReceivePipelinePresentation {
-    private static let peerBusPrefix = "rx-peer-"
     let input: DiagnosticsInput
     private let playoutObservations: [String: (state: PipelineStepState, elapsed: String?)]
     var receivePeerStates: [String: PipelineStepState] { playoutObservations.mapValues { $0.state } }
@@ -22,8 +21,8 @@ struct ReceivePipelinePresentation {
         var observations: [String: (state: PipelineStepState, elapsed: String?)] = [:]
         if input.isAudioReady {
             for route in input.audioMixerSnapshot.routes
-                where route.destinationBusID == "rx-master" && route.sourceBusID.hasPrefix(Self.peerBusPrefix) {
-                let peerID = String(route.sourceBusID.dropFirst(Self.peerBusPrefix.count))
+                where route.destinationBusID == AppAudioReceiver.mixBusID {
+                guard let peerID = AppAudioReceiver.peerID(fromBusID: route.sourceBusID) else { continue }
                 let bus = input.mixerBusSnapshot(id: route.sourceBusID)
                 let lastScheduledAt = bus?.sources.compactMap(\.lastScheduledAt).max()
                 observations[peerID] = input.observation(lastScheduledAt)
@@ -41,7 +40,7 @@ struct ReceivePipelinePresentation {
     private func playoutDetail(for peerID: String) -> String {
         guard let observation = playoutObservations[peerID] else { return "Not measured" }
         let scheduled = observation.elapsed.map { "Last schedule · \($0)" }
-        guard let bus = input.mixerBusSnapshot(id: Self.peerBusPrefix + peerID),
+        guard let bus = input.mixerBusSnapshot(id: AppAudioReceiver.peerBusID(for: peerID)),
               let source = bus.sources.first(where: { $0.bufferedDuration != nil }),
               let duration = source.bufferedDuration else { return scheduled ?? "Not measured" }
         let queued = String(format: "%.0f ms", duration * 1_000)
@@ -79,7 +78,7 @@ struct ReceivePipelinePresentation {
     }
 
     private var outputBusDetail: String {
-        let bus = input.mixerBusSnapshot(id: "rx-master")
+        let bus = input.mixerBusSnapshot(id: AppAudioReceiver.mixBusID)
         return bus.map { "\(receivePeerBusCount) in / \($0.effectCount) FX / OUT \(Int($0.volume * 100))%" }
             ?? "\(receivePeerBusCount) in / OUT \(Int(input.outputVolume * 100))%"
     }
@@ -199,7 +198,7 @@ struct ReceivePipelinePresentation {
     var receiveMixStep: PipelineStep {
         let routeLabel = receivePeerBusCount == 1 ? "route" : "routes"
         return receiveMixerStep(identity: ("receive-mix", "arrow.triangle.merge"), title: "Mix Down",
-            detail: "\(receivePeerBusCount) \(routeLabel) → rx-master", state: mixState,
+            detail: "\(receivePeerBusCount) \(routeLabel) → \(AppAudioReceiver.mixBusID)", state: mixState,
             accessibilityIdentifier: "receive-pipeline-mix-step")
     }
 
@@ -271,7 +270,7 @@ struct ReceivePipelinePresentation {
 
 extension ReceivePipelinePresentation {
     func peerBusStep(for peerID: String, detail: PeerDetail) -> PipelineStep {
-        let effects = input.mixerBusSnapshot(id: Self.peerBusPrefix + peerID).map { _ in
+        let effects = input.mixerBusSnapshot(id: AppAudioReceiver.peerBusID(for: peerID)).map { _ in
             detail.effectStages.isEmpty ? "No effects" : "\(detail.effectStages.count) FX"
         } ?? "FX not measured"
         let state = playoutObservations[peerID]?.state ?? (input.isAudioReady ? .waiting : .idle)
