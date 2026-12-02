@@ -107,14 +107,10 @@ struct DiagnosticsPresentationTests {
         model.isSoundIsolationEnabled = true
         model.receiveMixSoundIsolationEnabled = false
         var input = DiagnosticsInput(model)
-        let title = String(localized: "Voice Isolation")
-        let enabled = String(localized: "On")
-        let off = String(localized: "Off")
-        let unmeasured = String(localized: "Not measured")
         let initialTransmit = TransmitPipelinePresentation(input: input).isolationStep.detail
-        #expect(initialTransmit == "\(enabled) · \(unmeasured)")
+        #expect(initialTransmit == "On · Not measured")
         let initialReceive = ReceivePipelinePresentation(input: input).outputBusStep.detail
-        #expect(initialReceive.hasSuffix("\(title) \(off) · \(unmeasured)"))
+        #expect(initialReceive.hasSuffix("Voice Isolation Off · Not measured"))
 
         input.isAudioReady = true
         input.isMuted = false
@@ -123,9 +119,10 @@ struct DiagnosticsPresentationTests {
         input.transmitIsolationEffectChainSnapshot = .init(id: AppAudioTransmitter.isolationBusID, effects: [bypassed])
         input.receiveOutputEffectChainSnapshot = .init(id: "rx-master", effects: [bypassed])
         let bypassedTransmit = TransmitPipelinePresentation(input: input).isolationStep
-        #expect(bypassedTransmit.detail == "\(enabled) · bypassed")
+        #expect(bypassedTransmit.detail == "On · bypassed")
         #expect(bypassedTransmit.state == .passing)
-        #expect(ReceivePipelinePresentation(input: input).outputBusStep.detail.hasSuffix("\(title) \(off) · bypassed"))
+        let bypassedReceive = ReceivePipelinePresentation(input: input).outputBusStep
+        #expect(bypassedReceive.detail.hasSuffix("Voice Isolation Off · bypassed"))
     }
 
     @Test func receiveIsolationUsesEachPeersCurrentRouteAndSetting() {
@@ -138,18 +135,14 @@ struct DiagnosticsPresentationTests {
         input.audioMixerSnapshot.buses = [
             .init(id: "rx-peer-first", volume: 1, sourceCount: 0, effectCount: 1, effectChain: [unavailable])
         ]
-        let title = String(localized: "Voice Isolation")
-        let enabled = String(localized: "On")
-        let off = String(localized: "Off")
-        let unmeasured = String(localized: "Not measured")
         let withoutRoute = ReceivePipelinePresentation(input: input)
-        #expect(withoutRoute.peerIsolationDetail(for: "first") == "\(title) \(enabled) · \(unmeasured)")
+        #expect(withoutRoute.peerIsolationDetail(for: "first") == "Voice Isolation On · Not measured")
 
         input.audioMixerSnapshot.routes = [.init(sourceBusID: "rx-peer-first", destinationBusID: "rx-master")]
         let receive = ReceivePipelinePresentation(input: input)
         model.remoteSoundIsolationEnabled = [:]
-        #expect(receive.peerIsolationDetail(for: "first") == "\(title) \(enabled) · unavailable")
-        #expect(receive.peerIsolationDetail(for: "second") == "\(title) \(off) · \(unmeasured)")
+        #expect(receive.peerIsolationDetail(for: "first") == "Voice Isolation On · unavailable")
+        #expect(receive.peerIsolationDetail(for: "second") == "Voice Isolation Off · Not measured")
     }
 
     @Test func transmitBranchesDistinguishOffersLocalCoverageAndStaleReports() throws {

@@ -279,8 +279,8 @@ struct DiagnosticsTests {
         }
     }
 
-    private func expectedIsolation(_ enabled: Bool, state: String = String(localized: "Not measured")) -> String {
-        let setting = enabled ? String(localized: "On") : String(localized: "Off")
+    private func expectedIsolation(_ enabled: Bool, state: String = "Not measured") -> String {
+        let setting = enabled ? "On" : "Off"
         return "\(setting) · \(state)"
     }
 

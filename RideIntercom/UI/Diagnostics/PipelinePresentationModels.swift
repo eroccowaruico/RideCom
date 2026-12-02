@@ -17,10 +17,9 @@ extension AudioCodecIdentifier {
 }
 
 func pipelineIsolationDetail(isEnabled: Bool, chain: AudioEffectChainSnapshot?) -> String {
-    let title = String(localized: "Voice Isolation")
-    let setting = isEnabled ? String(localized: "On") : String(localized: "Off")
+    let setting = isEnabled ? "On" : "Off"
     let state = chain?.stages.first { $0.id == "sound-isolation" }?.state.rawValue
-    return "\(title) \(setting) · \(state ?? String(localized: "Not measured"))"
+    return "Voice Isolation \(setting) · \(state ?? "Not measured")"
 }
 
 struct EffectChainStage: Equatable, Identifiable {

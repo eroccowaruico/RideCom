@@ -1,6 +1,30 @@
 import XCTest
 
 extension RideIntercomUITests {
+    #if os(iOS)
+    @MainActor
+    @objc
+    func testJapaneseDiagnosticsShowVoiceIsolationInEnglish() {
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launch()
+        openDiagnosticsTab()
+        selectDiagnosticsPage("TX")
+        let transmit = app.descendants(matching: .any)["pipeline-isolation-step"].firstMatch
+        XCTAssertTrue(transmit.waitForExistence(timeout: 3))
+        XCTAssertEqual(transmit.value as? String, "Idle, On · Not measured")
+
+        selectDiagnosticsPage("RX")
+        let receive = app.descendants(matching: .any)["receive-pipeline-master-bus-step-summary"].firstMatch
+        let scroll = app.descendants(matching: .any)["diagnosticsScrollView"].firstMatch
+        for _ in 0..<6 where !receive.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(receive.isHittable)
+        XCTAssertTrue((receive.value as? String)?.contains("Voice Isolation Off · Not measured") == true,
+                      receive.debugDescription)
+        attachScreen("English Advanced diagnostics in Japanese")
+    }
+    #endif
+
     @MainActor
     @objc
     func testInternetCredentialValidationKeepsTabsUsable() {

@@ -114,9 +114,8 @@ extension AppTests {
             try #require(model.isCallMediaStarted)
             let call = model.currentCallReference
             let peers = ["first", "second"]
-            let label = String(localized: "Voice Isolation")
-            let bypassed = "\(label) \(String(localized: "Off")) · bypassed"
-            let active = "\(label) \(String(localized: "On")) · active"
+            let bypassed = "Voice Isolation Off · bypassed"
+            let active = "Voice Isolation On · active"
 
             for (index, enabled) in [false, true, false].enumerated() {
                 model.setRemoteSoundIsolationEnabled(peerID: "first", enabled: enabled)

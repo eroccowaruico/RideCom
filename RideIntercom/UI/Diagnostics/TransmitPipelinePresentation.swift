@@ -106,11 +106,10 @@ struct TransmitPipelinePresentation {
 
     var isolationStep: PipelineStep {
         let enabled = input.isolationSettings.transmitEnabled
-        let setting = enabled ? String(localized: "On") : String(localized: "Off")
+        let setting = enabled ? "On" : "Off"
         let isProcessing = input.isAudioReady && !input.isMuted
         let effect = isProcessing ? input.transmitIsolationEffectChainSnapshot.stages.first : nil
-        let fallback = input.isolationSettings.transmitSupported ? String(localized: "Not measured")
-            : String(localized: "Unavailable")
+        let fallback = input.isolationSettings.transmitSupported ? "Not measured" : "Unavailable"
         let state: PipelineStepState
         if !isProcessing {
             state = .idle

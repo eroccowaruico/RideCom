@@ -97,7 +97,7 @@ TXとRXの経過時間は、観測時刻から画面の状態を取得するま�
 
 ### 声の分離の設定と実状態
 
-TXのVoice Isolation行、RX Master、各参加者の見出しで分離の設定と実状態を読める。TXは `isSoundIsolationEnabled`、RX Masterは `receiveMixSoundIsolationEnabled`、相手別は `remoteSoundIsolationEnabled` の対象者の値を読む。相手別で保存値がなければAppの既定値を使う。
+TXのVoice Isolation行、RX Master、各参加者の見出しで分離の設定と実状態を読める。TXは `isSoundIsolationEnabled`、RX Masterは `receiveMixSoundIsolationEnabled`、相手別は `remoteSoundIsolationEnabled` の対象者の値を読む。相手別で保存値がなければAppの既定値を使う。端末の言語にかかわらず、設定は英語の `On`／`Off`、受信の要約名は `Voice Isolation` と表示する。
 
 実状態は各busの `sound-isolation` stageが報告した語を使う。例は `active`、`bypassed`、`unavailable`。stage未取得、相手の経路なしの場合は `Not measured` と表示する。TXが対応外の場合は `Unavailable` と表示する。報告された実状態は設定から推測しない。ここでは音声パケットの処理中・停止中を判定しない。
 
