@@ -95,6 +95,11 @@ extension IntercomViewModel {
         .init(accountAccessID: accountAccessID, connectionGeneration: connectionGeneration, groupID: activeGroupID)
     }
 
+    @discardableResult
+    func startCallFromScreen(to destination: CallDestination, accountAccessID: UUID) -> Bool {
+        startCall(to: destination, accountAccessID: accountAccessID, allowSwitchingCall: false)
+    }
+
     /// Resolve a durable destination again when the action runs, not when a screen
     /// or external control originally displayed it.
     @discardableResult

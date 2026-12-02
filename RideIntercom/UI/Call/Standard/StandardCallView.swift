@@ -146,7 +146,7 @@ struct StandardCallView: View {
         } else if !viewModel.hasAnyActiveGroupConnection {
             // Connected elsewhere, there is no switch here: ending that call comes first.
             Button("Connect", systemImage: "phone") {
-                viewModel.startCall(to: .group(group.id), accountAccessID: access)
+                viewModel.startCallFromScreen(to: .group(group.id), accountAccessID: access)
             }
             .appProminentButtonStyle()
             .disabled(!viewModel.canStartCalls)

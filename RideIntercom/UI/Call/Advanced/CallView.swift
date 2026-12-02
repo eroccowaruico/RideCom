@@ -146,7 +146,7 @@ struct CallView: View {
                 Button {
                     // One place at a time: a different live call is not replaced from here.
                     if let destination {
-                        viewModel.startCall(to: destination, accountAccessID: accessID, allowSwitchingCall: false)
+                        viewModel.startCallFromScreen(to: destination, accountAccessID: accessID)
                     }
                 } label: {
                     Label("Connect", systemImage: "antenna.radiowaves.left.and.right")

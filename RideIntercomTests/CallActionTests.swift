@@ -92,6 +92,29 @@ struct CallActionTests {
         #expect(viewModel.currentCallReference == reference)
     }
 
+    @Test func oldConnectPreservesACallStartedFromASystemAction() async throws {
+        let harness = try harness()
+        let model = harness.viewModel
+        defer { model.disconnect() }
+        let owner = AppCallOwner(account: model.accountSession, viewModel: model)
+        let first = model.regularGroups[0], second = model.regularGroups[1]
+        let target = try #require(owner.callTargets.first { $0.destination == .group(first.id) }?.entity)
+        model.selectGroup(second, connectIfIdle: false)
+        let access = model.accountAccessID
+        let connect = { model.startCallFromScreen(to: .group(second.id), accountAccessID: access) }
+
+        try await owner.startSavedCall(id: target.id)
+        let live = model.currentCallReference
+        try #require(model.activeGroupID == first.id)
+        try #require(model.setCallMuted(true, for: live))
+        #expect(!connect())
+        #expect(model.currentCallReference == live)
+        #expect(model.selectedGroup?.id == first.id && model.isMuted)
+        try #require(model.endCall(model.currentCallReference))
+        #expect(connect())
+        #expect(model.activeGroupID == second.id)
+    }
+
     @Test func oldEndAndMuteCannotControlADifferentCallOrAReconnection() throws {
         let harness = try harness(); let viewModel = harness.viewModel
         defer { viewModel.disconnect() }
