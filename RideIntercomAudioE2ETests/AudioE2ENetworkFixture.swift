@@ -197,11 +197,7 @@ struct AudioE2ECallStorage {
         for options: AudioE2ENetworkRun
     ) async throws -> (AppleAccountSession, UserDefaultsLocalMemberIdentityStore) {
         let role = options.role
-        let run = options.identifier
-        let groupID = options.groupID
-        let groupSecret = options.groupSecret
         let memberID = options.memberID
-        let startsFromSavedGroup = options.startsFromSavedGroup
         let accountKeychain = FixtureKeychain()
         let account = AppleAccountSession(
             keychain: accountKeychain, defaults: defaults, namespace: namespace, credentialState: { _ in .authorized }
@@ -217,22 +213,21 @@ struct AudioE2ECallStorage {
         XCTAssertTrue(account.completeSignIn(userID: "audio-e2e-" + role, state: request.state, identityToken: token))
         let identity = UserDefaultsLocalMemberIdentityStore(defaults: defaults,
             makeID: { memberID }, defaultDisplayName: { "Audio E2E \(role)" })
-        var startingAccount = account
-        if startsFromSavedGroup {
-            let otherRole = role == "a" ? "b" : "a"
-            let savedGroups = GroupRepository(store: FileGroupStore(directory: directory), credentials: credentials)
-            _ = try savedGroups.load(localMemberID: identity.loadOrCreate().memberID)
-            let group = try IntercomGroup(id: groupID, name: "Audio E2E", members: [
-                GroupMember(id: memberID, displayName: "Audio E2E \(role)"),
-                GroupMember(id: "e2e-\(otherRole)-\(run.prefix(8))", displayName: "Audio E2E \(otherRole)")
-            ])
-            try savedGroups.save([group], credential: .init(groupID: groupID, secret: groupSecret))
-            startingAccount = AppleAccountSession(keychain: accountKeychain, defaults: defaults,
-                namespace: namespace, credentialState: { _ in throw URLError(.notConnectedToInternet) })
-            await startingAccount.refresh()
-            XCTAssertEqual(startingAccount.userID, "audio-e2e-" + role)
-            XCTAssertNotNil(startingAccount.message, "The saved sign-in must survive a failed Apple credential check")
-        }
+        guard options.startsFromSavedGroup else { return (account, identity) }
+        let otherRole = role == "a" ? "b" : "a"
+        let savedGroups = GroupRepository(store: FileGroupStore(directory: directory), credentials: credentials)
+        _ = try savedGroups.load(localMemberID: identity.loadOrCreate().memberID)
+        let group = try IntercomGroup(id: options.groupID, name: "Audio E2E", members: [
+            GroupMember(id: memberID, displayName: "Audio E2E \(role)"),
+            GroupMember(id: options.otherMemberID, displayName: "Audio E2E \(otherRole)")
+        ])
+        try savedGroups.save([group], credential: .init(groupID: options.groupID, secret: options.groupSecret))
+        guard options.transport == "local" else { return (account, identity) }
+        let startingAccount = AppleAccountSession(keychain: accountKeychain, defaults: defaults,
+            namespace: namespace, credentialState: { _ in throw URLError(.notConnectedToInternet) })
+        await startingAccount.refresh()
+        XCTAssertEqual(startingAccount.userID, "audio-e2e-" + role)
+        XCTAssertNotNil(startingAccount.message, "The saved sign-in must survive a failed Apple credential check")
         return (startingAccount, identity)
     }
 
@@ -268,6 +263,7 @@ struct AudioE2EEndpoint {
             try AudioE2ESavedContact.start(for: run, in: viewModel)
         } else if run.startsFromSavedGroup {
             XCTAssertEqual(viewModel.enabledRTCTransportRoutes, run.enabledRoutes)
+            XCTAssertEqual(viewModel.hasInternetCredentials, run.usesInternet)
             XCTAssertTrue(viewModel.groups.contains { $0.id == groupID })
             XCTAssertNil(viewModel.activeGroupID)
             viewModel.openDestination(.group(groupID))
@@ -293,7 +289,7 @@ struct AudioE2EEndpoint {
         return AudioE2EBarrier(session: viewModel.callSession, rendezvous: rendezvous)
     }
 
-    func waitForAuthenticatedPeer(joiningStarted: ContinuousClock.Instant) async throws -> String {
+    func waitForAuthenticatedPeer() async throws -> String {
         try await waitUntil(
             seconds: 60, description: "Verified peer, RTC audio admission and active audio", status: status
         ) {
@@ -302,13 +298,9 @@ struct AudioE2EEndpoint {
                 && (!run.startsFromSavedGroup || viewModel.callAccessState.isEstablished)
         }
         let peerID = try XCTUnwrap(viewModel.authenticatedPeerIDs.first)
-        if run.startsFromSavedGroup {
-            XCTAssertEqual(viewModel.availableCallRoutes, [.multipeer])
-            let elapsed = joiningStarted.duration(to: .now)
-            print("Audio E2E: Restored saved group and established Local call after \(elapsed)")
-        }
-        if run.startsFromSavedContact {
-            XCTAssertEqual(viewModel.availableCallRoutes, [run.delaysInternetRegistration ? .multipeer : run.soleRoute])
+        if run.startsFromSavedGroup || run.startsFromSavedContact {
+            let startsOnLocal = run.waitsForInternet || run.delaysInternetRegistration
+            XCTAssertEqual(viewModel.availableCallRoutes, [startsOnLocal ? .multipeer : run.soleRoute])
             XCTAssertEqual(peerID, run.otherMemberID)
         }
         return peerID
@@ -366,7 +358,7 @@ extension AudioE2ETests {
         if run.waitsForLateParticipant, run.role == "a" {
             try await verifyWaitingParticipant(endpoint, waiting: waiting)
         }
-        let peerID = try await endpoint.waitForAuthenticatedPeer(joiningStarted: joiningStarted)
+        let peerID = try await endpoint.waitForAuthenticatedPeer()
         if run.movesToBackground && !run.waitsForLateParticipant {
             try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
         }

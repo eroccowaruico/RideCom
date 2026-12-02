@@ -252,9 +252,9 @@ struct AudioE2ENetworkRun {
         }
         if mutedWait > 0 { XCTAssertTrue(checksBackgroundMute && recovery) }
         if startsFromSavedGroup {
-            XCTAssertTrue(transport == "local" && !standaloneReceiver)
+            XCTAssertTrue((transport == "local" || transport == "webrtc") && !standaloneReceiver)
             XCTAssertTrue(!waitsForLateParticipant
-                || (checksLocalRecovery && movesToBackground && checksBackgroundMute && mutedWait > 0))
+                || (recovery && movesToBackground && checksBackgroundMute && mutedWait > 0))
         }
         if startsFromSavedContact {
             XCTAssertTrue((transport == "local" || transport == "webrtc" || delaysInternetRegistration)
@@ -268,7 +268,7 @@ struct AudioE2ENetworkRun {
             && scenarios.count == 1 && !recoversRejectedCredential && !waitsForLateParticipant
             && !initial.expectsSilence))
         if waitsForInternet {
-            XCTAssertTrue(startsFromSavedGroup && scenarios.count == 1 && initial.seconds <= 10
+            XCTAssertTrue(transport == "local" && startsFromSavedGroup && scenarios.count == 1 && initial.seconds <= 10
                 && !waitsForLateParticipant)
         }
         if waitsForLateParticipant { XCTAssertTrue(["local", "webrtc"].contains(transport)) }

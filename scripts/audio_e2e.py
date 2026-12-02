@@ -272,7 +272,7 @@ def main() -> int:
     parser.add_argument('--transport', choices=['local', 'webrtc', 'mixed', 'all'], default='all')
     saved_start = parser.add_mutually_exclusive_group()
     saved_start.add_argument('--saved-group-start', action='store_true',
-                             help='Start Local audio from a saved group when Apple credential verification is unavailable')
+                             help='Start audio over the selected route from a saved group on each endpoint')
     saved_start.add_argument('--saved-contact-start', action='store_true',
                              help='Start audio over the selected route from a saved contact on each endpoint')
     parser.add_argument('--registration-recovery', action='store_true',
@@ -316,14 +316,16 @@ def main() -> int:
                      'Use two Simulators and Debug for Local listener interruption.')
     if args.two_simulators and standalone:
         parser.error('--two-simulators requires a network audio test')
-    if args.saved_group_start and (args.transport != 'local' or standalone):
-        parser.error('--saved-group-start requires --transport local with the network audio test')
+    if args.saved_group_start and (args.transport not in ('local', 'webrtc') or standalone):
+        parser.error('--saved-group-start requires --transport local or webrtc with the network audio test')
     if args.saved_contact_start:
         if args.transport not in ('local', 'webrtc') or standalone or args.cleanup_only:
             parser.error('--saved-contact-start requires --transport local or webrtc with the network audio test')
         if args.background_recovery is not None and not args.two_simulators:
             parser.error('Use --two-simulators for background recovery from a saved contact')
     if args.unanswered_internet:
+        if args.transport != 'local':
+            parser.error('--unanswered-internet requires --transport local')
         if not args.saved_group_start or args.matrix != 'smoke' or args.seconds > 10:
             parser.error('--unanswered-internet requires --saved-group-start --matrix smoke and 6–10 seconds')
         if args.background_recovery is not None:

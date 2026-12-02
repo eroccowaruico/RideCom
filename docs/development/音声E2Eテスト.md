@@ -258,6 +258,8 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke \
 
 保存済みグループで近距離だけを使う場合は、`--transport local --saved-group-start --two-simulators` を指定する。両端で保存済みグループを選ぶ。待機と後参加を測った後、UDP受信口を両端で止め、新しい受信口で相手を認証し直す。受話と双方向の音声が同じ通話で戻ることを確認する。
 
+保存済みグループのInternet通話は、`--transport webrtc --saved-group-start --two-simulators` を指定する。試験用のInternet資格を用意し、両端で同じ保存済みグループを選ぶ。背景で待機と後参加を測り、試験用中継を一時的に止めた後も同じ通話で発話が届くことを確かめる。
+
 両端のXcodeの試験結果に加え、後参加、双方のマイクOFF、復旧後の聞き専、復旧後の双方向の4区間の測定が両端に揃うことを確認する。iOSの測定では背景にいたことを確認し、Macの測定では背景状態の検証対象外であることを記録する。双方向の遅延基準は通常の音声試験で測る。
 
 後参加側はミュート状態で入室する。両端で録音とパケット記録を始める。後参加側だけがマイクをオンにする。復旧後も両端で記録を始めてから、送話を再開する端末だけマイクをオンにする。合成音声は次のフレームで素材の先頭から始まる。送話側の測定結果の `restartedSpeechCaptureTime` に最初の収録時刻を残し、後参加側の時刻がなければ試験を不合格にする。相手側の復号と出力にある先頭の発話を確認する際は、この収録時刻を起点にする。
@@ -274,7 +276,7 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke \
 | iOSの試験端末 | `AUDIO_E2E_BACKGROUND_AFTER_START=1` |
 | 共通 | `AUDIO_E2E_BACKGROUND_MIC_OFF=1`、`AUDIO_E2E_BACKGROUND_MUTED_WAIT_SECONDS=300` |
 | 近距離の場合 | `AUDIO_E2E_TRANSPORT=local`、`AUDIO_E2E_BACKGROUND_LOCAL_RECOVERY=1` |
-| 保存済みグループの近距離通話 | iPhone Simulatorを2台使い、近距離の設定に `AUDIO_E2E_SAVED_GROUP_START=1` を加える |
+| 保存済みグループの通話 | iPhone Simulatorを2台使い、選んだ経路の設定に `AUDIO_E2E_SAVED_GROUP_START=1` を加える |
 | Internetの場合 | `AUDIO_E2E_TRANSPORT=webrtc`、`AUDIO_E2E_BACKGROUND_INTERNET_RECOVERY=1` |
 | 保存済みの相手への個別通話 | iPhone Simulatorを2台使い、選んだ経路の設定に `AUDIO_E2E_SAVED_CONTACT_START=1` を加える |
 

@@ -198,6 +198,10 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             ('saved-group-recovery', ['--transport', 'local', '--matrix', 'smoke', '--two-simulators',
                                       '--saved-group-start', '--background-recovery', '300'],
              ['late-local', 'background-mic-off', 'background-local-recovered', 'background-local-duplex'], ['default']),
+            ('saved-group-internet-recovery', ['--transport', 'webrtc', '--matrix', 'smoke', '--two-simulators',
+                                               '--saved-group-start', '--background-recovery', '300'],
+             ['late-internet', 'background-mic-off', 'background-internet-recovered',
+              'background-internet-duplex'], ['default']),
             ('cleanup', ['--cleanup-only'], [], None),
         ]
         for name, arguments, expected_measurements, scenario_ids in examples:
@@ -237,6 +241,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
               '--configuration', 'Release'], 'Use two Simulators and Debug'),
             (['--saved-group-start', '--unanswered-internet', '--background-recovery', '5', '--transport', 'local',
               '--matrix', 'smoke', '--two-simulators'], '--unanswered-internet cannot be combined with --background-recovery'),
+            (['--saved-group-start', '--unanswered-internet', '--transport', 'webrtc', '--matrix', 'smoke'],
+             '--unanswered-internet requires --transport local'),
             (['--background'], 'requires --credential-continuation'),
         ]
         out = self.root / 'unstarted'
