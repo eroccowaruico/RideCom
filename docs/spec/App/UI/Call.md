@@ -273,7 +273,7 @@ Advancedの `Input` と `Output` は、この端末の入出力と参加者ご�
 
 ## Voice Isolationの現在の提供状態
 
-SoundIsolation対応環境では、Settingsに自分の送信側、Callに受信側の操作を表示する。AdvancedのOutputは受信全体、参加者行はその相手の受信へ適用する。通話開始時に実Mixerへノードを接続し、設定変更は実Audio Unitのbypassへ反映する。停止中は要求設定だけ保持し、稼働中とは表示しない。非対応環境では操作を表示せずsupport reportで区別する。
+SoundIsolation対応環境では通話画面に受信側の操作を出す。AdvancedのOutputは受信全体を、参加者行はその相手の受信を切り替える。送信側は[設定画面](Settings.md#voice-isolationの現在の提供状態)で操作する。ノードの接続と実行状態は[SoundIsolationの接続仕様](../Configuration/Bindings/Audio/Effectors/SoundIsolation.md#voiceisolationconfiguration)に従う。
 
 ## 混在通話・機器切断の表示
 

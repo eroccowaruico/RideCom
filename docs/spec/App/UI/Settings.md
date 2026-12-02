@@ -174,7 +174,7 @@ StandardとAdvancedのリセットは同じ処理を使う。音声モード、�
 
 ## Voice Isolationの現在の提供状態
 
-SoundIsolation対応環境では、送信・peer・masterのVoice Isolation操作を表示する。通話開始時に実Mixerへノードを接続し、設定変更は実Audio Unitのbypassへ反映する。停止中は要求設定だけ保持し、稼働中とは表示しない。非対応環境では操作を表示せずsupport reportで区別する。
+対応環境では[入出力の設定](#audio-io)に送信側の操作を出す。受信側は[通話画面](Call.md#voice-isolationの現在の提供状態)で操作する。設定値と実行状態は[SoundIsolationの接続仕様](../Configuration/Bindings/Audio/Effectors/SoundIsolation.md#voiceisolationconfiguration)に従う。
 
 ## Internet Connection
 

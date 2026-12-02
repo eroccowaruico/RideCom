@@ -23,6 +23,7 @@ Settings の `Voice Isolation Effect` は送信用 `SoundIsolation` package の 
 | 対応環境でON | Audio Unitのbypassを解除し、Mixerが該当ノードを音声経路につなぐ。実行状態は `active` |
 | 対応環境でOFF | Audio Unitをbypassにし、Mixerが該当ノードを信号経路から外す。ノードとmixを保持し、実行状態は `bypassed`。外したノードの遅延は残る経路に加えない |
 | `VoiceIsolationSupport.isAvailable == false` | ON／OFFにかかわらずノードを作らない。操作を非表示にし、support reportで非対応と示す |
+| 音声の処理を停止中 | 設定値を保持する。通話の診断では現在処理中とは表示しない。[実行状態の表示](../../../../UI/Diagnostics.md#送信パイプライン) |
 
 Appは `VoiceIsolationRuntimeSnapshot` を `RTCRuntimePackageReport` に載せ、AudioMixerのeffect metadataにも状態を反映する。Diagnosticsは設定した混合比と実行状態を区別する。表示用の効果ノードは作らない。
 
