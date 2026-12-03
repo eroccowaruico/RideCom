@@ -222,6 +222,8 @@ extension AppTests.DiagnosticsPresentationTests {
         model.selectedGroup = group
         model.activeGroupID = group.id
         let now = Date().timeIntervalSince1970
+        model.callNetworkObservations.peerAuthentication[origin.rawValue] = .init(
+            state: .authenticatedAgain, observedAt: Date(timeIntervalSince1970: now - 3))
         model.peerAudioReceipts[origin.rawValue] = .init(receivedAt: now, route: .webRTC, routeChange: .init(
             previousRoute: .multipeer, currentRoute: .webRTC, observedAt: now - 2))
         var internet = RTCNetworkStatistics(roundTripTime: 0.042, bufferedBytes: 12_345)
@@ -260,7 +262,7 @@ extension AppTests.DiagnosticsPresentationTests {
                 x: 0, y: 0, width: frame.width, height: min(frame.height, 2900)
             )))
             Attachment.record(try #require(UIImage(cgImage: cards).pngData()), named: "network-metrics-\(name).png")
-            let height = min(frame.height, 3200)
+            let height = min(frame.height, 3800)
             let focused = try #require(frame.cropping(to: CGRect(
                 x: 0, y: frame.height - height, width: frame.width, height: height
             )))

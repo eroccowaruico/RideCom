@@ -4,6 +4,54 @@ import Testing
 @testable import RideIntercom
 
 extension AppTests.DiagnosticsTests {
+    @Test func networkObservesAuthenticationLossAndReturnDuringTheSameCall() throws {
+        let model = AppTestSupport.makeHarness().viewModel
+        defer { model.disconnect() }
+        let first = model.groups[0], second = model.groups[1]
+        let peerID = "member-108", otherID = "member-215"
+        let network = DiagnosticsNetworkView(viewModel: model)
+        func authenticate(_ participants: [String]) {
+            model.handleTransportEvent(.authenticated(members: participants.map {
+                .init(peer: .init(id: .init(rawValue: $0), displayName: $0), route: .multipeer, isConnected: true)
+            }))
+        }
+
+        model.selectGroup(first)
+        model.handleTransportEvent(.connected(peerIDs: [peerID, otherID]))
+        #expect(network.peerAuthenticationChanges.isEmpty)
+        let beforeAuthentication = Date()
+        authenticate([peerID, otherID, model.localMemberIdentity.memberID])
+        let initial = try #require(network.peerAuthenticationChanges[peerID])
+        let other = try #require(network.peerAuthenticationChanges[otherID])
+        #expect(initial.state == .authenticated && initial.observedAt >= beforeAuthentication)
+        #expect(network.peerAuthenticationChanges.count == 2)
+
+        authenticate([otherID, peerID])
+        #expect(network.peerAuthenticationChanges[peerID] == initial)
+        let beforeLoss = Date()
+        model.handleTransportEvent(.connected(peerIDs: [otherID]))
+        let lost = try #require(network.peerAuthenticationChanges[peerID])
+        #expect(lost.state == .noLongerAuthenticated && lost.observedAt >= beforeLoss)
+        #expect(network.peerAuthenticationChanges[otherID] == other)
+        model.handleTransportEvent(.connected(peerIDs: [peerID, otherID]))
+        #expect(network.peerAuthenticationChanges[peerID] == lost)
+        authenticate([peerID, otherID])
+        let resumed = try #require(network.peerAuthenticationChanges[peerID])
+        #expect(resumed.state == .authenticatedAgain && resumed.observedAt >= lost.observedAt)
+        model.handleTransportEvent(.linkFailed(willRetry: true))
+        #expect(network.peerAuthenticationChanges[otherID]?.state == .noLongerAuthenticated)
+
+        model.selectGroup(second, connectIfIdle: false)
+        #expect(network.peerAuthenticationChanges.isEmpty)
+        model.selectGroup(first, connectIfIdle: false)
+        #expect(network.peerAuthenticationChanges[peerID]?.state == .noLongerAuthenticated)
+        model.handleTransportEvent(.disconnected)
+        #expect(network.peerAuthenticationChanges.isEmpty)
+        model.selectGroup(second)
+        authenticate([peerID])
+        #expect(network.peerAuthenticationChanges[peerID]?.state == .authenticated)
+    }
+
     @Test func networkAvailabilityUsesOnlyTheSelectedCallReport() {
         let model = AppTestSupport.makeHarness().viewModel
         let first = IntercomSeedData.recentGroups[0], second = IntercomSeedData.recentGroups[1]

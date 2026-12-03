@@ -111,7 +111,7 @@ final class IntercomViewModel {
     var isAudioPausedForDeviceChange = false
     var audioRouteNotice: String?
     var internetTransportFailure: InternetTransportFailure?
-    var callRouteAvailability: CallRouteAvailability?
+    var callNetworkObservations = CallNetworkObservations()
     var selectedInputPort: AudioPortInfo = .systemDefault
     var selectedOutputPort: AudioPortInfo = .systemDefault
     var audioSessionProfile = IntercomViewModel.defaultAudioSessionProfile
@@ -144,7 +144,7 @@ final class IntercomViewModel {
     var connectedPeerIDs: [String] = []
     var localAccountPrincipal: AccountPrincipal?
     var authenticatedPeerIDs: [String] = [] {
-        didSet { discardUnauthenticatedAudioReceipts() }
+        didSet { updateAuthenticatedPeerObservations(previousIDs: oldValue) }
     }
     var peerProfiles: [String: PeerProfileState] = [:] {
         didSet { callAccessPeerProfilesChanged(from: oldValue) }

@@ -23,9 +23,14 @@ struct DiagnosticsNetworkView: View {
         return viewModel.peerAudioReceipts.compactMapValues(\.routeChange)
     }
 
+    var peerAuthenticationChanges: [String: PeerAuthenticationObservation] {
+        viewModel.isCurrentCallSelected ? viewModel.callNetworkObservations.peerAuthentication : [:]
+    }
+
     var body: some View {
         let report = self.report
         let changes = audioRouteChanges
+        let peerChanges = peerAuthenticationChanges
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             Text(verbatim: summaryText)
                 .accessibilityIdentifier("networkDiagnosticsSummary")
@@ -37,6 +42,7 @@ struct DiagnosticsNetworkView: View {
             ForEach(RouteKind.allCases, id: \.rawValue) { kind in
                 routeCard(kind, report: report)
             }
+            if !peerChanges.isEmpty { peerAuthenticationCard(peerChanges) }
             pathsCard(report)
             if !changes.isEmpty { audioRouteChangesCard(changes) }
             Text(
@@ -119,13 +125,38 @@ struct DiagnosticsNetworkView: View {
     }
 
     func availability(for kind: RouteKind) -> String {
-        guard viewModel.isCurrentCallSelected, let available = viewModel.callRouteAvailability?.routes
+        guard viewModel.isCurrentCallSelected,
+              let available = viewModel.callNetworkObservations.routeAvailability?.routes
         else { return "Not measured" }
         return available.contains(kind) ? "Available" : "Unavailable"
     }
 
     func availabilityChangeTime(for kind: RouteKind) -> Date? {
-        viewModel.isCurrentCallSelected ? viewModel.callRouteAvailability?.changedAt[kind] : nil
+        viewModel.isCurrentCallSelected ? viewModel.callNetworkObservations.routeAvailability?.changedAt[kind] : nil
+    }
+
+    private func peerAuthenticationCard(_ changes: [String: PeerAuthenticationObservation]) -> some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                ForEach(changes.sorted { $0.key < $1.key }, id: \.key) { peerID, change in
+                    let time = change.observedAt.formatted(date: .omitted, time: .standard)
+                    DiagnosticsValueRow(peerName(peerID), value: authenticationLabel(change.state),
+                        detail: "Observed \(time)")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            DiagnosticsCardHeader("Peer authentication changes", trailing: nil)
+        }
+        .accessibilityIdentifier("diagnosticsPeerAuthenticationChanges")
+    }
+
+    private func authenticationLabel(_ state: PeerAuthenticationObservation.State) -> String {
+        switch state {
+        case .authenticated: "Authenticated"
+        case .noLongerAuthenticated: "No longer authenticated"
+        case .authenticatedAgain: "Authenticated again"
+        }
     }
 
     /// The last authenticated reception per peer: who, how, and the hops as short ids.

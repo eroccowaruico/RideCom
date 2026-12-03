@@ -120,7 +120,24 @@ extension BackgroundCallLifecycleUITests {
             FileHandle.standardOutput.write(Data(line.utf8))
         }
         XCTAssertTrue(rxTab.isSelected)
+        verifyPairedPeerAuthentication(in: app)
+        app.segmentedControls["diagnosticsPagePicker"].buttons["RX"].firstMatch.tap()
         verifyPairedPeerIsolation(in: app)
+    }
+
+    @MainActor
+    private func verifyPairedPeerAuthentication(in app: XCUIApplication) {
+        let networkTab = app.segmentedControls["diagnosticsPagePicker"].buttons["Network"].firstMatch
+        XCTAssertTrue(networkTab.exists)
+        networkTab.tap()
+        let scroll = app.descendants(matching: .any)["diagnosticsScrollView"].firstMatch
+        let card = app.descendants(matching: .any)["diagnosticsPeerAuthenticationChanges"].firstMatch
+        let row = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "Audio E2E b", "Authenticated", "Observed")).firstMatch
+        for _ in 0..<6 where !row.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(card.exists)
+        XCTAssertTrue(row.isHittable, "The authenticated caller and its observation time should be visible")
     }
 
     @MainActor
@@ -134,11 +151,14 @@ extension BackgroundCallLifecycleUITests {
             app.openCurrentCall()
             XCTAssertTrue(receiveMix.waitForExistence(timeout: 3))
             XCTAssertEqual(receiveMix.value as? String, "Bypassed")
-            for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
-            XCTAssertTrue(toggle.isHittable)
+            let control = toggle.switches.firstMatch
+            for _ in 0..<5 where !control.isHittable { app.swipeUp() }
+            XCTAssertTrue(control.isHittable)
             XCTAssertEqual(toggle.value as? String, previous)
-            toggle.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            XCTAssertEqual(toggle.value as? String, setting)
+            control.tap()
+            let settingChanged = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", setting),
+                                                           object: toggle)
+            XCTAssertEqual(XCTWaiter.wait(for: [settingChanged], timeout: 3), .completed)
 
             app.openDiagnosticsTab()
             let rxTab = app.segmentedControls["diagnosticsPagePicker"].buttons["RX"].firstMatch

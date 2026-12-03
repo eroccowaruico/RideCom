@@ -113,10 +113,10 @@ extension IntercomViewModel {
         callAccessState = CallAccessState()
         lastCallAccessSaveAttempt = nil
         connectionState = .idle
-        resetCallRouteObservations()
         isVoiceActive = false
         connectedPeerIDs = []
         authenticatedPeerIDs = []
+        resetCallNetworkObservations()
         peerProfiles.removeAll()
         localNetworkStatus = .idle
         lastLocalNetworkPeerID = nil

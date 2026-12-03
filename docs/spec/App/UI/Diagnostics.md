@@ -238,6 +238,7 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 | 表示 | accessibilityIdentifier |
 |---|---|
 | Networkの経路カード | `diagnosticsNetworkLocal`、`diagnosticsNetworkInternet` |
+| Peer authentication changes | `diagnosticsPeerAuthenticationChanges` |
 | Paths | `diagnosticsNetworkPaths` |
 | AppliedのCodec・VAD | `diagnosticsAppliedCodec`、`diagnosticsAppliedVAD` |
 
@@ -275,11 +276,14 @@ ViewModelは、Internetの失敗理由と手動復帰・自動再試行の区分
 | RTT / Send queue | 経路カード | ICE transport RTTをms、DataChannel送信待ちをBで表示する。未取得は `Not measured` |
 | Loss / Jitter | 経路カード | Lossを%・Jitterをmsで別々に表示する。未取得は各項目で `Not measured` |
 | Event drops | 経路カード | session / route / engine / transportのoverflowとexpired。ネットワーク損失率ではない |
+| Peer authentication changes | `diagnosticsPeerAuthenticationChanges` | 経路カードとPathsの間に、選択中の通話で認証を観測した相手を並べる。相手ごとに `Authenticated`、`No longer authenticated`、`Authenticated again` の直近の状態と、端末で観測した時刻を `Observed` と表示する |
 | Direct group path / Relayed | `diagnosticsNetworkPaths` | 相手名、Local／Internetと経路種別、短縮peer IDの矢印、`Last received n s ago`を相手別の行に並べて表示する。矢印は最後の認証済み受信を送信元から自端末の順で示す。15秒を超えた観測は`Stale`。音声の受信・出力はRXで確認する |
 | Not measured / stale | 経路カードとPaths | 未取得、または15秒を超えたreport。古い数値を正常値として表示しない |
 | Audio route changes | `diagnosticsAudioRouteChanges` | Pathsの後に、受信音声が別の経路から届いた相手を並べる。相手ごとに直近1件の前後（`Local → Internet`など）と端末の観測時刻（`Observed`）を表示する。両経路から届く場合があることと、時刻は受信時の値であることを注記する |
 
 最初の経路報告は比較の基準とし、変化時刻は表示しない。利用可能な経路がないという報告は、未観測と区別する。前回の報告と比べて利用可否が変わった経路だけ、端末で観測した時刻を更新する。優先経路だけの変化、同じ利用可否の報告では時刻を更新しない。音声の送出受付はTXのRTC、最後の認証済み受信はPaths、音声の受信と出力はRXで確認する。
+
+相手の認証は、通話中にアプリが認証済みとして保持する相手の増減を使う。発見や経路の選択だけでは行を出さない。同じ相手が認証済みから外れた後に戻ったときは `Authenticated again` と表示する。別の通話を閲覧中は行を隠し、通話の終了または切替で消去する。表示する時刻は端末で認証状態の変化を観測した時刻。障害の理由と相手の音声は、それぞれConnection failureとRXの観測から読む。
 
 受信音声の経路は[RTCが渡す到着区間](../../packages/RTC.md#音声の転送と待ち行列)を使う。観測時刻は、新しい経路の音声が端末内の受信処理に届いた時刻。複数経路から交互に届く場合も、直近の変化を示す。初回受信では基準を記録し、同じ経路や経路未取得の受信では変化の表示を更新しない。通話先を閲覧し直しても同じ通話中は値を読める。相手の認証が外れる、音声を止める、通話を終えると観測を消す。最大文字サイズでは、名前・経路の前後・観測時刻を順に折り返す。
 

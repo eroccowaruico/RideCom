@@ -8,9 +8,21 @@ import RTC
 import SessionManager
 import VADGate
 
+struct CallNetworkObservations {
+    var routeAvailability: CallRouteAvailability?
+    var peerAuthentication: [String: PeerAuthenticationObservation] = [:]
+}
+
 struct CallRouteAvailability {
     let routes: Set<RTC.RouteKind>
     let changedAt: [RTC.RouteKind: Date]
+}
+
+struct PeerAuthenticationObservation: Equatable {
+    enum State: Equatable { case authenticated, noLongerAuthenticated, authenticatedAgain }
+
+    let state: State
+    let observedAt: Date
 }
 
 enum InternetTransportFailure {
@@ -35,12 +47,32 @@ enum InternetTransportFailure {
 }
 
 extension IntercomViewModel {
-    var availableCallRoutes: Set<RTC.RouteKind> { callRouteAvailability?.routes ?? [] }
+    var availableCallRoutes: Set<RTC.RouteKind> { callNetworkObservations.routeAvailability?.routes ?? [] }
     var internetFailureDetail: String? { internetTransportFailure?.diagnosticDetail }
 
-    func resetCallRouteObservations() {
-        callRouteAvailability = nil
+    func resetCallNetworkObservations() {
+        callNetworkObservations = CallNetworkObservations()
         resetRouteMeasurements()
+    }
+
+    func updateAuthenticatedPeerObservations(previousIDs: [String]) {
+        discardUnauthenticatedAudioReceipts()
+        guard activeGroupID != nil else { return }
+        let previousPeers = Set(previousIDs)
+        let currentPeers = Set(authenticatedPeerIDs)
+        guard previousPeers != currentPeers else { return }
+
+        let observedAt = Date()
+        var observations = callNetworkObservations.peerAuthentication
+        for peerID in previousPeers.subtracting(currentPeers) where observations[peerID] != nil {
+            observations[peerID] = .init(state: .noLongerAuthenticated, observedAt: observedAt)
+        }
+        for peerID in currentPeers.subtracting(previousPeers) {
+            let state: PeerAuthenticationObservation.State = observations[peerID] == nil
+                ? .authenticated : .authenticatedAgain
+            observations[peerID] = .init(state: state, observedAt: observedAt)
+        }
+        callNetworkObservations.peerAuthentication = observations
     }
 
     private func resetRouteMeasurements() {
@@ -128,14 +160,15 @@ extension IntercomViewModel {
 
     private func handleCallRoutesChanged(_ snapshot: RTC.ActiveRouteSnapshot) {
         let newlyAvailable = snapshot.availableRoutes.subtracting(availableCallRoutes)
-        let previousRoutes = callRouteAvailability?.routes ?? snapshot.availableRoutes
-        if callRouteAvailability == nil || previousRoutes != snapshot.availableRoutes {
+        let previous = callNetworkObservations.routeAvailability
+        let previousRoutes = previous?.routes ?? snapshot.availableRoutes
+        if previous == nil || previousRoutes != snapshot.availableRoutes {
             let observedAt = Date()
-            var changedAt = callRouteAvailability?.changedAt ?? [:]
+            var changedAt = previous?.changedAt ?? [:]
             for kind in previousRoutes.symmetricDifference(snapshot.availableRoutes) {
                 changedAt[kind] = observedAt
             }
-            callRouteAvailability = .init(routes: snapshot.availableRoutes, changedAt: changedAt)
+            callNetworkObservations.routeAvailability = .init(routes: snapshot.availableRoutes, changedAt: changedAt)
         }
         if !authenticatedPeerIDs.isEmpty {
             connectionState = routeConnectionState(isConnected: true)
@@ -203,10 +236,10 @@ extension IntercomViewModel {
         automaticInternetEnrollment.startedCall = nil
         callSession.onEvent = nil
         callDisconnectDeadline = nil
-        resetCallRouteObservations()
         callTicker.stop()
         connectedPeerIDs = []
         authenticatedPeerIDs = []
+        resetCallNetworkObservations()
         peerProfiles.removeAll()
         stopAudioPipeline()
         localNetworkStatus = .idle
