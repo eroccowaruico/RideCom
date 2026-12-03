@@ -75,6 +75,7 @@ extension IntercomViewModel {
         case .authenticated(let members):
             handleAuthenticatedPeers(members)
         case .disconnected:
+            internetTransportFailure = nil
             finishTransportConnection()
         case .linkFailed(let willRetry):
             handleLinkFailure(willRetry: willRetry)

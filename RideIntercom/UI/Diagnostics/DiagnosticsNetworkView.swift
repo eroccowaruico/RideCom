@@ -14,6 +14,10 @@ struct DiagnosticsNetworkView: View {
         viewModel.isCurrentCallSelected ? viewModel.lastRouteMetrics : nil
     }
 
+    var connectionFailure: String? {
+        viewModel.isCurrentCallSelected ? viewModel.internetFailureDetail : nil
+    }
+
     var body: some View {
         let report = self.report
         VStack(alignment: .leading, spacing: AppSpacing.large) {
@@ -40,7 +44,7 @@ struct DiagnosticsNetworkView: View {
 
     var summaryText: String {
         let showingCurrentCall = viewModel.isCurrentCallSelected && viewModel.hasAnyActiveGroupConnection
-        if showingCurrentCall || report != nil || viewModel.internetFailureDetail != nil {
+        if showingCurrentCall || report != nil || connectionFailure != nil {
             return "Network diagnostics"
         }
         return "Not measured. Connect to a group to collect network diagnostics."
@@ -65,7 +69,7 @@ struct DiagnosticsNetworkView: View {
         let jitter = metrics?.jitter.map { String(format: "%.0f ms", $0 * 1000) } ?? "Not measured"
         return GroupBox {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
-                if kind == .webRTC, let failure = viewModel.internetFailureDetail {
+                if kind == .webRTC, let failure = connectionFailure {
                     DiagnosticsValueRow("Connection failure", value: failure, warns: true)
                         .accessibilityIdentifier("diagnosticsNetworkInternetFailure")
                 }

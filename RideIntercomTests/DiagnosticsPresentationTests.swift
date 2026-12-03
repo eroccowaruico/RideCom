@@ -11,6 +11,30 @@ import SwiftUI
 extension AppTests {
 @MainActor
 struct DiagnosticsPresentationTests {
+    @Test func networkFailureFollowsTheCallAndClearsOnTransportDisconnect() {
+        let model = AppTestSupport.makeHarness().viewModel
+        defer { model.disconnect() }
+        let first = model.groups[0], second = model.groups[1]
+        let network = DiagnosticsNetworkView(viewModel: model)
+        model.selectGroup(first)
+        model.handleTransportEvent(.serviceError("Audio publishing failed"))
+        #expect(network.summaryText == "Network diagnostics")
+        #expect(network.connectionFailure == "Audio publishing failed")
+
+        model.selectGroup(second, connectIfIdle: false)
+        #expect(model.activeGroupID == first.id)
+        #expect(network.summaryText.contains("Connect to a group"))
+        #expect(network.connectionFailure == nil)
+        #expect(model.internetFailureDetail == "Audio publishing failed")
+
+        model.selectGroup(first, connectIfIdle: false)
+        #expect(network.summaryText == "Network diagnostics")
+        #expect(network.connectionFailure == "Audio publishing failed")
+        model.handleTransportEvent(.disconnected)
+        #expect(model.internetFailureDetail == nil)
+        #expect(network.summaryText.contains("Connect to a group"))
+    }
+
     #if os(iOS)
     @Test func renderNetworkAtStandardAndLargestTextSizes() throws {
         let model = AppTestSupport.makeHarness().viewModel

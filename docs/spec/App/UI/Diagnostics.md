@@ -263,13 +263,13 @@ Audio CheckはSettingsに置く。端末内の録音再生、サービス認証�
 
 ## Network診断
 
-ViewModelは、Internetの失敗理由と手動復帰・自動再試行の区分を同じ状態として保持する。通話画面では区分に応じた案内を出し、Networkでは処理の詳細を表示する。Internet経路が利用可能になるか、通話を開始し直す・終了した時点で、両方の表示のもとになる失敗状態を消去する。
+ViewModelは、Internetの失敗理由と手動復帰・自動再試行の区分を同じ状態として保持する。通話画面では区分に応じた案内を出す。Networkは、その通話先を選択中に処理の詳細を表示する。Internet経路の復帰、通話の再開始、利用者による切断、RTCの通常終了で失敗状態を消去する。接続に失敗した直後の手動復帰案内は同じ通話先に残す。
 
 | 表示 | identifier | 意味 |
 |---|---|---|
 | Network | `networkDiagnosticsSummary` | 経路の診断。計測はRTC/native側が行う。現在の通話を表示中は、計測を受け取る前も新しい通話の接続を促さない |
 | Local / Internet | `diagnosticsNetworkLocal`／`diagnosticsNetworkInternet` | 経路ごとに観測結果をまとめるカード |
-| Connection failure | `diagnosticsNetworkInternetFailure` | Internetカードの先頭に、ViewModelの `internetFailureDetail` がある間だけ表示。端末の言語にかかわらず、見出しと理由を英語で表示する。一般の失敗では処理名（`ICE preparation`、`Call join`、`Audio publishing`）にHTTP状態などの理由を続ける。端末資格が拒否された場合は `Device credential rejected`。経路が復帰するか通話を開始し直す・終了すると表示を消す |
+| Connection failure | `diagnosticsNetworkInternetFailure` | 選んでいる通話先の失敗理由がある場合、Internetカードの先頭に表示。端末の言語にかかわらず、見出しと理由を英語で表示する。一般の失敗では処理名（`ICE preparation`、`Call join`、`Audio publishing`）にHTTP状態などの理由を続ける。端末資格が拒否された場合は `Device credential rejected` |
 | Availability | `diagnosticsNetworkLocalAvailability`／`diagnosticsNetworkInternetAvailability` | 現在の通話を選択中なら、RTCの最新の経路報告に利用可能として含まれる経路を `Available`、含まれない経路を `Unavailable` と表示する。現在の通話がない、別の通話を選択中、報告がない場合は `Not measured`。通話が終わるか切り替わると報告を消去する。音声の送出受付はTXのRTC、最後に観測した受信経路はPathsで読む |
 | Observed peers | `diagnosticsNetworkLocalObservedPeers`／`diagnosticsNetworkInternetObservedPeers` | Pathsと同じ報告から、最後に認証済みの受信を観測した相手を経路ごとに数える。経路が報告され、該当する相手がいなければ `0`。経路と相手のいずれも報告されなければ `Not measured`。Pathsの観測時刻と合わせて読む |
 | RTT / Send queue | 経路カード | ICE transport RTTをms、DataChannel送信待ちをBで表示する。未取得は `Not measured` |
