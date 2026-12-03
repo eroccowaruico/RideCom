@@ -230,60 +230,6 @@ extension AudioE2ETests {
         )
     }
 
-    @MainActor
-    private func verifyBackgroundInternetRecovery(
-        _ pair: AudioE2EPair
-    ) async throws {
-        let endpoint = pair.endpoint
-        let viewModel = endpoint.viewModel
-        let run = endpoint.run
-        let workerURL = try XCTUnwrap(endpoint.worker.url)
-        let execution = run.movesToBackground ? "in the OS background" : "on the Mac"
-        func signalOutage(_ phase: String) async throws {
-            try await AudioE2EWorker.signalInternetOutage(
-                phase, at: workerURL, room: endpoint.worker.room, token: run.identifier, participantID: run.memberID
-            )
-        }
-        func status() -> String {
-            "routes=\(viewModel.availableCallRoutes) state=\(viewModel.connectionState) "
-                + "peers=\(viewModel.authenticatedPeerIDs.count) audioReady=\(viewModel.isAudioReady)"
-        }
-        checkBackgroundIfRequested(run.movesToBackground)
-        let callDeadline = viewModel.callDisconnectDeadline
-        try await signalOutage("ready")
-        try await waitUntil(
-            seconds: 25, description: "The Internet route and authenticated peer are lost \(execution)",
-            status: status
-        ) {
-            viewModel.availableCallRoutes.isEmpty && viewModel.authenticatedPeerIDs.isEmpty
-        }
-        let outageObserved = ContinuousClock.now
-        let packetsAtLoss = viewModel.receivedVoicePacketCount
-        repeat {
-            checkBackgroundIfRequested(run.movesToBackground)
-            XCTAssertEqual(viewModel.activeGroupID, run.groupID)
-            XCTAssertTrue(viewModel.availableCallRoutes.isEmpty)
-            XCTAssertTrue(viewModel.isAudioReady)
-            XCTAssertEqual(viewModel.receivedVoicePacketCount, packetsAtLoss)
-            try await Task.sleep(for: .milliseconds(100))
-        } while outageObserved.duration(to: .now) < .seconds(2)
-        print("Audio E2E: Observed Internet route loss \(execution) without stopping native audio")
-        try await signalOutage("observed")
-        try await waitUntil(
-            seconds: 45, description: "The same call recovers its authenticated peer and media \(execution)",
-            status: status
-        ) {
-            viewModel.availableCallRoutes == [.webRTC] && viewModel.authenticatedPeerIDs == [pair.peerID]
-                && viewModel.isCallMediaStarted && viewModel.isAudioReady
-                && IntercomViewModel.admittedMemberships(in: viewModel.peerProfiles).count == 1
-        }
-        checkBackgroundIfRequested(run.movesToBackground)
-        XCTAssertEqual(viewModel.activeGroupID, run.groupID)
-        XCTAssertEqual(viewModel.callDisconnectDeadline, callDeadline)
-        let elapsed = outageObserved.duration(to: .now)
-        print("Audio E2E: Recovered authenticated Internet media \(execution) after \(elapsed)")
-    }
-
     #if DEBUG
     @MainActor
     private func verifyBackgroundLocalRecovery(
