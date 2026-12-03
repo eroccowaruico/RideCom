@@ -626,3 +626,17 @@ AppとWidgetは1.0.0、Build 3217、iOS実機用arm64。AppとWidgetの開発署
 同梱はApp、Widget、既存のWebRTC。Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、カメラ参照、SwiftPMの中間生成物、テストバンドルはなかった。診断の方向別の判定、全ページの音声停止表示と、分離表示の英語化を含む。次回用BuildはXcodeの後処理で3218に進んだ。
 
 標準保存先への直接作成と署名検証を確認した。採番・Archive・カメラ参照の回帰25件が成功した。Organizerの一覧表示は未確認。TestFlightへの送信、配布時の再署名、本番通話・通知は引き続き確認待ち。証跡は `.validation/archive-2800-standard/`。Archive@2800を完了とする。[Xcodeの保存と署名](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+## 通常換算2,810コミットの区切りで署名付きiOS Build 3290を作る
+
+2026-12-03 10:07 JST。共有main `2235ba34`、第一親3,229件（通常換算2,810コミット）を対象にした。Xcode 27.2の共有 `RideIntercom` schemeでiPhone向けのReleaseを標準の保存先に直接作った。既存のArchiveを保ち、当日フォルダのArchiveが1件増えた。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-03/RideIntercom 2026-12-03, 10.07.xcarchive
+```
+
+AppとWidgetは1.0.0、Build 3290、iOS実機用arm64。AppとWidgetの署名検証が成功し、App Group、Appleサインイン、本番Workerの接続先を照合した。APNsはアプリ設定がproduction、Archiveの署名がdevelopment。App、Widget、WebRTCの実行ファイルとdSYMは各UUIDが一致した。WebRTCは前回の署名付きArchiveと同じUUIDだった。
+
+同梱はApp、Widget、WebRTC。Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、カメラ参照、SwiftPMの中間生成物、テストバンドルはなかった。次回用BuildはXcodeの後処理で3291に進んだ。
+
+標準保存先への直接作成と署名検証を確認した。採番・Archive・カメラ参照の回帰25件が成功した。Organizerの一覧表示、TestFlightへの送信と配布時の再署名、本番通話・通知は確認待ち。控えは `.validation/archive-2810-standard/`。Archive@2810を完了とする。[Xcodeの保存と署名](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
