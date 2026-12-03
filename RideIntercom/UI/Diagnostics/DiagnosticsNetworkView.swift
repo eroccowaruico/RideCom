@@ -161,6 +161,10 @@ struct DiagnosticsNetworkView: View {
                     let time = Date(timeIntervalSince1970: change.observedAt).formatted(date: .omitted, time: .standard)
                     DiagnosticsValueRow(peerName(peerID), value: routes, detail: "Observed \(time)")
                 }
+                Text(verbatim: "Audio can arrive over both routes. Times are recorded on receipt.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {

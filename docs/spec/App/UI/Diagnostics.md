@@ -277,7 +277,7 @@ ViewModelは、Internetの失敗理由と手動復帰・自動再試行の区分
 | Event drops | 経路カード | session / route / engine / transportのoverflowとexpired。ネットワーク損失率ではない |
 | Direct group path / Relayed | `diagnosticsNetworkPaths` | 相手名、Local／Internetと経路種別、短縮peer IDの矢印、`Last received n s ago`を相手別の行に並べて表示する。矢印は最後の認証済み受信を送信元から自端末の順で示す。15秒を超えた観測は`Stale`。音声の受信・出力はRXで確認する |
 | Not measured / stale | 経路カードとPaths | 未取得、または15秒を超えたreport。古い数値を正常値として表示しない |
-| Audio route changes | `diagnosticsAudioRouteChanges` | Pathsの後に、受信音声が別の経路から届いた相手を並べる。相手ごとに直近1件の前後（`Local → Internet`など）と端末の観測時刻（`Observed`）を表示する |
+| Audio route changes | `diagnosticsAudioRouteChanges` | Pathsの後に、受信音声が別の経路から届いた相手を並べる。相手ごとに直近1件の前後（`Local → Internet`など）と端末の観測時刻（`Observed`）を表示する。両経路から届く場合があることと、時刻は受信時の値であることを注記する |
 
 受信音声の経路は[RTCが渡す到着区間](../../packages/RTC.md#音声の転送と待ち行列)を使う。観測時刻は、新しい経路の音声が端末内の受信処理に届いた時刻。複数経路から交互に届く場合も、直近の変化を示す。初回受信では基準を記録し、同じ経路や経路未取得の受信では変化の表示を更新しない。通話先を閲覧し直しても同じ通話中は値を読める。相手の認証が外れる、音声を止める、通話を終えると観測を消す。最大文字サイズでは、名前・経路の前後・観測時刻を順に折り返す。
 

@@ -87,7 +87,7 @@ struct DiagnosticsPresentationTests {
                 x: 0, y: 0, width: frame.width, height: min(frame.height, 2900)
             )))
             Attachment.record(try #require(UIImage(cgImage: cards).pngData()), named: "network-metrics-\(name).png")
-            let height = min(frame.height, 2500)
+            let height = min(frame.height, 3200)
             let focused = try #require(frame.cropping(to: CGRect(
                 x: 0, y: frame.height - height, width: frame.width, height: height
             )))
