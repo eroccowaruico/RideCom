@@ -80,7 +80,10 @@ struct DiagnosticsNetworkView: View {
                     DiagnosticsValueRow("Connection failure", value: failure, warns: true)
                         .accessibilityIdentifier("diagnosticsNetworkInternetFailure")
                 }
-                DiagnosticsValueRow("Availability", value: availability(for: kind))
+                DiagnosticsValueRow("Availability", value: availability(for: kind),
+                    detail: availabilityChangeTime(for: kind).map {
+                        "Change observed \($0.formatted(date: .omitted, time: .standard))"
+                    })
                     .accessibilityIdentifier("\(cardID)Availability")
                 DiagnosticsValueRow("Observed peers", value: observedPeers)
                     .accessibilityIdentifier("\(cardID)ObservedPeers")
@@ -116,9 +119,13 @@ struct DiagnosticsNetworkView: View {
     }
 
     func availability(for kind: RouteKind) -> String {
-        guard viewModel.isCurrentCallSelected, let available = viewModel.reportedAvailableCallRoutes
+        guard viewModel.isCurrentCallSelected, let available = viewModel.callRouteAvailability?.routes
         else { return "Not measured" }
         return available.contains(kind) ? "Available" : "Unavailable"
+    }
+
+    func availabilityChangeTime(for kind: RouteKind) -> Date? {
+        viewModel.isCurrentCallSelected ? viewModel.callRouteAvailability?.changedAt[kind] : nil
     }
 
     /// The last authenticated reception per peer: who, how, and the hops as short ids.

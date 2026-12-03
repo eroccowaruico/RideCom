@@ -35,87 +35,6 @@ struct DiagnosticsPresentationTests {
         #expect(network.summaryText.contains("Connect to a group"))
     }
 
-    #if os(iOS)
-    @Test func renderNetworkAtStandardAndLargestTextSizes() throws {
-        let model = AppTestSupport.makeHarness().viewModel
-        let origin = PeerID(rawValue: "11111111-origin")
-        let firstRelay = PeerID(rawValue: "22222222-relay")
-        let secondRelay = PeerID(rawValue: "33333333-relay")
-        let receiver = PeerID(rawValue: "44444444-receiver")
-        let direct = PeerID(rawValue: "55555555-direct")
-        let group = try IntercomGroup(name: "Paths Ride", members: [
-            .init(id: origin.rawValue, displayName: "Haruka from the Ridge Team"),
-            .init(id: direct.rawValue, displayName: "Kenta"),
-            .init(id: receiver.rawValue, displayName: "Me")
-        ])
-        model.selectedGroup = group
-        model.activeGroupID = group.id
-        let now = Date().timeIntervalSince1970
-        model.peerAudioReceipts[origin.rawValue] = .init(receivedAt: now, route: .webRTC, routeChange: .init(
-            previousRoute: .multipeer, currentRoute: .webRTC, observedAt: now - 2))
-        var internet = RTCNetworkStatistics(roundTripTime: 0.042, bufferedBytes: 12_345)
-        internet.packetLoss = 0.004
-        var drops = RTCEventDropReport()
-        drops.overflow = 7
-        drops.expired = 12
-        model.lastRouteMetrics = .init(route: .webRTC, jitter: 0.006)
-        model.handleTransportEvent(.routesChanged(.init(activeRoute: .multipeer, mediaRoute: .multipeer,
-            availableRoutes: [.multipeer], isHandoverInProgress: false)))
-        model.handleTransportEvent(.serviceError("Audio publishing · HTTP 502"))
-        model.networkDiagnostics = .init(generatedAt: now - 20,
-                routes: [.init(route: .webRTC, statistics: internet, eventDrops: ["transport": drops])],
-                                        peers: [
-                    .init(
-                        peerID: origin, route: .multipeer, path: [origin, firstRelay, secondRelay, receiver],
-                        observedAt: now - 2),
-            .init(peerID: direct, route: .webRTC, path: [direct, receiver], observedAt: now - 20)
-        ])
-
-        try attachNetworkSnapshots(model)
-    }
-
-    private func attachNetworkSnapshots(_ model: IntercomViewModel) throws {
-        for (name, size) in [("standard", DynamicTypeSize.large), ("accessibility", .accessibility5)] {
-            let view = DiagnosticsNetworkView(viewModel: model)
-                .padding(12)
-                .frame(width: 320)
-                .background(AppColorPalette.listScreenBackground)
-                .environment(\.dynamicTypeSize, size)
-            let renderer = ImageRenderer(content: view)
-            let frame = try #require(renderer.uiImage?.cgImage)
-            let cards = try #require(frame.cropping(to: CGRect(
-                x: 0, y: 0, width: frame.width, height: min(frame.height, 2900)
-            )))
-            Attachment.record(try #require(UIImage(cgImage: cards).pngData()), named: "network-metrics-\(name).png")
-            let height = min(frame.height, 3200)
-            let focused = try #require(frame.cropping(to: CGRect(
-                x: 0, y: frame.height - height, width: frame.width, height: height
-            )))
-            let data = try #require(UIImage(cgImage: focused).pngData())
-            Attachment.record(data, named: "network-paths-\(name).png")
-        }
-    }
-
-    @Test func networkQueueRowFitsAtTheLargestTextSize() throws {
-        let title = "Send queue"
-        let value = "12345 B"
-        let row = DiagnosticsValueRow(title, value: value)
-            .frame(width: 260)
-            .environment(\.dynamicTypeSize, .accessibility5)
-        let stacked = VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
-            Text(verbatim: title)
-            Text(verbatim: value).monospacedDigit()
-        }
-        .font(.subheadline)
-        .frame(width: 260)
-        .environment(\.dynamicTypeSize, .accessibility5)
-
-        let actualHeight = try #require(ImageRenderer(content: row).uiImage?.size.height)
-        let stackedHeight = try #require(ImageRenderer(content: stacked).uiImage?.size.height)
-        #expect(actualHeight <= stackedHeight + 1)
-    }
-    #endif
-
     @Test func transmitProjectionPreservesFailureMuteAndFallbackWithoutReadingLiveState() {
         let harness = AppTestSupport.makeHarness()
         var input = DiagnosticsInput(harness.viewModel)
@@ -287,6 +206,89 @@ struct DiagnosticsPresentationTests {
 }
 
 extension AppTests.DiagnosticsPresentationTests {
+    #if os(iOS)
+    @Test func renderNetworkAtStandardAndLargestTextSizes() throws {
+        let model = AppTestSupport.makeHarness().viewModel
+        let origin = PeerID(rawValue: "11111111-origin")
+        let firstRelay = PeerID(rawValue: "22222222-relay")
+        let secondRelay = PeerID(rawValue: "33333333-relay")
+        let receiver = PeerID(rawValue: "44444444-receiver")
+        let direct = PeerID(rawValue: "55555555-direct")
+        let group = try IntercomGroup(name: "Paths Ride", members: [
+            .init(id: origin.rawValue, displayName: "Haruka from the Ridge Team"),
+            .init(id: direct.rawValue, displayName: "Kenta"),
+            .init(id: receiver.rawValue, displayName: "Me")
+        ])
+        model.selectedGroup = group
+        model.activeGroupID = group.id
+        let now = Date().timeIntervalSince1970
+        model.peerAudioReceipts[origin.rawValue] = .init(receivedAt: now, route: .webRTC, routeChange: .init(
+            previousRoute: .multipeer, currentRoute: .webRTC, observedAt: now - 2))
+        var internet = RTCNetworkStatistics(roundTripTime: 0.042, bufferedBytes: 12_345)
+        internet.packetLoss = 0.004
+        var drops = RTCEventDropReport()
+        drops.overflow = 7
+        drops.expired = 12
+        model.lastRouteMetrics = .init(route: .webRTC, jitter: 0.006)
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .multipeer, mediaRoute: .multipeer,
+            availableRoutes: [.multipeer, .webRTC], isHandoverInProgress: false)))
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .multipeer, mediaRoute: .multipeer,
+            availableRoutes: [.multipeer], isHandoverInProgress: false)))
+        model.handleTransportEvent(.serviceError("Audio publishing · HTTP 502"))
+        model.networkDiagnostics = .init(generatedAt: now - 20,
+                routes: [.init(route: .webRTC, statistics: internet, eventDrops: ["transport": drops])],
+                                        peers: [
+                    .init(
+                        peerID: origin, route: .multipeer, path: [origin, firstRelay, secondRelay, receiver],
+                        observedAt: now - 2),
+            .init(peerID: direct, route: .webRTC, path: [direct, receiver], observedAt: now - 20)
+        ])
+
+        try attachNetworkSnapshots(model)
+    }
+
+    private func attachNetworkSnapshots(_ model: IntercomViewModel) throws {
+        for (name, size) in [("standard", DynamicTypeSize.large), ("accessibility", .accessibility5)] {
+            let view = DiagnosticsNetworkView(viewModel: model)
+                .padding(12)
+                .frame(width: 320)
+                .background(AppColorPalette.listScreenBackground)
+                .environment(\.dynamicTypeSize, size)
+            let renderer = ImageRenderer(content: view)
+            let frame = try #require(renderer.uiImage?.cgImage)
+            let cards = try #require(frame.cropping(to: CGRect(
+                x: 0, y: 0, width: frame.width, height: min(frame.height, 2900)
+            )))
+            Attachment.record(try #require(UIImage(cgImage: cards).pngData()), named: "network-metrics-\(name).png")
+            let height = min(frame.height, 3200)
+            let focused = try #require(frame.cropping(to: CGRect(
+                x: 0, y: frame.height - height, width: frame.width, height: height
+            )))
+            let data = try #require(UIImage(cgImage: focused).pngData())
+            Attachment.record(data, named: "network-paths-\(name).png")
+        }
+    }
+
+    @Test func networkQueueRowFitsAtTheLargestTextSize() throws {
+        let title = "Send queue"
+        let value = "12345 B"
+        let row = DiagnosticsValueRow(title, value: value)
+            .frame(width: 260)
+            .environment(\.dynamicTypeSize, .accessibility5)
+        let stacked = VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
+            Text(verbatim: title)
+            Text(verbatim: value).monospacedDigit()
+        }
+        .font(.subheadline)
+        .frame(width: 260)
+        .environment(\.dynamicTypeSize, .accessibility5)
+
+        let actualHeight = try #require(ImageRenderer(content: row).uiImage?.size.height)
+        let stackedHeight = try #require(ImageRenderer(content: stacked).uiImage?.size.height)
+        #expect(actualHeight <= stackedHeight + 1)
+    }
+    #endif
+
     @Test func effectChainsGiveSendAndReceiveTheSamePriority() {
         let model = AppTestSupport.makeHarness().viewModel
         var input = DiagnosticsInput(model)

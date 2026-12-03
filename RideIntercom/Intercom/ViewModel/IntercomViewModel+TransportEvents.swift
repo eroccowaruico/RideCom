@@ -8,6 +8,11 @@ import RTC
 import SessionManager
 import VADGate
 
+struct CallRouteAvailability {
+    let routes: Set<RTC.RouteKind>
+    let changedAt: [RTC.RouteKind: Date]
+}
+
 enum InternetTransportFailure {
     case blocked(RTC.ConnectionBlockReason)
     case retrying(String)
@@ -30,11 +35,11 @@ enum InternetTransportFailure {
 }
 
 extension IntercomViewModel {
-    var availableCallRoutes: Set<RTC.RouteKind> { reportedAvailableCallRoutes ?? [] }
+    var availableCallRoutes: Set<RTC.RouteKind> { callRouteAvailability?.routes ?? [] }
     var internetFailureDetail: String? { internetTransportFailure?.diagnosticDetail }
 
     func resetCallRouteObservations() {
-        reportedAvailableCallRoutes = nil
+        callRouteAvailability = nil
         resetRouteMeasurements()
     }
 
@@ -123,7 +128,15 @@ extension IntercomViewModel {
 
     private func handleCallRoutesChanged(_ snapshot: RTC.ActiveRouteSnapshot) {
         let newlyAvailable = snapshot.availableRoutes.subtracting(availableCallRoutes)
-        reportedAvailableCallRoutes = snapshot.availableRoutes
+        let previousRoutes = callRouteAvailability?.routes ?? snapshot.availableRoutes
+        if callRouteAvailability == nil || previousRoutes != snapshot.availableRoutes {
+            let observedAt = Date()
+            var changedAt = callRouteAvailability?.changedAt ?? [:]
+            for kind in previousRoutes.symmetricDifference(snapshot.availableRoutes) {
+                changedAt[kind] = observedAt
+            }
+            callRouteAvailability = .init(routes: snapshot.availableRoutes, changedAt: changedAt)
+        }
         if !authenticatedPeerIDs.isEmpty {
             connectionState = routeConnectionState(isConnected: true)
         } else if connectionState == .localConnecting || connectionState == .internetConnecting {
