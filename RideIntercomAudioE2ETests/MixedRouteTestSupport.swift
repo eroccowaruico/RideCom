@@ -2,6 +2,7 @@
 import Foundation
 import XCTest
 @testable import RTC
+@testable import RideIntercom
 
 @MainActor
 func waitForMixedRoute(
@@ -32,5 +33,33 @@ final class LocalControlCounter {
     }
 
     func stop() { task?.cancel() }
+}
+
+struct MixedRouteCounts {
+    let received: Int
+    let decoded: Int
+    let local: UInt64
+}
+
+struct MixedRouteSpeechMatch {
+    let remote: Float
+    let local: Float
+}
+
+struct MixedRouteExpectation {
+    let expectsRemoteSpeech: Bool
+    let blocked: Bool
+}
+
+@MainActor
+func verifyMixedAudioRouteChange(
+    _ viewModel: IntercomViewModel, peer: PeerID, from previous: RouteKind, to next: RouteKind, since: Date
+) async throws {
+    let network = DiagnosticsNetworkView(viewModel: viewModel)
+    try await waitForMixedRoute("Network records the peer audio route change", timeout: .seconds(6)) {
+        guard let change = network.audioRouteChanges[peer.rawValue] else { return false }
+        return change.previousRoute == previous && change.currentRoute == next
+            && change.observedAt >= since.timeIntervalSince1970
+    }
 }
 #endif

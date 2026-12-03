@@ -171,6 +171,10 @@ private struct MixedRouteObservation {
     func verifyLocalMediaLossAndRecovery(
         control localControl: LocalControlCounter, proxy: MediaBlackhole
     ) async throws {
+        let call = viewModel.currentCallReference
+        let deadline = viewModel.callDisconnectDeadline
+        let outageRequestedAt = Date()
+        try await barrier.meet("mixed-ready-to-block")
         proxy.setBlocked(true)
         try await barrier.meet("mixed-media-blocked")
         // Let the old receipt expire and let any queued playback finish.
@@ -179,16 +183,23 @@ private struct MixedRouteObservation {
         XCTAssertTrue(media.isReady(for: peer))
         let controlBefore = localControl.receivedCount
         try await measure("internet-during", blocked: true)
+        try await verifyMixedAudioRouteChange(
+            viewModel, peer: peer, from: .multipeer, to: .webRTC, since: outageRequestedAt)
         XCTAssertGreaterThan(
             localControl.receivedCount, controlBefore, "QUIC control must still reach the peer during UDP loss"
         )
         XCTAssertGreaterThan(proxy.droppedCount, 0)
+        let restorationRequestedAt = Date()
         try await barrier.meet("mixed-about-to-restore")
 
         proxy.setBlocked(false)
         try await waitForMixedRoute("Local media receipt after restore") { media.hasRecentMediaReceipt(for: peer) }
         try await barrier.meet("mixed-local-restored")
+        try await verifyMixedAudioRouteChange(
+            viewModel, peer: peer, from: .webRTC, to: .multipeer, since: restorationRequestedAt)
         try await measure("local-after", blocked: false)
+        XCTAssertEqual(viewModel.currentCallReference, call)
+        XCTAssertEqual(viewModel.callDisconnectDeadline, deadline)
     }
 
     func verifyBlackoutAndEndCall(control localControl: LocalControlCounter, proxy: MediaBlackhole) async throws {
@@ -382,19 +393,4 @@ private extension MixedRouteObservation {
     }
 }
 
-private struct MixedRouteCounts {
-    let received: Int
-    let decoded: Int
-    let local: UInt64
-}
-
-private struct MixedRouteSpeechMatch {
-    let remote: Float
-    let local: Float
-}
-
-private struct MixedRouteExpectation {
-    let expectsRemoteSpeech: Bool
-    let blocked: Bool
-}
 #endif
