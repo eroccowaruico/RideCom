@@ -640,3 +640,17 @@ AppとWidgetは1.0.0、Build 3290、iOS実機用arm64。AppとWidgetの署名検
 同梱はApp、Widget、WebRTC。Watch App、CallKit・PushToTalkへの動的リンク、iCloud権限、カメラ参照、SwiftPMの中間生成物、テストバンドルはなかった。次回用BuildはXcodeの後処理で3291に進んだ。
 
 標準保存先への直接作成と署名検証を確認した。採番・Archive・カメラ参照の回帰25件が成功した。Organizerの一覧表示、TestFlightへの送信と配布時の再署名、本番通話・通知は確認待ち。控えは `.validation/archive-2810-standard/`。Archive@2810を完了とする。[Xcodeの保存と署名](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+## 作業の区切りで署名付きiOS Build 3315を作る
+
+2026-12-03 11:53 JST。依頼された作業の区切りに合わせ、共有main `a4027146` のiPhone版をXcode 27.2の共有 `RideIntercom` schemeでArchiveした。Xcode標準の当日フォルダに直接作成し、既存のArchiveを保った。AppとWidgetは1.0.0、Build 3315、iOS実機用arm64。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-03/RideIntercom 2026-12-03, 11.53.xcarchive
+```
+
+AppとWidgetの署名、両方のApp Group、Appleサインイン、本番Workerの接続先を照合した。APNsはアプリ設定がproduction、Archiveの開発署名はdevelopment。App、Widget、WebRTCは、それぞれ実行ファイルとdSYMのUUIDが一致した。WebRTCは前回の署名付きArchiveと同じUUIDだった。Watch Appの除外、CallKit・PushToTalkへの動的リンクの除外、カメラ参照の検査を通過した。
+
+事前のheadless回帰は27段階が成功した。RTCの通常162件と実経路7件、SwiftとローカルWorkerの結合6件、検証スクリプト300件を含む。iPhone SimulatorのApp試験は通常1,004件が成功した。音声入力を使えない場合の試験も1件成功した。失敗とスキップは0件。Archive・採番・カメラ参照の回帰は25件成功した。次回用Build 3316。控えは `.validation/20261203-114145-070975/`、`.validation/20261203-114650-924881/`、`.validation/archive-cutoff-standard/`。
+
+Organizerの一覧、TestFlightの送信・配布時の再署名、本番の通話と通知は確認待ち。試用候補をBuild 3315に更新した。[Xcode標準の保存と署名](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
