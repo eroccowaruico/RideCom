@@ -4,6 +4,25 @@ import Testing
 
 extension RealtimeTransportTests {
 @Suite struct AudioAdmissionTests {
+    @Test(arguments: RouteKind.allCases)
+    func audioReceiptPreservesTheTransportThatDeliveredIt(kind: RouteKind) async throws {
+        let fixture = AdmissionFixture(kind: kind)
+        try await fixture.run { fixture in
+            var remote = GroupRelay(request: fixture.request(peer: "remote"))
+            try await fixture.receive(.presence, from: &remote)
+            let membership = try #require(await fixture.record.members.first?.membershipID)
+            await fixture.manager.updateAudioPolicy(.init(peerPolicy: .admittedMemberships([
+                fixture.remoteID: membership
+            ])))
+            let packet = fixture.packet(1)
+            try await fixture.receive(.audio(packet), from: &remote)
+            let received = try #require(await fixture.record.audio.first)
+            #expect(received.peerID == fixture.remoteID)
+            #expect(received.packet == packet)
+            #expect(received.receivedOn == kind)
+        }
+    }
+
     @Test func unapprovedAudioIsDroppedWhileControlAndRelayContinue() async throws {
         let fixture = AdmissionFixture()
         try await fixture.run(additionalLocalPeers: [.init(rawValue: "downstream")]) { fixture in
@@ -143,16 +162,19 @@ extension RealtimeTransportTests {
 }
 
 private struct AdmissionFixture: Sendable {
-    let route = AdmissionRoute()
+    let route: AdmissionRoute
     let record = AdmissionRecord()
     let manager: RouteManager
     let remoteID = PeerID(rawValue: "remote")
-    init() { manager = RouteManager(routes: [route], runtimeStatusPolicy: .init(isAutomaticBroadcastEnabled: false)) }
+    init(kind: RouteKind = .multipeer) {
+        route = AdmissionRoute(kind: kind)
+        manager = RouteManager(routes: [route], runtimeStatusPolicy: .init(isAutomaticBroadcastEnabled: false))
+    }
     func request(peer: String) -> CallStartRequest {
         .init(sessionID: "admission", localPeer: .init(id: .init(rawValue: peer), displayName: peer),
               credential: .derived(groupID: "admission", secret: "fixture"),
             configuration: .init(
-                enabledRoutes: [.multipeer], preferredRoute: .multipeer, selectionMode: .singleRoute),
+                enabledRoutes: [route.kind], preferredRoute: route.kind, selectionMode: .singleRoute),
               audioPolicy: .init(peerPolicy: .admittedMemberships([:])))
     }
     func packet(_ value: UInt8) -> RTCAudioPacket { .init(sequenceNumber: 0, codec: .pcm16, payload: Data([value])) }
@@ -161,15 +183,15 @@ private struct AdmissionFixture: Sendable {
         let task = Task { for await event in events { await record.receive(event) } }
         await manager.prepare(request(peer: "local"))
         await manager.startConnection(); await manager.startMedia()
-        route.source.yield(.membersChanged(.multipeer, ([remoteID] + additionalLocalPeers).map {
-            .init(peer: .init(id: $0, displayName: $0.rawValue), route: .multipeer, isConnected: true)
+        route.source.yield(.membersChanged(route.kind, ([remoteID] + additionalLocalPeers).map {
+            .init(peer: .init(id: $0, displayName: $0.rawValue), route: route.kind, isConnected: true)
         }))
         do { try await body(self) } catch { await manager.stopConnection(); task.cancel(); throw error }
         await manager.stopConnection(); task.cancel()
     }
     func receive(_ body: RelayBody, from remote: inout GroupRelay) async throws {
         let now = ProcessInfo.processInfo.systemUptime
-        route.source.yield(.receivedApplicationData(.multipeer, .init(peerID: remoteID,
+        route.source.yield(.receivedApplicationData(route.kind, .init(peerID: remoteID,
                     message: .init(
                         namespace: GroupRelay.namespace, payload: try remote.make(body, now: now),
                         delivery: body.delivery))))
@@ -178,7 +200,7 @@ private struct AdmissionFixture: Sendable {
         let marker = Data(UUID().uuidString.utf8)
         let checkpoint = RelayBody.application(
             .init(namespace: "test.checkpoint", payload: marker, delivery: .reliable))
-        route.source.yield(.receivedApplicationData(.multipeer, .init(peerID: remoteID,
+        route.source.yield(.receivedApplicationData(route.kind, .init(peerID: remoteID,
                     message: .init(
                         namespace: GroupRelay.namespace, payload: try remote.make(checkpoint, now: now),
                         delivery: .reliable))))
@@ -207,7 +229,8 @@ private actor AdmissionRecord {
 private actor AdmissionRoute: RTCCallRoute {
     nonisolated let source = EventSource<RouteEvent>()
     nonisolated var events: AsyncStream<RouteEvent> { source.stream }
-    let kind = RouteKind.multipeer
+    nonisolated let kind: RouteKind
+    init(kind: RouteKind) { self.kind = kind }
     let capabilities = RouteCapabilities(supportsLocalDiscovery: true, supportsOfflineOperation: true,
         supportsReliableApplicationData: true, supportsUnreliableApplicationData: true,
         requiresSignaling: false, supportedAudioCodecs: [.pcm16])

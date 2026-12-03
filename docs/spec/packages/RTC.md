@@ -137,6 +137,7 @@ Cloudflareは[custom media payloads](https://developers.cloudflare.com/realtime/
 | Internet DataChannel | 音声は`ordered=false`、`maxRetransmits=0`。送信バッファが空のときだけ送信し、詰まっていたらその音声を破棄 | RTCNativeWebRTCとWorkerのpublish/pullで同じ指定 |
 | 接続通知と音声のイベント待ち | 各購読者につき一時データ最大64件・100ms。古い音声・telemetryを捨て、接続・認証・離脱・reliable制御は256件まで順序を保持 | EventSource（Local受信、native engine、route、CallSessionの各境界） |
 | 再生待ち | 話者ごとに、最初に渡すパケットを順序の起点とする。連続するパケットは待たずに渡す。欠落したときだけ15ms並べ替えを待ち、次の期限に合わせてタイマーで取り出しを試みる。受信から100msで期限切れとし、最大256件を超える分は古い受信待ちから破棄する。追加と取り出しの両方で、すでに再生したsequence以下のパケットを破棄する | PacketAudioReceiveBuffer。RouteManagerが次回のタイマーを管理 |
+| 音声を受信した経路 | `ReceivedAudioPacket.receivedOn` は認証・受入・並べ替えを通った音声が、この端末に届いた最後の区間を表す。中継を経ても話者IDを保ち、最後の区間の経路を渡す。経路は端末内の購読イベントに含める。観測がない入力では未取得とする | RouteManagerが入ってきた経路を記録し、PacketAudioReceiveBufferが音声と一緒に保持 |
 | 再接続 | peer離脱でそのpeerの再生sequenceを破棄、session停止で全待ち状態を破棄 | RTC |
 
 DataChannelの順序保証と再送回数は、TCP/UDPを選ぶUIではなくデータを渡す条件である。既定のreliable/orderedを音声に流用しない。`maxRetransmits=0`は初回送信後の再送を止める設定で、OS・SFUを含む絶対遅延の保証ではない。`maxPacketLifeTime`との同時指定は行わない。上記100msは各境界での待ち時間上限であり、端末間の総遅延ではない。期限に使う端末内時計は同期不要である。

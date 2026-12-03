@@ -118,9 +118,12 @@ public struct RTCAudioPacket: Codable, Equatable, Sendable {
 public struct ReceivedAudioPacket: Equatable, Sendable {
     public var peerID: PeerID
     public var packet: RTCAudioPacket
+    /// Transport that carried this packet into this device. Absent if the caller has no observation.
+    public let receivedOn: RouteKind?
 
-    public init(peerID: PeerID, packet: RTCAudioPacket) {
+    public init(peerID: PeerID, packet: RTCAudioPacket, receivedOn: RouteKind? = nil) {
         self.peerID = peerID
         self.packet = packet
+        self.receivedOn = receivedOn
     }
 }

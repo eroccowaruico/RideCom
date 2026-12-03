@@ -336,7 +336,7 @@ private extension RouteManager {
             let now = ProcessInfo.processInfo.systemUptime
             if isMediaStarted, allowsAudio(from: result.peer.id, now: now) {
                 receiveBuffer.enqueue(
-                    .init(received: .init(peerID: result.peer.id, packet: packet)), receivedAt: now)
+                    .init(received: .init(peerID: result.peer.id, packet: packet, receivedOn: kind)), receivedAt: now)
                 deliverAudio(now: now)
             }
         case .application(let message):

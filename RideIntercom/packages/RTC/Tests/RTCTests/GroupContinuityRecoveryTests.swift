@@ -172,6 +172,8 @@ extension RealtimeTransportTests.GroupContinuityTests {
         try await eventually {
             await records[0].audio.contains { $0.peerID == ids[2] && $0.packet.payload.first == 2 }
         }
+        #expect(await records[2].audio.first { $0.peerID == ids[0] }?.receivedOn == .webRTC)
+        #expect(await records[0].audio.first { $0.peerID == ids[2] }?.receivedOn == .multipeer)
         let observed = await managers[0].networkDiagnostics()
         #expect(observed.peers.contains { $0.peerID == ids[2] && $0.path.count == 3 && $0.route == .multipeer })
         // Muting/stopping the gateway's own audio does not stop forwarding others.
