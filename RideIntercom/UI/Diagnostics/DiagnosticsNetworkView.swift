@@ -14,8 +14,8 @@ struct DiagnosticsNetworkView: View {
         viewModel.isCurrentCallSelected ? viewModel.lastRouteMetrics : nil
     }
 
-    var connectionFailure: String? {
-        viewModel.isCurrentCallSelected ? viewModel.internetFailureDetail : nil
+    var connectionFailure: InternetTransportFailure? {
+        viewModel.isCurrentCallSelected ? viewModel.internetTransportFailure : nil
     }
 
     var audioRouteChanges: [String: AudioRouteChange] {
@@ -82,10 +82,7 @@ struct DiagnosticsNetworkView: View {
         let jitter = metrics?.jitter.map { String(format: "%.0f ms", $0 * 1000) } ?? "Not measured"
         return GroupBox {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
-                if kind == .webRTC, let failure = connectionFailure {
-                    DiagnosticsValueRow("Connection failure", value: failure, warns: true)
-                        .accessibilityIdentifier("diagnosticsNetworkInternetFailure")
-                }
+                if kind == .webRTC, let failure = connectionFailure { connectionFailureRow(failure) }
                 DiagnosticsValueRow("Availability", value: availability(for: kind),
                     detail: availabilityChangeTime(for: kind).map {
                         "Change observed \($0.formatted(date: .omitted, time: .standard))"
@@ -122,6 +119,13 @@ struct DiagnosticsNetworkView: View {
             DiagnosticsCardHeader(kind == .webRTC ? "Internet" : "Local", trailing: updated(report))
         }
         .accessibilityIdentifier(cardID)
+    }
+
+    private func connectionFailureRow(_ failure: InternetTransportFailure) -> some View {
+        let time = failure.observedAt.formatted(date: .omitted, time: .standard)
+        return DiagnosticsValueRow("Connection failure", value: failure.diagnosticDetail,
+            detail: "Observed \(time)", warns: true)
+            .accessibilityIdentifier("diagnosticsNetworkInternetFailure")
     }
 
     func availability(for kind: RouteKind) -> String {

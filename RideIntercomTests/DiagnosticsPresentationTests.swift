@@ -19,7 +19,7 @@ struct DiagnosticsPresentationTests {
         model.selectGroup(first)
         model.handleTransportEvent(.serviceError("Audio publishing failed"))
         #expect(network.summaryText == "Network diagnostics")
-        #expect(network.connectionFailure == "Audio publishing failed")
+        #expect(network.connectionFailure?.diagnosticDetail == "Audio publishing failed")
 
         model.selectGroup(second, connectIfIdle: false)
         #expect(model.activeGroupID == first.id)
@@ -29,7 +29,7 @@ struct DiagnosticsPresentationTests {
 
         model.selectGroup(first, connectIfIdle: false)
         #expect(network.summaryText == "Network diagnostics")
-        #expect(network.connectionFailure == "Audio publishing failed")
+        #expect(network.connectionFailure?.diagnosticDetail == "Audio publishing failed")
         model.handleTransportEvent(.disconnected)
         #expect(model.internetFailureDetail == nil)
         #expect(network.summaryText.contains("Connect to a group"))
@@ -259,7 +259,7 @@ extension AppTests.DiagnosticsPresentationTests {
             let renderer = ImageRenderer(content: view)
             let frame = try #require(renderer.uiImage?.cgImage)
             let cards = try #require(frame.cropping(to: CGRect(
-                x: 0, y: 0, width: frame.width, height: min(frame.height, 2900)
+                x: 0, y: 0, width: frame.width, height: min(frame.height, 3300)
             )))
             Attachment.record(try #require(UIImage(cgImage: cards).pngData()), named: "network-metrics-\(name).png")
             let height = min(frame.height, 3800)

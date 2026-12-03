@@ -4,6 +4,51 @@ import Testing
 @testable import RideIntercom
 
 extension AppTests.DiagnosticsTests {
+    @Test func networkPairsInternetFailureWithItsObservationTime() throws {
+        let model = AppTestSupport.makeHarness().viewModel
+        defer { model.disconnect() }
+        let first = model.groups[0], second = model.groups[1]
+        let network = DiagnosticsNetworkView(viewModel: model)
+        model.selectGroup(first)
+        #expect(network.connectionFailure?.observedAt == nil)
+
+        let beforeFailure = Date()
+        model.handleTransportEvent(.serviceError("Audio publishing · HTTP 502"))
+        #expect(network.connectionFailure?.diagnosticDetail == "Audio publishing · HTTP 502")
+        let firstTime = try #require(network.connectionFailure?.observedAt)
+        #expect(firstTime >= beforeFailure)
+
+        model.internetTransportFailure = .retrying("Audio publishing · HTTP 502",
+            observedAt: Date(timeIntervalSince1970: 10))
+        model.handleTransportEvent(.serviceError("Audio publishing · HTTP 502"))
+        #expect(network.connectionFailure?.diagnosticDetail == "Audio publishing · HTTP 502")
+        #expect((network.connectionFailure?.observedAt ?? .distantPast) >= beforeFailure)
+
+        let beforeRejection = Date()
+        model.handleTransportEvent(.serviceBlocked(.deviceCredentialRejected))
+        let rejectedAt = try #require(network.connectionFailure?.observedAt)
+        #expect(rejectedAt >= beforeRejection)
+        #expect(network.connectionFailure?.diagnosticDetail == "Device credential rejected")
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .multipeer, mediaRoute: .multipeer,
+            availableRoutes: [.multipeer], isHandoverInProgress: false)))
+        #expect(network.connectionFailure?.observedAt == rejectedAt)
+
+        model.selectGroup(second, connectIfIdle: false)
+        #expect(network.connectionFailure == nil)
+        model.selectGroup(first, connectIfIdle: false)
+        #expect(network.connectionFailure?.diagnosticDetail == "Device credential rejected")
+        #expect(network.connectionFailure?.observedAt == rejectedAt)
+
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .webRTC, mediaRoute: .webRTC,
+            availableRoutes: [.webRTC], isHandoverInProgress: false)))
+        #expect(network.connectionFailure == nil)
+        model.handleTransportEvent(.serviceBlocked(.manualRecovery("Reconnect Internet manually.")))
+        #expect(network.connectionFailure?.diagnosticDetail == "Reconnect Internet manually.")
+        #expect(network.connectionFailure?.observedAt != nil)
+        model.handleTransportEvent(.disconnected)
+        #expect(network.connectionFailure == nil)
+    }
+
     @Test func networkObservesAuthenticationLossAndReturnDuringTheSameCall() throws {
         let model = AppTestSupport.makeHarness().viewModel
         defer { model.disconnect() }

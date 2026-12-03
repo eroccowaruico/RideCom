@@ -26,20 +26,26 @@ struct PeerAuthenticationObservation: Equatable {
 }
 
 enum InternetTransportFailure {
-    case blocked(RTC.ConnectionBlockReason)
-    case retrying(String)
+    case blocked(RTC.ConnectionBlockReason, observedAt: Date = .now)
+    case retrying(String, observedAt: Date = .now)
+
+    var observedAt: Date {
+        switch self {
+        case .blocked(_, let time), .retrying(_, let time): time
+        }
+    }
 
     var diagnosticDetail: String {
         switch self {
-        case .blocked(.manualRecovery(let reason)), .retrying(let reason): reason
-        case .blocked(.deviceCredentialRejected): "Device credential rejected"
+        case .blocked(.manualRecovery(let reason), _), .retrying(let reason, _): reason
+        case .blocked(.deviceCredentialRejected, _): "Device credential rejected"
         }
     }
 
     var notice: String {
         switch self {
-        case .blocked(.manualRecovery(let reason)): reason
-        case .blocked(.deviceCredentialRejected):
+        case .blocked(.manualRecovery(let reason), _): reason
+        case .blocked(.deviceCredentialRejected, _):
             String(localized: "Internet calling could not verify this device.")
         case .retrying: "Internet is unavailable. Retrying automatically; reachable riders stay connected."
         }
