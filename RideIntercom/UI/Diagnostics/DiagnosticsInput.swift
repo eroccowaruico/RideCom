@@ -118,7 +118,9 @@ struct DiagnosticsInput {
         lastPlaybackScheduledAt = viewModel.lastPlaybackScheduledAt
         receiveOutputEffectChainSnapshot = viewModel.receiveMixEffectChainSnapshot
         receiveDecodeDiagnostics = viewModel.audioPipeline.receiveDecodeDiagnostics
-        rtcReceiptTimes = showsActiveCall ? (viewModel.lastReceivedAudioAt, viewModel.peerAudioReceivedAt) : (nil, [:])
+        rtcReceiptTimes = showsActiveCall
+            ? (viewModel.lastReceivedAudioAt, viewModel.peerAudioReceipts.mapValues(\.receivedAt))
+            : (nil, [:])
         receivedVoicePacketCount = viewModel.receivedVoicePacketCount
         selectedGroup = viewModel.selectedGroup
         receivePeerRuntimeStatuses = viewModel.remoteRuntimeStatuses

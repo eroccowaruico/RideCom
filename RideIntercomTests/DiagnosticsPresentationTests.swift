@@ -51,6 +51,8 @@ struct DiagnosticsPresentationTests {
         model.selectedGroup = group
         model.activeGroupID = group.id
         let now = Date().timeIntervalSince1970
+        model.peerAudioReceipts[origin.rawValue] = .init(receivedAt: now, route: .webRTC, routeChange: .init(
+            previousRoute: .multipeer, currentRoute: .webRTC, observedAt: now - 2))
         var internet = RTCNetworkStatistics(roundTripTime: 0.042, bufferedBytes: 12_345)
         internet.packetLoss = 0.004
         var drops = RTCEventDropReport()
@@ -69,6 +71,10 @@ struct DiagnosticsPresentationTests {
             .init(peerID: direct, route: .webRTC, path: [direct, receiver], observedAt: now - 20)
         ])
 
+        try attachNetworkSnapshots(model)
+    }
+
+    private func attachNetworkSnapshots(_ model: IntercomViewModel) throws {
         for (name, size) in [("standard", DynamicTypeSize.large), ("accessibility", .accessibility5)] {
             let view = DiagnosticsNetworkView(viewModel: model)
                 .padding(12)

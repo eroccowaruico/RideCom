@@ -18,8 +18,14 @@ struct DiagnosticsNetworkView: View {
         viewModel.isCurrentCallSelected ? viewModel.internetFailureDetail : nil
     }
 
+    var audioRouteChanges: [String: AudioRouteChange] {
+        guard viewModel.isCurrentCallSelected else { return [:] }
+        return viewModel.peerAudioReceipts.compactMapValues(\.routeChange)
+    }
+
     var body: some View {
         let report = self.report
+        let changes = audioRouteChanges
         VStack(alignment: .leading, spacing: AppSpacing.large) {
             Text(verbatim: summaryText)
                 .accessibilityIdentifier("networkDiagnosticsSummary")
@@ -32,6 +38,7 @@ struct DiagnosticsNetworkView: View {
                 routeCard(kind, report: report)
             }
             pathsCard(report)
+            if !changes.isEmpty { audioRouteChangesCard(changes) }
             Text(
                 """
                 RTT measures this device's ICE connection, not audio delay. Event drops occur inside this \
@@ -117,16 +124,13 @@ struct DiagnosticsNetworkView: View {
     /// The last authenticated reception per peer: who, how, and the hops as short ids.
     private func pathsCard(_ report: RTCNetworkDiagnostics?) -> some View {
         let peers = report?.peers ?? []
-        let members = viewModel.selectedGroup?.members ?? []
         return GroupBox {
             VStack(alignment: .leading, spacing: AppSpacing.small) {
                 if peers.isEmpty { Text("Not measured").foregroundStyle(.secondary) }
                 ForEach(peers, id: \.peerID) { peer in
                     let age = max(0, Date().timeIntervalSince1970 - peer.observedAt)
-                    let name =
-                        members.first { $0.id == peer.peerID.rawValue }?.resolvedDisplayName
-                        ?? String(peer.peerID.rawValue.prefix(8))
-                    let route = peer.route == .webRTC ? "Internet" : "Local"
+                    let name = peerName(peer.peerID.rawValue)
+                    let route = routeName(peer.route)
                     let topology = peer.path.count > 2 ? "Relayed" : "Direct group path"
                     let arrow = dynamicTypeSize.isAccessibilitySize ? "\n↓\n" : " → "
                     let hops = peer.path.map { String($0.rawValue.prefix(8)) }.joined(separator: arrow)
@@ -148,6 +152,29 @@ struct DiagnosticsNetworkView: View {
         }
         .accessibilityIdentifier("diagnosticsNetworkPaths")
     }
+
+    private func audioRouteChangesCard(_ changes: [String: AudioRouteChange]) -> some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: AppSpacing.small) {
+                ForEach(changes.sorted { $0.key < $1.key }, id: \.key) { peerID, change in
+                    let routes = "\(routeName(change.previousRoute)) → \(routeName(change.currentRoute))"
+                    let time = Date(timeIntervalSince1970: change.observedAt).formatted(date: .omitted, time: .standard)
+                    DiagnosticsValueRow(peerName(peerID), value: routes, detail: "Observed \(time)")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            DiagnosticsCardHeader("Audio route changes", trailing: nil)
+        }
+        .accessibilityIdentifier("diagnosticsAudioRouteChanges")
+    }
+
+    private func peerName(_ peerID: String) -> String {
+        viewModel.selectedGroup?.members.first { $0.id == peerID }?.resolvedDisplayName
+            ?? String(peerID.prefix(8))
+    }
+
+    private func routeName(_ kind: RouteKind) -> String { kind == .webRTC ? "Internet" : "Local" }
 }
 
 extension RTCNetworkDiagnostics {

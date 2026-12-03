@@ -17,6 +17,49 @@ import SwiftUI
 extension AppTests {
 @MainActor
 struct DiagnosticsTests {
+    @Test func networkObservesAudioRouteChangesPerAuthenticatedPeerInTheSelectedCall() {
+        let model = AppTestSupport.makeHarness().viewModel
+        defer { model.disconnect() }
+        let first = model.groups[0], second = model.groups[1]
+        model.selectGroup(first)
+        model.authenticatedPeerIDs = ["member-108", "member-215"]
+        model.isAudioReady = true
+        let network = DiagnosticsNetworkView(viewModel: model)
+        func receive(_ peerID: String, on route: RouteKind?) {
+            let packet = RTCAudioPacket(sequenceNumber: 1, codec: .pcm16, payload: Data([1]))
+            model.handleReceivedAudioPacket(
+                .init(peerID: .init(rawValue: peerID), packet: packet, receivedOn: route), reception: .unavailable)
+        }
+
+        receive("member-108", on: .multipeer)
+        receive("member-215", on: .webRTC)
+        receive("member-108", on: nil)
+        model.handleTransportEvent(.routesChanged(.init(activeRoute: .webRTC, mediaRoute: .webRTC,
+            availableRoutes: [.multipeer, .webRTC], isHandoverInProgress: true)))
+        #expect(network.audioRouteChanges.isEmpty)
+
+        let beforeChange = Date().timeIntervalSince1970
+        receive("member-108", on: .webRTC)
+        let change = network.audioRouteChanges["member-108"]
+        #expect(change?.previousRoute == .multipeer && change?.currentRoute == .webRTC)
+        #expect((change?.observedAt ?? 0) >= beforeChange)
+        receive("member-108", on: .webRTC)
+        #expect(network.audioRouteChanges["member-108"] == change)
+        #expect(network.audioRouteChanges["member-215"] == nil)
+
+        model.selectGroup(second, connectIfIdle: false)
+        #expect(network.audioRouteChanges.isEmpty)
+        model.selectGroup(first, connectIfIdle: false)
+        #expect(network.audioRouteChanges["member-108"] == change)
+
+        model.authenticatedPeerIDs.removeAll { $0 == "member-108" }
+        #expect(network.audioRouteChanges.isEmpty)
+        receive("member-215", on: .multipeer)
+        #expect(network.audioRouteChanges["member-215"]?.currentRoute == .multipeer)
+        model.handleTransportEvent(.linkFailed(willRetry: true))
+        #expect(network.audioRouteChanges.isEmpty)
+    }
+
     @Test func viewModelUsesRTCMetricsForReceiveBufferDiagnostics() async {
         let harness = AppTestSupport.makeHarness()
 

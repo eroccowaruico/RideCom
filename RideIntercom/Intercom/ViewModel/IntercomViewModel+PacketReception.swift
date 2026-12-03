@@ -3,6 +3,18 @@ import Foundation
 import Logging
 import RTC
 
+struct AudioRouteChange: Equatable {
+    let previousRoute: RouteKind
+    let currentRoute: RouteKind
+    let observedAt: TimeInterval
+}
+
+struct AudioReceiptObservation {
+    var receivedAt: TimeInterval
+    var route: RouteKind?
+    var routeChange: AudioRouteChange?
+}
+
 extension IntercomViewModel {
     func handleReceivedAudioPacket(_ received: RTC.ReceivedAudioPacket, reception: AudioPacketReception) {
         let peerID = received.peerID.rawValue
@@ -13,7 +25,15 @@ extension IntercomViewModel {
         // Local delivery is observable even when the decoder rejects the packet.
         let receivedAt = Date().timeIntervalSince1970
         lastReceivedAudioAt = receivedAt
-        peerAudioReceivedAt[peerID] = receivedAt
+        var receipt = peerAudioReceipts[peerID] ?? .init(receivedAt: receivedAt)
+        receipt.receivedAt = receivedAt
+        if let route = received.receivedOn, route != receipt.route {
+            if let previous = receipt.route {
+                receipt.routeChange = .init(previousRoute: previous, currentRoute: route, observedAt: receivedAt)
+            }
+            receipt.route = route
+        }
+        peerAudioReceipts[peerID] = receipt
         let level: Float
         switch reception {
         case .processed(let measured): level = measured
@@ -68,13 +88,13 @@ extension IntercomViewModel {
     }
 
     func discardUnauthenticatedAudioReceipts() {
-        guard !peerAudioReceivedAt.isEmpty else { return }
-        peerAudioReceivedAt = peerAudioReceivedAt.filter { authenticatedPeerIDs.contains($0.key) }
+        guard !peerAudioReceipts.isEmpty else { return }
+        peerAudioReceipts = peerAudioReceipts.filter { authenticatedPeerIDs.contains($0.key) }
     }
 
     func resetAudioReceiptObservations() {
         lastReceivedAudioAt = nil
-        peerAudioReceivedAt.removeAll()
+        peerAudioReceipts.removeAll()
     }
 
     func applyReceivedVoiceMemberState(peerID: String, voiceLevel: Float) {
