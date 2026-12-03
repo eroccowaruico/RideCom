@@ -97,7 +97,8 @@ extension IntercomViewModel {
 
     @discardableResult
     func startCallFromScreen(to destination: CallDestination, accountAccessID: UUID) -> Bool {
-        startCall(to: destination, accountAccessID: accountAccessID, allowSwitchingCall: false)
+        guard accountCallWaitingForEnrollment == nil else { return false }
+        return startCall(to: destination, accountAccessID: accountAccessID, allowSwitchingCall: false)
     }
 
     /// Resolve a durable destination again when the action runs, not when a screen

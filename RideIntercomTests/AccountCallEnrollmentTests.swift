@@ -67,6 +67,7 @@ extension InternetAccountTests {
         model.setRTCTransportRoutes([.webRTC])
         model.groupDeliveryNetworkPathChanged(isAvailable: false)
         let owner = AppCallOwner(account: account.session, viewModel: model)
+        let displayed = (group: try #require(model.regularGroups.first).id, access: model.accountAccessID)
 
         if action == .microphoneDenied {
             await #expect(throws: CallIntentError.self) { try await startFromWidget(first, owner: owner) }
@@ -81,9 +82,7 @@ extension InternetAccountTests {
         #expect(harness.callSession.connectCallCount == 0 && AccountHTTPStub.requests.isEmpty)
         switch action {
         case .wait:
-            let waiting = model.currentCallReference
-            try await startFromWidget(first, owner: owner)
-            #expect(model.currentCallReference == waiting)
+            try await verifyWaitingWidgetCall(first, owner: owner, harness: harness, displayed: displayed)
         case .microphoneDenied: break
         case .end: model.cancelPendingAccountCallEnrollment()
         case .microphoneChanged: permission = .undetermined
@@ -214,6 +213,19 @@ extension InternetAccountTests {
             #expect(model.accountCallWaitingForEnrollment?.id == (result == .replaced ? second.id : nil))
         }
         model.disconnect()
+    }
+
+    private func verifyWaitingWidgetCall(_ recipient: SavedUser, owner: AppCallOwner, harness: AppTestSupport.Harness,
+                                         displayed: (group: UUID, access: UUID)) async throws {
+        let model = harness.viewModel
+        let waiting = model.currentCallReference
+        let deadline = model.callDisconnectDeadline
+        try await startFromWidget(recipient, owner: owner)
+        #expect(!model.startCallFromScreen(to: .group(displayed.group), accountAccessID: displayed.access))
+        #expect(model.currentCallReference == waiting)
+        #expect(model.callDisconnectDeadline == deadline)
+        #expect(model.accountCallWaitingForEnrollment?.id == recipient.id)
+        #expect(harness.callSession.connectCallCount == 0)
     }
 
     private func confirmAccountCall(
