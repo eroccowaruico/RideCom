@@ -772,3 +772,11 @@ AppとWidgetの署名、通常の保存先、本番Workerへの接続先、App�
 2026-12-05 7:53 JST。共有main `083cb95e` の第一親3,311件、共通の次回用Build 3364を対象とした。起動時計測を共有して手元と共有先の一致を確認した。Build 3362の署名済みArchive以後の変更は音声試験、採番と文書。標準保存先と自動採番、定期作業の回帰を合わせて26試験が合格した。
 
 Archive@2850を開始した。既存のReleaseと署名設定で、標準保存先に直接生成してAppとWidgetの署名およびdSYMを照合する。Xcode@2955は共有設定と検証の入口の照合、小規模バグ@2850は対象の選択と回帰の確認を待つ。通常作業はこの3件を閉じてから再開する。
+
+7:54 JST。共有スキーム `RideIntercom` のReleaseをiPhone用arm64でArchiveした。Xcodeの標準値を使い、保存先は指定せずに次の場所へ直接作成した。AppとWidgetは1.0.0、Build 3364。次回用はBuild 3365。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 7.54.xcarchive
+```
+
+AppとWidgetの署名、本番Workerの接続先、通常の保存先とApp Groupを照合した。App・Widget・WebRTCの実行ファイルは各dSYMとUUIDが一致した。WebRTCのUUIDはBuild 3362から変わっていない。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。Archive内のAPNs署名資格は開発用。標準保存先への直接作成と署名検証を確認し、Archive@2850を完了とする。Organizerの一覧表示は未確認。TestFlightへの送信は実施していない。証跡は `.validation/archive-2850-standard/`。
