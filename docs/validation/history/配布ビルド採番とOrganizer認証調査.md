@@ -724,3 +724,15 @@ AppとWidgetの署名、App Group、本番Worker、App・Widget・WebRTCの実�
 ```
 
 AppとWidgetの署名、本番Workerの接続先、App Group、App・Widget・WebRTCのdSYMを照合した。WebRTCの実行ファイルのUUIDは前の署名済みArchiveと一致した。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。署名済みArchiveのAPNs資格は開発用。TestFlight向けの送信と再署名、Organizerの一覧表示は未確認。証跡は `.validation/archive-cutoff-3351-standard/`。
+
+## 通常換算2,840コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-05。共有main `f94cf999` の第一親3,298件、共通の次回用Build 3352を照合した。ローカルmainと固定previewは共有mainと一致。別担当の編集中の3ファイルを保全した。前回のBuild 3351から製品コードの差分はない。標準保存先、自動採番、定期作業の回帰26件が成功した。
+
+6:31 JST。Xcode 27.2の `RideIntercom` 共有schemeのRelease Archiveを、iPhone実機用arm64で標準保存先に直接作成した。作成先を変更する引数は指定しなかった。既存の100件を保った。AppとWidgetは1.0.0、Build 3352。次回用Buildは3353。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 6.31.xcarchive
+```
+
+AppとWidgetの署名、App Group、本番Workerの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3351と一致した。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。Archive内のAPNs署名資格は開発用。標準保存先への直接作成と署名検証を確認して、Archive@2840を完了とする。Organizerの一覧表示とTestFlightへの送信は未確認。証跡は `.validation/archive-2840-standard/`。
