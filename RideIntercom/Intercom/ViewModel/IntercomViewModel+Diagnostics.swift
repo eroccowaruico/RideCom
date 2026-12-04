@@ -87,11 +87,12 @@ extension IntercomViewModel {
 
     var diagnosticsAppliedRows: [DiagnosticsAppliedRow] {
         let group = selectedGroupSummary
+        let callLabel = isCurrentCallSelected ? connectionLabel : CallConnectionState.idle.label
         return [
             DiagnosticsAppliedRow(
                 id: "call",
                 title: "Call",
-                summary: "CALL \(connectionLabel)",
+                summary: "CALL \(callLabel)",
                 detail: group
             ),
             DiagnosticsAppliedRow(

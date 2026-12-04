@@ -61,7 +61,7 @@ SoundIsolation は Apple 標準の `AUSoundIsolation` Audio Unit を扱うエフ
 | `voice` | `kAUSoundIsolationSoundType_Voice` | 対応する27.0以降のOS |
 | `highQualityVoice` | `kAUSoundIsolationSoundType_HighQualityVoice` | 対応する27.0以降のOS |
 
-`VoiceIsolationSoundType.highQualityVoice` はライブラリの対応OS下限より新しい定数を使うため、未対応OSでは `parameterValue` を持たない。未対応OSで `VoiceIsolationEffect.apply` に渡した場合は `VoiceIsolationError.unsupportedSoundType` を返す。
+対応OSでは両方のモードが `parameterValue` を持つ。`VoiceIsolationSupport.snapshot` は両方を `supportedSoundTypes` に含める。Audio Unit自体を使用できるかは、実行環境で `isAvailable` を確認する。
 
 ## Runtime snapshot 仕様
 

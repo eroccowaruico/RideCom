@@ -436,10 +436,13 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
           </div>
           <div class="hd">Call</div>
           <div class="card">
-            <div class="row"><span class="k">State</span><span class="v">Connected</span><span class="x"></span></div>
-            <div class="row"><span class="k">Group</span><span class="v">Weekend Touring <span class="sub mono">3f9a…</span></span><span class="x"></span></div>
-            <div class="row"><span class="k">Members</span><span class="v num">4 · 3 connected · 3 authenticated</span><span class="x"></span></div>
-            <div class="row"><span class="k">Invite</span><span class="v">Ready</span><span class="x"></span></div>
+            <div class="row"><span class="k">State</span><span class="v">CALL Local Connected</span><span class="x"></span></div>
+            <div class="sub mono">GROUP 3F9A2D10 / MEMBERS 4</div>
+          </div>
+          <div class="hd">Invite</div>
+          <div class="card">
+            <div class="row"><span class="k">State</span><span class="v">INVITE READY</span><span class="x"></span></div>
+            <div class="sub mono">GROUP 3F9A2D10 / MEMBERS 4</div>
           </div>
           <div class="hd">Internet Service</div>
           <div class="card">
@@ -450,7 +453,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
         </div>
         <div class="tabbar"><span class="tab"><svg class="i"><use href="#person2"/></svg>Users</span><span class="tab"><svg class="i"><use href="#person3"/></svg>Groups</span><span class="tab on"><svg class="i"><use href="#gauge"/></svg>Diagnostics</span><span class="tab"><svg class="i"><use href="#gear"/></svg>Settings</span></div>
       </div></div>
-      <figcaption><b>Applied</b>設定の要求値と実際の値を並べ、違う行だけ⚠。CallとInternet Serviceの確認もここに置く。端末資格が未保存なら「インターネット通話の端末登録が必要です。」（Device registration required for Internet calling.）と表示し、確認ボタンを無効にする。運用設定によるサービス停止は「インターネット通話は現在停止中です。」と表示する。</figcaption>
+      <figcaption><b>Applied</b>設定の要求値と実際の値を並べ、違う行だけ⚠。CallとInviteは選択したグループを表示する。選択がない場合や別のグループを閲覧中のCallは CALL Idle。Internet Serviceの確認もここに置く。端末資格が未保存なら「インターネット通話の端末登録が必要です。」（Device registration required for Internet calling.）と表示し、確認ボタンを無効にする。運用設定によるサービス停止は「インターネット通話は現在停止中です。」と表示する。</figcaption>
     </figure>
   </div>
 

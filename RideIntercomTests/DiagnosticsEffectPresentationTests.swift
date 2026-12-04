@@ -107,6 +107,26 @@ extension AppTests.DiagnosticsTests {
         #expect(rows.map(\.detail) == [detail, detail])
     }
 
+    @Test func appliedCallShowsTheStateOfTheGroupBeingViewed() throws {
+        let model = AppTestSupport.makeHarness().viewModel
+        let active = IntercomSeedData.recentGroups[0]
+        let other = IntercomSeedData.recentGroups[1]
+        model.activeGroupID = active.id
+        model.connectionState = .localConnected
+        model.selectGroup(active, connectIfIdle: false)
+        #expect(model.diagnosticsAppliedRows.first?.summary == "CALL Local Connected")
+
+        model.selectGroup(other, connectIfIdle: false)
+        let call = try #require(model.diagnosticsAppliedRows.first)
+        #expect(call.summary == "CALL Idle")
+        #expect(call.detail == "GROUP \(other.id.uuidString.prefix(8)) / MEMBERS \(other.members.count)")
+        #expect(model.activeGroupID == active.id)
+        #expect(model.connectionLabel == "Local Connected")
+
+        model.selectGroup(active, connectIfIdle: false)
+        #expect(model.diagnosticsAppliedRows.first?.summary == "CALL Local Connected")
+    }
+
     @Test func diagnosticsReportOnlyTheGraphActuallyProcessingAudio() async {
         let harness = AppTestSupport.makeHarness()
         #expect(harness.viewModel.audioMixerSnapshot == harness.viewModel.audioPipeline.snapshot)
