@@ -194,3 +194,4 @@ Archive	2820	完了	docs/validation/history/配布ビルド採番とOrganizer認
 バックログ	2925	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2925ビルドで通話の復旧と受信分離の検証結果を照合する
 コードと文書	2825	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2825コミットで診断に出す通話先と関連文書を揃える
 重要度	2930	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2930ビルドで標準AACの遅延を調べる順序を選ぶ
+Archive	2830	進行中	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,830コミットの区切りで署名付きiOS Archiveを作る

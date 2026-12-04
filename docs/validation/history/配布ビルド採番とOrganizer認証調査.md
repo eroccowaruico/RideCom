@@ -700,3 +700,9 @@ AppとWidgetの署名、App・Widget・WebRTCの実行ファイルとdSYMのUUID
 ```
 
 AppとWidgetの署名、本番Workerの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3323と一致し、Watchは同梱されていない。配布物の既存検査も通った。次回用Buildは3334。Organizerの一覧表示、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-cutoff-3333-standard/`。[定期点検の記録](../../development/history/バックログの優先順位と進捗の記録.md#通常換算2825コミットで診断に出す通話先と関連文書を揃える)
+
+## 通常換算2,830コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-05。共有main `b3bb4982` の第一親3,266件、共通の次回用Build 3338を照合した。再取得後の手元と共有main、固定previewの差は0／0。音声の一時計測コードを取り除き、別担当の文書差分3件を保全した。Xcode 27.2の共有 `RideIntercom` schemeはArchiveにReleaseを指定する。自動採番と保存済みArchiveの検査17件はすべて成功した。
+
+Xcode標準の当日フォルダにiPhone用のArchiveを直接作成し、既存のArchiveを保つ。AppとWidgetの番号と署名、App・Widget・WebRTCのdSYMを照合する。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
