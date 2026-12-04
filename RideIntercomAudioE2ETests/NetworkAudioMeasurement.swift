@@ -145,7 +145,7 @@ extension AudioE2ETests {
     private func attachNetworkTrace(
         _ window: NetworkAudioWindow, scenario: AudioE2EScenario, endpoint: AudioE2EEndpoint
     ) async throws {
-        if window.startupOutput != nil { try window.verifyStartupClock() }
+        if window.startupOutput != nil || endpoint.run.recordsLocalStartup { try window.verifyStartupClock() }
         try window.verifySteadyRenderClock()
         let packetTrace = window.packetTrace(scenarioID: scenario.id)
         let traceData = try await Task.detached { try JSONEncoder().encode(packetTrace) }.value

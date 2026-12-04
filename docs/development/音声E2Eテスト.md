@@ -124,6 +124,8 @@ python3 scripts/audio_e2e.py --transport local --matrix smoke --saved-group-star
 
 2台のiOS Simulatorでも`RideIntercomAudioE2E`の`testDuplexSpeechOverNetwork`を使う。両端で同じ`AUDIO_E2E_RUN`（グループのUUID）と`AUDIO_E2E_SCENARIOS`（`smoke`のJSON）を使い、`AUDIO_E2E_ROLE`には別々に`a`と`b`を指定する。両端で`AUDIO_E2E_TRANSPORT=local`と`AUDIO_E2E_SAVED_GROUP_START=1`を設定して一組で起動する。MacのBonjour探索が`NoAuth`になる環境は2台のSimulatorで確認できる。[検証環境と結果](../validation/history/近距離オフライン通信.md#保存したグループからinternetを無効にして近距離通話を始める)
 
+通話開始時の再生予約も測るには、上のコマンドか共有スキームのRun引数に `--record-local-startup` を加える。端末ごとに試験を起動する手順では、両端で `AUDIO_E2E_RECORD_LOCAL_STARTUP=1` を加える。記録対象は2台で保存済みグループから始める通常の近距離通話で、発話の測定時間は6〜10秒。接続時のパケットと入出力の描画時計を保存し、再生位置の基準を決めた予約が記録にあるか確かめる。同じ通話で定常時の発話の連続性と125 msの遅延を判定する。
+
 #### 三台で受話しながら一人の声の分離を切り替える
 
 ```sh

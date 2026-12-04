@@ -265,6 +265,8 @@ def main() -> int:
     parser.add_argument('--clean-build', action='store_true', help='Clean test products before building, preserving bundle identifiers and signing')
     parser.add_argument('--ephemeral', action='store_true', help='Delete the owned simulator after this run (CI)')
     parser.add_argument('--two-simulators', action='store_true', help='Run both network audio endpoints on iPhone Simulators')
+    parser.add_argument('--record-local-startup', action='store_true',
+                        help='Record connection startup in the saved-group Local smoke test on two Simulators')
     parser.add_argument('--group-peer-isolation', action='store_true',
                         help='Join a saved local group on three Simulators and switch one participant’s receive isolation')
     parser.add_argument('--background-recovery', type=int, metavar='WAIT_SECONDS',
@@ -327,6 +329,12 @@ def main() -> int:
         parser.error('--two-simulators requires a network audio test')
     if args.saved_group_start and (args.transport not in ('local', 'webrtc') or standalone):
         parser.error('--saved-group-start requires --transport local or webrtc with the network audio test')
+    if args.record_local_startup and (
+        args.transport != 'local' or args.matrix != 'smoke' or not args.saved_group_start
+        or not args.two_simulators or args.cleanup_only or args.unanswered_internet
+        or args.background_recovery is not None or args.seconds > 10
+    ):
+        parser.error('--record-local-startup requires saved-group Local smoke on two Simulators for 6–10 seconds')
     if args.saved_contact_start:
         if args.transport not in ('local', 'webrtc') or standalone or args.cleanup_only:
             parser.error('--saved-contact-start requires --transport local or webrtc with the network audio test')
@@ -566,6 +574,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 environment['AUDIO_E2E_ISOLATION_NOISE'] = '1'
             if args.saved_group_start or args.group_peer_isolation:
                 environment['AUDIO_E2E_SAVED_GROUP_START'] = '1'
+            if args.record_local_startup:
+                environment['AUDIO_E2E_RECORD_LOCAL_STARTUP'] = '1'
             if args.saved_contact_start or args.registration_recovery or args.credential_recovery or args.credential_continuation:
                 environment['AUDIO_E2E_SAVED_CONTACT_START'] = '1'
             if args.registration_recovery:

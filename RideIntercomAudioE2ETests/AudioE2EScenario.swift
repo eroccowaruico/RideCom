@@ -182,6 +182,7 @@ struct AudioE2ENetworkRun {
     let workerURL: String?
     let speechPair: String?
     let measuresIsolationNoise: Bool
+    let recordsLocalStartup: Bool
 
     var mixed: Bool { transport == "mixed" }
     var recoversRejectedCredential: Bool { credentialRejectionStage != nil }
@@ -198,7 +199,7 @@ struct AudioE2ENetworkRun {
         false
         #endif
     }
-    var recordsStartupAudio: Bool { waitsForInternet || measuresIsolationNoise }
+    var recordsStartupAudio: Bool { waitsForInternet || measuresIsolationNoise || recordsLocalStartup }
     var soleRoute: RouteKind { usesInternet ? .webRTC : .multipeer }
     var groupSecret: String { "fixture-only-\(identifier)" }
     let memberRoles: [String]
@@ -253,6 +254,7 @@ struct AudioE2ENetworkRun {
         workerURL = env["AUDIO_E2E_WORKER_URL"]
         speechPair = env["AUDIO_E2E_SPEECH_PAIR"]
         measuresIsolationNoise = env["AUDIO_E2E_ISOLATION_NOISE"] == "1"
+        recordsLocalStartup = env["AUDIO_E2E_RECORD_LOCAL_STARTUP"] == "1"
     }
 
     func verifyConfiguration() {
@@ -285,6 +287,9 @@ struct AudioE2ENetworkRun {
             XCTAssertTrue(transport == "local" && startsFromSavedGroup && scenarios.count == 1 && initial.seconds <= 10
                 && !waitsForLateParticipant)
         }
+        XCTAssertTrue(!recordsLocalStartup || (transport == "local" && startsFromSavedGroup && scenarios.count == 1
+            && (6...10).contains(initial.seconds) && !initial.expectsSilence
+            && !usesInternet && !movesToBackground && !waitsForLateParticipant))
         if waitsForLateParticipant { XCTAssertTrue(["local", "webrtc"].contains(transport)) }
         if startsBeforeInternet { XCTAssertTrue(mixed) }
         verifyBackgroundConfiguration()
