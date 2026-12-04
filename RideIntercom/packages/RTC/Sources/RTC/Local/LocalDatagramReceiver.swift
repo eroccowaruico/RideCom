@@ -65,6 +65,15 @@ final class LocalDatagramReceiver: @unchecked Sendable {
 }
 
 extension LocalDatagramTransport {
+    struct SendResult {
+        var accepted: Set<PeerID> = []
+        var verified: Set<PeerID> = []
+    }
+
+    static func liveMediaContext() -> NWConnection.ContentContext {
+        .init(identifier: "live-audio", expiration: 100)
+    }
+
     static func parameters() -> NWParameters {
         let parameters = NWParameters.udp
         parameters.includePeerToPeer = true

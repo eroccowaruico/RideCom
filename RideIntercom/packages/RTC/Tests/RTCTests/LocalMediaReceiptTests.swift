@@ -58,6 +58,25 @@ struct LocalMediaReceiptTests {
         let accepted5 = window.accept(digest: other, at: 13.5)
         #expect(!accepted5)
     }
+    @Test func discardingReceiptsPreservesCandidateSendInterval() throws {
+        let verified = Data(repeating: 1, count: 32)
+        let expired = Data(repeating: 2, count: 32)
+        let fresh = Data(repeating: 3, count: 32)
+        var window = LocalMediaReceiptWindow()
+        window.record(digest: verified, at: 10)
+        let accepted = window.accept(digest: verified, at: 10.1)
+        try #require(accepted)
+        window.record(digest: expired, at: 10.5)
+        window.discardReceipts()
+        #expect(!window.isRecent(at: 10.6))
+        #expect(10.6 - window.lastSentAt < LocalMediaReceiptWindow.interval)
+        #expect(11 - window.lastSentAt >= LocalMediaReceiptWindow.interval)
+        let stale = window.accept(digest: expired, at: 10.6)
+        #expect(!stale)
+        window.record(digest: fresh, at: 11)
+        let confirmed = window.accept(digest: fresh, at: 11.1)
+        #expect(confirmed && window.isRecent(at: 11.1))
+    }
     @Test func candidateUsesLiveMediaWithASeparateReceiptIdentity() throws {
         let original = Data([1]) + Data("a".utf8) + Data(repeating: 0x71, count: 256)
         let candidate = LocalMediaFraming.candidate(original)

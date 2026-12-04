@@ -66,6 +66,13 @@ struct LocalMediaReceiptWindow {
     private var nextSlot = 0
     private var verifiedAt: TimeInterval?
     private(set) var lastSentAt: TimeInterval = -.infinity
+
+    mutating func discardReceipts() {
+        let previousSend = lastSentAt
+        self = .init()
+        lastSentAt = previousSend
+    }
+
     mutating func record(digest: Data, at now: TimeInterval) {
         if sent[digest] == nil {
             if let expired = order[nextSlot] { sent[expired] = nil }

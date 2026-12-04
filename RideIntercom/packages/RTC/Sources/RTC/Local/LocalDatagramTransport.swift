@@ -9,10 +9,6 @@ final class LocalDatagramTransport: @unchecked Sendable {
     static let serviceType = "_ride-audio._udp"
     private let queue = DispatchQueue(label: "rtc.local.datagrams", qos: .userInteractive)
     private let queueKey = DispatchSpecificKey<Bool>()
-    struct SendResult {
-        var accepted: Set<PeerID> = []
-        var verified: Set<PeerID> = []
-    }
     private struct MediaPath {
         let authenticator: LocalMediaReceiptAuthenticator
         var window = LocalMediaReceiptWindow()
@@ -353,8 +349,7 @@ extension LocalDatagramTransport {
 
     private func send(_ bytes: Data, digest: Data, connection: NWConnection, name: String, at now: TimeInterval)
         -> Bool {
-        // The native state may change before its queued callback updates ready.
-        // Sending while waiting would let Network.framework retain old speech.
+        // Native state can leave ready before its callback updates the local set.
         let id = ObjectIdentifier(connection)
         let parallel = outgoing[name] === connection ? replacements[name] : outgoing[name]
         guard case .ready = connection.state, paths[id] != nil,
@@ -362,11 +357,16 @@ extension LocalDatagramTransport {
         else { return false }
         paths[id]?.window.record(digest: digest, at: now)
         let token = generation
-        connection.send(content: bytes, completion: .contentProcessed { [weak self] error in
+        let context = Self.liveMediaContext()
+        connection.send(content: bytes, contentContext: context, completion: .contentProcessed { [weak self] error in
             guard let self, self.generation == token,
                   self.outgoing[name] === connection || self.replacements[name] === connection else { return }
             self.inFlight.complete(bytes.count, on: id)
-            if error != nil {
+            if case .posix(.ETIMEDOUT) = error, case .ready = connection.state {
+                let wasVerified = self.outgoing[name] === connection && self.hasRecentReceipt(name)
+                self.paths[id]?.window.discardReceipts()
+                if wasVerified { self.onAvailabilityChange?() }
+            } else if error != nil {
                 self.recordPathFailure(connection, name: name, keepingReplacement: false)
                 self.onAvailabilityChange?()
             }
