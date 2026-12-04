@@ -353,6 +353,10 @@ python3 scripts/audio_e2e.py --cleanup-only
 
 声の分離を比較する `--matrix isolation` では、最初の設定に[通話開始直後の記録](#internetの応答を待たずに始める)も添える。近距離とWebRTCで共通の `startupReceived` から `playoutReservation.anchorLead` を取得できることを確かめ、最初に決めた待ちと後続の調整を照合する。後続の設定では定常区間を個別に記録する。
 
+<a id="受信分離が加える遅延を測る"></a>
+
+受信全体の分離による追加遅延を切り分ける場合は、共有 `RideIntercom` schemeで `RideIntercomTests/AppTests/ReceiveIsolationLatencyTests` を選ぶ。iPhone SimulatorとMacで、実際の受信グラフに48 kHzのPCM16の試験波形を渡してオフライン描画する。分離の直前・直後・最終出力で同じ波形を照合し、Audio Unitの報告値と、分離をバイパスした場合に対する最終出力の遅延の増分をサンプル数で比較する。50%と80%は試験内で設定し、起動後に実際の値を読み返す。通話全体の遅延と発話の連続性は、経路と送受信の分離設定を揃えた `--matrix isolation` で別に確かめる。
+
 成功判定には両側で専用E2Eが実際に1件ずつ完了し、失敗・skipがないことを要求する。後片付け失敗も終了コードを非ゼロにする。実行結果・未確認範囲は[検証状況](../validation/README.md)へ記録する。
 
 ## 音声トラブルの比較記録
