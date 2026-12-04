@@ -660,3 +660,13 @@ Organizerの一覧、TestFlightの送信・配布時の再署名、本番の通�
 2026-12-05。共有main `773d313f` の第一親3,247件、共通の次回用Build 3318を照合した。取得後の手元との差は0／0。製品コードとXcodeプロジェクトは共有版と一致し、別担当の文書差分3件を保全した。Xcode 27.2の共有 `RideIntercom` schemeはArchiveにReleaseを指定している。採番、保存済みArchiveの検証、配布物の検査に関する回帰25件はすべて成功した。
 
 製品を変えず、iPhone用をXcode標準の当日フォルダへ直接Archiveする。AppとWebRTCの署名とdSYM、AppとWidgetのBuild番号を照合する。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+3:04 JST。事前検査の記録を共有した `f121a9e2` から、標準の `RideIntercom` schemeでiPhone実機用arm64のArchiveを作成した。事前に照合した製品・Xcodeプロジェクトとの間に差分はない。Xcode標準の当日フォルダに直接1件を作成し、既存94件を保った。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 3.04.xcarchive
+```
+
+AppとWidgetは1.0.0、Build 3318。署名とApp Groupの一致、Appleサインイン、本番Workerを照合した。APNsはアプリ設定がproductionで、Archiveの開発署名はdevelopment。App・Widget・WebRTCの実行ファイルとdSYMのUUIDは一致した。配布用の検査が通り、音声計測はDebugの試験に含まれることを生成物でも確認した。次回用Buildは3319。
+
+標準保存先への直接作成と署名の検証を確認し、Archive@2820を完了とする。Organizerの一覧、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-2820-standard/`。
