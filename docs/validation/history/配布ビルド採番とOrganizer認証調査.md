@@ -654,3 +654,9 @@ AppとWidgetの署名、両方のApp Group、Appleサインイン、本番Worker
 事前のheadless回帰は27段階が成功した。RTCの通常162件と実経路7件、SwiftとローカルWorkerの結合6件、検証スクリプト300件を含む。iPhone SimulatorのApp試験は通常1,004件が成功した。音声入力を使えない場合の試験も1件成功した。失敗とスキップは0件。Archive・採番・カメラ参照の回帰は25件成功した。次回用Build 3316。控えは `.validation/20261203-114145-070975/`、`.validation/20261203-114650-924881/`、`.validation/archive-cutoff-standard/`。
 
 Organizerの一覧、TestFlightの送信・配布時の再署名、本番の通話と通知は確認待ち。試用候補をBuild 3315に更新した。[Xcode標準の保存と署名](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+## 通常換算2,820コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-05。共有main `773d313f` の第一親3,247件、共通の次回用Build 3318を照合した。取得後の手元との差は0／0。製品コードとXcodeプロジェクトは共有版と一致し、別担当の文書差分3件を保全した。Xcode 27.2の共有 `RideIntercom` schemeはArchiveにReleaseを指定している。採番、保存済みArchiveの検証、配布物の検査に関する回帰25件はすべて成功した。
+
+製品を変えず、iPhone用をXcode標準の当日フォルダへ直接Archiveする。AppとWebRTCの署名とdSYM、AppとWidgetのBuild番号を照合する。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
