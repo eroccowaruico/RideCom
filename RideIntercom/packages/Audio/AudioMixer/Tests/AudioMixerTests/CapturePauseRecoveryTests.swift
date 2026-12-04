@@ -4,6 +4,36 @@ import Foundation
 import Testing
 @testable import AudioMixer
 
+@Test(arguments: [4, 10])
+func quietBurstRecoveryDoesNotCarryIntoTheNextBatch(arrivalGapMilliseconds: Int) {
+    let playout = MixerPCMPlayout(mixerFormat: .init(), adaptivePlayout: true)
+    func reserve(
+        capture: TimeInterval, arrival: TimeInterval, completed: AVAudioFramePosition, audible: Bool = false
+    ) -> MixerPCMPlayout.Reservation {
+        let reservation = playout.captureTimeReservation(.init(capturedAt: capture, arrivedAt: arrival,
+            frameLength: 480, duration: 0.01, audible: audible, position: (completed, completed),
+            nativeLead: 0, delay: 0.002, limit: 0.12, packetizationJitter: 0))
+        playout.recordScheduled(reservation, frameLength: 480, audible: audible)
+        return reservation
+    }
+
+    _ = reserve(capture: 0, arrival: 0.020, completed: 1_440, audible: true)
+    let firstQuiet = reserve(capture: 0.050, arrival: 0.070, completed: 2_200)
+    let nextQuiet = reserve(capture: 0.060, arrival: 0.071, completed: 2_248)
+    #expect(firstQuiet.options == .interrupts)
+    #expect(nextQuiet.options == .interrupts)
+
+    let arrival = 0.071 + Double(arrivalGapMilliseconds) / 1_000
+    let boundary = reserve(capture: 0.070, arrival: arrival, completed: 2_400)
+    let sameBatch = arrivalGapMilliseconds == 4
+    #expect(boundary.options == (sameBatch ? .interrupts : []))
+    #expect(boundary.startSample == (sameBatch ? 2_496 : nextQuiet.startSample + 480))
+    let speech = reserve(capture: 0.080, arrival: arrival + 0.010, completed: 2_448, audible: true)
+    #expect(speech.startSample == boundary.startSample + 480)
+    #expect(speech.options.isEmpty)
+    #expect(playout.playbackResetCount == 0)
+}
+
 @Test(arguments: [0, 21, 33, 50])
 func recoveringExcessWaitInSilencePreservesTheSamplesOnBothSides(transitImprovementMilliseconds: Int) throws {
     let mixer = try AudioMixer(audioFormat: .init())

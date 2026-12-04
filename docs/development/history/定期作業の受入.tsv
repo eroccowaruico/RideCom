@@ -205,4 +205,4 @@ Archive	2840	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	2950	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2950ビルドで本番通話の待ちと音声の着手順を照合する
 Archive	2850	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,850コミットの区切りで署名付きiOS Archiveを作る
 Xcode	2955	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2955ビルドでXcodeの所属と近距離試験の入口を照合する
-小規模バグ	2850	未完	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,850コミットの区切りで署名付きiOS Archiveを作る
+小規模バグ	2850	完了	docs/validation/history/音声同一性と途切れの再現.md	無音の短縮を次の正常なまとまりへ持ち越さない

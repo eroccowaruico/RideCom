@@ -168,7 +168,9 @@ final class MixerPCMPlayout {
         // normal tail growth. A one-off backlog can still shrink.
         let normalTail = min(context.batch.offset, context.batch.previousDuration)
         let recoveryMargin = (max(0.02, duration * 2) + normalTail) * mixerFormat.sampleRate
-        if audible || target <= Double(context.delayedStart) { recoveringQuietBurst = false }
+        if context.batch.offset == 0 || audible || target <= Double(context.delayedStart) {
+            recoveringQuietBurst = false
+        }
         // Replacing silence must use the confirmed player clock,
         // not the future scheduling frontier. A block currently
         // rendering can still contain the end of the last word.
