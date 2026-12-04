@@ -780,3 +780,13 @@ Archive@2850を開始した。既存のReleaseと署名設定で、標準保存�
 ```
 
 AppとWidgetの署名、本番Workerの接続先、通常の保存先とApp Groupを照合した。App・Widget・WebRTCの実行ファイルは各dSYMとUUIDが一致した。WebRTCのUUIDはBuild 3362から変わっていない。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。Archive内のAPNs署名資格は開発用。標準保存先への直接作成と署名検証を確認し、Archive@2850を完了とする。Organizerの一覧表示は未確認。TestFlightへの送信は実施していない。証跡は `.validation/archive-2850-standard/`。
+
+## 無音の短縮範囲を修正したiOS Build 3366を作る
+
+2026-12-05 8:07 JST。共有main `1801e829` から、`RideIntercom` の共有スキームでiPhone用のRelease Archiveを作成した。Xcodeの標準保存先へ直接作成し、保存先を上書きする引数は使わなかった。AppとWidgetは1.0.0、Build 3366。次回用はBuild 3367。[無音短縮の修正と検証](音声同一性と途切れの再現.md#無音の短縮を次の正常なまとまりへ持ち越さない)
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 8.07.xcarchive
+```
+
+AppとWidgetの署名、本番Workerの接続先、通常の保存先とApp Groupを照合した。App・Widget・WebRTCの実行ファイルとdSYMのUUIDが一致した。WebRTCのUUIDはBuild 3364から変わっていない。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。Archive内のAPNs署名資格は開発用。Organizerの一覧表示は未確認。TestFlightへの送信は実施していない。控えは `.validation/small-bug-2850-quiet-burst/archive/`。
