@@ -706,3 +706,11 @@ AppとWidgetの署名、本番Workerの接続先、App・Widget・WebRTCの実�
 2026-12-05。共有main `b3bb4982` の第一親3,266件、共通の次回用Build 3338を照合した。再取得後の手元と共有main、固定previewの差は0／0。音声の一時計測コードを取り除き、別担当の文書差分3件を保全した。Xcode 27.2の共有 `RideIntercom` schemeはArchiveにReleaseを指定する。自動採番と保存済みArchiveの検査17件はすべて成功した。
 
 Xcode標準の当日フォルダにiPhone用のArchiveを直接作成し、既存のArchiveを保つ。AppとWidgetの番号と署名、App・Widget・WebRTCのdSYMを照合する。[標準のArchive手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+4:44 JST。開始記録を共有した `c3c5365c` から、iPhone実機用arm64の署名付きArchiveを標準保存先に直接作成した。製品コードと共有schemeは着手時の状態と一致し、既存のArchive 98件を保った。AppとWidgetは1.0.0、Build 3338。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 4.44.xcarchive
+```
+
+AppとWidgetの署名、App Group、本番Worker、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCは直近の署名付きArchiveと同じUUID。Watch非同梱、CallKit・PushToTalkへの動的リンク除外、カメラ参照の検査を確認した。次回用Buildは3339。標準保存先への直接作成と署名検証を確認して、この回を完了した。Organizerの一覧表示とTestFlightへの送信は未確認。控えは `.validation/archive-2830-standard/`。
