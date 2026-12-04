@@ -48,7 +48,7 @@ async function registerCallTestDevice(runtime, subject, deviceName) {
 export const room = 'a'.repeat(64);
 export const offer = { type: 'offer', sdp: 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:0\r\na=sctp-port:5000\r\n' };
 export const provider = { requests: [], serial: 0, upstreamFails: false, upstreamGone: false };
-export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys = [], clockOffsetMs = 0, fixedNowMs, adjustableClock = false, enrollmentLimits = true, apiLimit = 600, appleAuthorization, apns, afterInboxSnapshot, onInvitationStore, attestationRoot, onAttestationVerified, trackReplyStorage, appAttestationIndex = true, rejectSignalForRoom, rateLimitSignalForRoom, trace = false, sandboxSender, deviceLifetimeMs, callRenewalFailure, failFirstRoomDetach = false } = {}) {
+export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys = [], clockOffsetMs = 0, fixedNowMs, adjustableClock = false, enrollmentLimits = true, apiLimit = 600, appleAuthorization, apns, afterInboxSnapshot, onInvitationStore, attestationRoot, onAttestationVerified, trackReplyStorage, appAttestationIndex = true, rejectSignalForRoom, rateLimitSignalForRoom, trace = false, sandboxSender, deviceLifetimeMs, callRenewalFailure, failFirstRoomDetach = false, rejectEstablishment } = {}) {
     const inboxSnapshotURL = 'https://fixture.test/group-inbox-snapshot';
     const invitationStoreURL = 'https://fixture.test/group-invitation-store';
     const attestationVerifiedURL = 'https://fixture.test/attestation-verified';
@@ -229,7 +229,8 @@ export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys 
                 return new Response(await reply.arrayBuffer(), { status: reply.status, headers: reply.headers });
             }
             const text = await request.text();
-            provider.requests.push({ url: request.url, method: request.method, body: text ? JSON.parse(text) : undefined });
+            const body = text ? JSON.parse(text) : undefined;
+            provider.requests.push({ url: request.url, method: request.method, body });
             const isTurn = request.url.includes('/turn/keys/')
             assert.equal(request.headers.get('Authorization'), isTurn ? 'Bearer test-turn-secret' : 'Bearer test-secret');
             const url = new URL(request.url);
@@ -243,9 +244,13 @@ export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys 
             if (url.pathname.endsWith('/revoke') && provider.onRevoke) await provider.onRevoke();
             if (url.pathname.endsWith('/revoke')) return provider.revokeFails ? Response.json({}, { status: 503 }) : new Response(null, { status: 204 });
             if (url.pathname.endsWith('/sessions/new')) return Response.json({ sessionId: `sfu-${++provider.serial}` }, { status: 201 });
-            if (url.pathname.endsWith('/datachannels/establish') && provider.onEstablish) await provider.onEstablish();
-            if (url.pathname.endsWith('/datachannels/establish') && provider.establishFails) return Response.json({}, { status: 503 });
-            if (url.pathname.endsWith('/datachannels/establish')) return Response.json(provider.establishedChannel ?? { sessionDescription: { type: 'answer', sdp: 'mock-sfu-sdp' }, dataChannel: { id: 0 } });
+            if (url.pathname.endsWith('/datachannels/establish')) {
+                if (provider.onEstablish) await provider.onEstablish();
+                if (provider.establishFails || rejectEstablishment?.(body)) {
+                    return Response.json({}, { status: 503 });
+                }
+                return Response.json(provider.establishedChannel ?? { sessionDescription: { type: 'answer', sdp: 'mock-sfu-sdp' }, dataChannel: { id: 0 } });
+            }
             if (url.pathname.endsWith('/datachannels/new')) return Response.json({ dataChannels: provider.requests.at(-1).body.dataChannels.map(c => ({ ...c, id: ++provider.serial })) });
             if (url.pathname.endsWith('/datachannels/close')) return Response.json({ dataChannels: provider.requests.at(-1).body.dataChannels });
             if (url.pathname.endsWith('/tracks/update')) return Response.json({ requiresImmediateRenegotiation: false, tracks: provider.requests.at(-1).body.tracks });

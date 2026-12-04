@@ -259,7 +259,7 @@ struct WorkerPairTests {
     }
 }
 
-private final class PairEndpoint: @unchecked Sendable {
+final class PairEndpoint: @unchecked Sendable {
     let client: CloudflareRealtimeSignalingClient
     private let lock = NSLock()
     private var recorded: [WebRTCSignalingEvent] = []
@@ -376,7 +376,7 @@ private final class ScopedRenewalResponse: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
-private func eventually(attempts: Int = 200, _ predicate: () async throws -> Bool) async throws {
+func eventually(attempts: Int = 200, _ predicate: () async throws -> Bool) async throws {
     for _ in 0..<attempts {
         if try await predicate() { return }
         try await Task.sleep(for: .milliseconds(25))

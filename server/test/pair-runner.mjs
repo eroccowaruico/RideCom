@@ -17,11 +17,20 @@ const apple = await generateKeyPair('RS256');
 const publicKey = { ...await exportJWK(apple.publicKey), kid: 'call-pair-fixture', alg: 'RS256' };
 const rejectedSignalRoom = 'f'.repeat(64);
 const rateLimitedSignalRoom = 'e'.repeat(64);
+const joinRecoveryOfferMarker = 'a=x-ridecom-fixture:join-recovery';
+let rejectedFirstJoin = false;
 const runtime = await makeRuntime({
     APPLE_AUTH_ENABLED: 'true', APPLE_CLIENT_ID: audience,
     TURN_ENABLED: 'true', CLOUDFLARE_TURN_KEY_ID: 'test-turn', CLOUDFLARE_TURN_API_TOKEN: 'test-turn-secret',
     LEASE_SECONDS: '4',
-}, { appleKeys: [publicKey], rejectSignalForRoom: rejectedSignalRoom, rateLimitSignalForRoom: rateLimitedSignalRoom });
+}, {
+    appleKeys: [publicKey], rejectSignalForRoom: rejectedSignalRoom, rateLimitSignalForRoom: rateLimitedSignalRoom,
+    rejectEstablishment(body) {
+        if (rejectedFirstJoin || !body?.sessionDescription?.sdp?.includes(joinRecoveryOfferMarker)) return false;
+        rejectedFirstJoin = true;
+        return true;
+    }
+});
 
 async function enroll(subject) {
     const post = (path, body) => runtime.dispatchFetch(`https://worker.test/api/auth/apple/${path}`, {
@@ -68,6 +77,7 @@ try {
             stdio: 'inherit', env: { ...process.env, RIDEINTERCOM_PAIR_URL: origin,
                 RIDEINTERCOM_PAIR_REJECTED_SIGNAL_ROOM: rejectedSignalRoom,
                 RIDEINTERCOM_PAIR_RATE_LIMITED_SIGNAL_ROOM: rateLimitedSignalRoom,
+                RIDEINTERCOM_PAIR_JOIN_RECOVERY_OFFER_MARKER: joinRecoveryOfferMarker,
                 RIDEINTERCOM_PAIR_TOKEN_A: alice.accessToken, RIDEINTERCOM_PAIR_TOKEN_B: bob.accessToken,
                 RIDEINTERCOM_PAIR_EXPIRY_URL: expiryOrigin, RIDEINTERCOM_PAIR_EXPIRING: expiring,
                 RIDEINTERCOM_PAIR_STAYING: staying, RIDEINTERCOM_PAIR_ARRIVING: arriving,
@@ -79,6 +89,15 @@ try {
         child.on('exit', code => { clockWatcher.close(); clearTimeout(timer); resolve(code); });
     });
     assert.equal(code, 0, 'Swift pair test failed or timed out');
+    const recoveryRequests = provider.requests.map((request, index) => ({ ...request, index }))
+        .filter(request => request.body?.sessionDescription?.sdp?.includes(joinRecoveryOfferMarker));
+    assert.equal(recoveryRequests.length, 2, 'The failed establishment must be attempted once and replaced once');
+    const [failedJoin, replacementJoin] = recoveryRequests;
+    const failedSession = failedJoin.url.replace(/\/datachannels\/establish$/, '');
+    assert.notEqual(replacementJoin.url, failedJoin.url, 'Recovery must use a new provider session');
+    assert.ok(provider.requests.slice(failedJoin.index + 1, replacementJoin.index)
+        .some(request => request.url === failedSession && request.method === 'GET'),
+    'The Worker must inspect the failed session for cleanup before establishing the replacement');
     assert.ok(provider.requests.filter(r => r.url.endsWith('/generate-ice-servers')).length >= 3,
         'The two initial connections and rejoin must obtain TURN credentials');
     assert.ok(provider.requests.filter(r => r.url.endsWith('/sessions/new')).length >= 3);
