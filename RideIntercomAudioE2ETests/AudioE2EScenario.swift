@@ -191,6 +191,13 @@ struct AudioE2ENetworkRun {
     }
     var usesInternet: Bool { transport == "webrtc" || mixed || waitsForInternet }
     var recovery: Bool { checksInternetRecovery || checksLocalRecovery }
+    var tracesInternetRecovery: Bool {
+        #if DEBUG
+        checksInternetRecovery && transport == "webrtc" && workerURL.flatMap { URL(string: $0)?.host } == "127.0.0.1"
+        #else
+        false
+        #endif
+    }
     var recordsStartupAudio: Bool { waitsForInternet || measuresIsolationNoise }
     var soleRoute: RouteKind { usesInternet ? .webRTC : .multipeer }
     var groupSecret: String { "fixture-only-\(identifier)" }

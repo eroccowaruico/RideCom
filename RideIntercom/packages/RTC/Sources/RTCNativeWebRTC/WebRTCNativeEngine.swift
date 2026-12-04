@@ -1,5 +1,5 @@
 import Foundation
-import RTC
+@_spi(Validation) import RTC
 
 #if canImport(WebRTC)
 import WebRTC
@@ -9,6 +9,9 @@ public final class WebRTCNativeEngine: NativeWebRTCEngine, @unchecked Sendable {
 
     private let factory: ModularWebRTCFactory?
     private let relayOnly: Bool
+    #if DEBUG
+    private let observesAudioTiming: Bool
+    #endif
     // Native callbacks may run while the caller waits on an SDK operation.
     // They use the state lock only, and SDK operations never hold that lock.
     private let mutations = NSLock()
@@ -29,10 +32,16 @@ public final class WebRTCNativeEngine: NativeWebRTCEngine, @unchecked Sendable {
     }
 
     @_spi(Validation)
-    public init(iceServers: [WebRTCIceServer], includeLoopback: Bool, relayOnly: Bool = false) {
+    public init(
+        iceServers: [WebRTCIceServer], includeLoopback: Bool, relayOnly: Bool = false,
+        observesAudioTiming: Bool = false
+    ) {
         factory = ModularWebRTCFactory(includeLoopback: includeLoopback)
         self.iceServers = Self.udpIceServers(iceServers)
         self.relayOnly = relayOnly
+        #if DEBUG
+        self.observesAudioTiming = includeLoopback && observesAudioTiming
+        #endif
         super.init()
     }
 
@@ -177,8 +186,15 @@ public final class WebRTCNativeEngine: NativeWebRTCEngine, @unchecked Sendable {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         guard let data = try? encoder.encode(message), data.count <= 49_152 else { return false }
-        let channel = state.withLock { publishers[peerID]?[message.delivery].flatMap { channels[peerID]?[$0] } }
-        return channel?.send(data) ?? false
+        guard let channel = state.withLock({
+            publishers[peerID]?[message.delivery].flatMap { channels[peerID]?[$0] }
+        }) else { return false }
+        #if DEBUG
+        if observesAudioTiming, message.delivery == .unreliable {
+            AudioTransportTiming.record(.dataChannelSend, envelope: message.payload)
+        }
+        #endif
+        return channel.send(data)
     }
 
     public override func closePeerConnection(peerID: PeerID) async {
@@ -224,9 +240,17 @@ public final class WebRTCNativeEngine: NativeWebRTCEngine, @unchecked Sendable {
                 }
             },
             received: { [weak self, weak channel] packet in
+                #if DEBUG
+                let receivedAt = self?.observesAudioTiming == true ? ProcessInfo.processInfo.systemUptime : nil
+                #endif
                 guard let self, let channel,
                       let message = try? PropertyListDecoder().decode(ApplicationDataMessage.self, from: packet)
                 else { return }
+                #if DEBUG
+                if let receivedAt, message.delivery == .unreliable {
+                    AudioTransportTiming.record(.dataChannelReceive, envelope: message.payload, uptime: receivedAt)
+                }
+                #endif
                 state.withLock {
                     guard let origin = channelOrigins[ObjectIdentifier(channel)] else { return }
                     emit(.receivedApplicationData(.init(peerID: origin, message: message)))

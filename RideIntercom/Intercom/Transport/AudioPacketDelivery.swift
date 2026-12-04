@@ -1,5 +1,5 @@
 import Foundation
-import RTC
+@_spi(Validation) import RTC
 
 /// One bounded media worker, independent of the actor that owns UI and control.
 /// Suspend revokes queued audio immediately; an in-flight backend call must
@@ -60,6 +60,9 @@ nonisolated final class AudioPacketDelivery: @unchecked Sendable {
         guard worker == nil, session != nil, !pending.isEmpty else { return }
         worker = Task.detached(priority: .userInitiated) { [weak self] in
             while let next = self?.takeNext() {
+                #if DEBUG
+                AudioTransportTiming.record(.dequeued, capture: next.1.capturedAt)
+                #endif
                 await next.0.sendAudioPacket(next.1)
             }
         }

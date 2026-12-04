@@ -72,6 +72,13 @@ extension AudioE2ETests {
         _ pair: AudioE2EPair, trace: PairedAudioTrace, waiting: AudioE2EWaitingCall
     ) async throws {
         let run = pair.endpoint.run
+        #if DEBUG
+        let transportTiming = run.tracesInternetRecovery ? PairedTransportTiming() : nil
+        transportTiming?.start()
+        defer {
+            if let transportTiming { attachTransportTiming(transportTiming, role: run.role) }
+        }
+        #endif
         let viewModel = pair.endpoint.viewModel
         let route = run.checksInternetRecovery ? "internet" : "local"
         if run.checksBackgroundMute {

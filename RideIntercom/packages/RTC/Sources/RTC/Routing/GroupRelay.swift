@@ -103,8 +103,16 @@ struct GroupRelay: Sendable {
             body = .audio(packet)
         }
         sequence &+= 1
-        return try encode(GroupRelayEnvelope(session: request.sessionID, origin: request.localPeer, epoch: epoch,
-                sequence: sequence, path: [request.localPeer.id], body: body, internetReady: internetReady))
+        let envelope = try encode(GroupRelayEnvelope(
+            session: request.sessionID, origin: request.localPeer, epoch: epoch,
+            sequence: sequence, path: [request.localPeer.id], body: body, internetReady: internetReady
+        ))
+        #if DEBUG
+        if case .audio(let packet) = body {
+            AudioTransportTiming.record(.relaySend, capture: packet.capturedAt, envelope: envelope)
+        }
+        #endif
+        return envelope
     }
 
     mutating func receive(
@@ -125,6 +133,9 @@ struct GroupRelay: Sendable {
                   peers[envelope.origin.id]?.acceptAudio(epoch: envelope.epoch, sequence: envelope.sequence, now: now)
                     == true else { return nil }
             didRestart = false
+            #if DEBUG
+            AudioTransportTiming.record(.relayReceive, capture: packet.capturedAt, envelope: bytes)
+            #endif
         } else {
             guard let restarted = receiveControl(envelope, now: now) else { return nil }
             didRestart = restarted

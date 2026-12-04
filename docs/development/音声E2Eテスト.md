@@ -279,6 +279,8 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke \
 
 再開した側の `packet-timing` には、素材の先頭から測定を終えるまでのフレームの時刻が `startupInputDelivery` に残る。収録時刻と長さ、入力コールバック、音声処理への引き渡しとその終了を記録する。両端のパケットを収録時刻と長さで対応付け、連番が同じ順に進むことを確かめる。受信側の `captureToSendQueue` を使うと、収録から送信キューまでと、その後の間隔を分けて比較できる。
 
+Debugでローカル中継を使うInternetの背景復旧試験では、復旧後の `internet-recovery-transport-timing` も取得する。同じ送話元の収録時刻 `capture` で両端の記録と `packet-timing` を照合する。送信側はキューから取り出した時刻、グループ中継用にパケットを組み立てた時刻、標準WebRTCのDataChannelを呼ぶ直前の時刻を記録する。受信側はSwift側の受信コールバックに入った時刻と、グループ中継で検証した時刻を記録する。送受信端末が同じMac上のSimulatorの場合は同じ起動時刻を基準に差を計算できる。DataChannel呼び出しからコールバックまでの間隔にはSDK内の処理と中継も含まれる。添付には試験内の時刻だけを保存する。
+
 再開した相手の音声を測る側は、素材の最初の発話より前を無音とする参照波形を使い、録音全体の時間差を一度だけ求める。素材の先頭から発話が欠けた場合は欠落に数える。相手がすでに送話していた区間は、従来どおり繰り返している素材の途中から参照する。欠落区間の時刻は録音の先頭を起点とする。
 
 各端末で `RideIntercomAudioE2E` の `testDuplexSpeechOverNetwork` を使う。両端で同じ実行IDと試験Worker URLを指定し、待つ側をrole `a`、後から入る側をrole `b` にする。試験構成を次の表に合わせる。

@@ -49,7 +49,9 @@ struct AudioE2ERouteFixture {
                             return CloudflareRealtimeConfiguration(
                                 workerURL: workerURL, accessToken: current.accessToken)
                         },
-                                      engineFactory: { makeAudioE2EWebRTCEngine() })))
+                                      engineFactory: {
+                            makeAudioE2EWebRTCEngine(observesAudioTiming: run.tracesInternetRecovery)
+                        })))
                 })
         } else { callSession = nil }
         return callSession

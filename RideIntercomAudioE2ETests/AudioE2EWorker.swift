@@ -5,8 +5,11 @@ import RTC
 import XCTest
 
 /// Test composition uses the shipped engine and permits host loopback candidates.
-func makeAudioE2EWebRTCEngine(relayOnly: Bool = false, includeLoopback: Bool = true) -> WebRTCNativeEngine {
-    WebRTCNativeEngine(iceServers: [], includeLoopback: includeLoopback, relayOnly: relayOnly)
+func makeAudioE2EWebRTCEngine(
+    relayOnly: Bool = false, includeLoopback: Bool = true, observesAudioTiming: Bool = false
+) -> WebRTCNativeEngine {
+    WebRTCNativeEngine(iceServers: [], includeLoopback: includeLoopback, relayOnly: relayOnly,
+                       observesAudioTiming: observesAudioTiming)
 }
 
 /// Loopback-only Worker/SFU fixture. The production HTTP/WebSocket signaling
