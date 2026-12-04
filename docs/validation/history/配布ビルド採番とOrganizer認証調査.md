@@ -736,3 +736,13 @@ AppとWidgetの署名、本番Workerの接続先、App Group、App・Widget・We
 ```
 
 AppとWidgetの署名、App Group、本番Workerの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3351と一致した。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。Archive内のAPNs署名資格は開発用。標準保存先への直接作成と署名検証を確認して、Archive@2840を完了とする。Organizerの一覧表示とTestFlightへの送信は未確認。証跡は `.validation/archive-2840-standard/`。
+
+## 全体監査でiOS Build 3354の署名成果物を確認する
+
+2026-12-05 6:46 JST。共有main `cee69308` の近距離UDPの送信期限を含むiPhone用のRelease Archiveを、`RideIntercom` 共有schemeで作成した。AppとWidgetは1.0.0、Build 3354。Xcodeが標準の日付別フォルダに直接保存し、次回のBuildを3355に進めた。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 6.46.xcarchive
+```
+
+AppとWidgetの署名、App Groupと本番Workerの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3352と一致。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。ArchiveのAPNs署名資格は開発用。Organizerの一覧表示は未確認で、TestFlightへは送信していない。証跡は `.validation/audit-3300-cee69308/`。[3,300コミットの全体監査](../../development/history/バックログの優先順位と進捗の記録.md#3300コミットの全体監査を行う)
