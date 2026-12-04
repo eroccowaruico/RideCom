@@ -199,6 +199,13 @@ extension IntercomViewModel {
                 participant-seconds (\(status.month)). \
                 Media and audio have not been tested.
                 """
+        } catch CloudflareServiceCheckError.deviceCredentialRejected {
+            guard generation == internetCheckGeneration else { return }
+            internetCheckMessage = InternetTransportFailure.blocked(.deviceCredentialRejected).notice
+            if canPrepareInternetCredential, activeGroupID == nil, callMicrophonePermissionRequest == nil,
+               contactInvitationSession == nil, (try? internetSettingsStore.load()) == configuration {
+                recoverRejectedInternetCredential()
+            }
         } catch {
             guard generation == internetCheckGeneration else { return }
             internetCheckMessage = "Service check failed: \(error.localizedDescription)"

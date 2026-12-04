@@ -27,10 +27,14 @@ extension CloudflareRealtimeSignalingClient {
         _ configuration: CloudflareRealtimeConfiguration, session: URLSession = .shared
     ) async throws -> CloudflareServiceStatus {
         guard configuration.isValid else { throw Failure.invalidConfiguration }
-        let data = try await fetch(
-            configuration, url: configuration.workerURL.appendingPathComponent("api/status"), method: "GET",
-            body: nil, session: session)
-        return try JSONDecoder().decode(CloudflareServiceStatus.self, from: data)
+        do {
+            let data = try await fetch(
+                configuration, url: configuration.workerURL.appendingPathComponent("api/status"), method: "GET",
+                body: nil, session: session)
+            return try JSONDecoder().decode(CloudflareServiceStatus.self, from: data)
+        } catch Failure.deviceCredentialRejected {
+            throw CloudflareServiceCheckError.deviceCredentialRejected
+        }
     }
 
     private struct Rejection: Decodable { let code: String }

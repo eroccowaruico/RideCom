@@ -142,7 +142,7 @@ struct WorkerPairTests {
             do {
                 _ = try await CloudflareRealtimeSignalingClient.checkService(configuration)
                 return false
-            } catch CloudflareRealtimeSignalingClient.Failure.deviceCredentialRejected {
+            } catch CloudflareServiceCheckError.deviceCredentialRejected {
                 return true
             }
         }

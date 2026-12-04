@@ -756,3 +756,13 @@ AppとWidgetの署名、App Groupと本番Workerの接続先、App・Widget・We
 ```
 
 Apple Developmentの署名と同梱コード、Appleサインインの権限、通常の保存先と本番Workerへの接続先、実行ファイルとAppのdSYMのUUIDを照合した。Organizerの一覧表示と起動は未確認。確認結果は `.validation/production-macos-3357/`。[本番試験の準備状況](../実機確認待ち.md#本番試験用のmacをbuild-3357に更新する)
+
+## 状態照会の修正を含むiOS Build 3362を作る
+
+2026-12-05 7:26 JST。共有main `1d3a69b4` に、待機中に拒否された資格を登録し直す修正を加えた。MacとiPhone Simulatorで試験を終え、`RideIntercom` 共有schemeでiPhone用Release ArchiveをXcode標準保存先へ直接作成した。AppとWidgetは1.0.0、Build 3362。次回用Buildは3363。[状態照会の修正と検証](Cloudflare検証.md#状態照会で拒否された端末資格を待機中に登録し直す)
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 7.26.xcarchive
+```
+
+AppとWidgetの署名、通常の保存先、本番Workerへの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3354と一致。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。ArchiveのAPNs署名資格は開発用。Organizerの一覧表示とTestFlightへの送信は未確認。証跡は `.validation/service-status-recovery-3358/`。

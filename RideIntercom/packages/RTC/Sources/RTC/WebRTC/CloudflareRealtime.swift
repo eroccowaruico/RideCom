@@ -7,6 +7,10 @@ public struct CloudflareServiceStatus: Decodable, Equatable, Sendable {
     public let activeSessions: Int
 }
 
+public enum CloudflareServiceCheckError: Error {
+    case deviceCredentialRejected
+}
+
 public struct CloudflareRealtimeConfiguration: Equatable, Sendable {
     public var workerURL: URL
     public var accessToken: String

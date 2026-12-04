@@ -253,8 +253,8 @@ AppliedのCallとInviteは、カードの見出しとStateの値で識別する�
 | 順序 / 項目 | ID / 表示 | 契約 |
 |---|---|---|
 | 概要 | `audioPathSummary` / Call / Network / Invite | 現在の媒体所有者を最初に表示。長い値は行数で切り捨てない |
-| Internet Service | `internetServiceCheckStatus` | 端末資格がない場合は「インターネット通話の端末登録が必要です。」と表示する。端末登録は[通常のAppleサインイン](../通信仕様.md#通常サインインからインターネット通話の端末を登録する)に従う。確認中、認証済み、失敗も表示する。運用側で停止中なら「インターネット通話は現在停止中です。」を表示する。tokenを含めない |
-| Check Internet Service | `checkInternetService` | RTCのcheckServiceを呼ぶ。資格がない場合と確認中はdisabled。SFU媒体を作らない |
+| Internet Service | `internetServiceCheckStatus` | 端末が未登録なら「インターネット通話の端末登録が必要です。」と表示する。状態照会で資格が拒否された場合は「インターネット通話でこの端末を確認できませんでした。」と表示する。端末登録は[通常のAppleサインイン](../通信仕様.md#通常サインインからインターネット通話の端末を登録する)に従う。確認中、認証済み、失敗も表示する。運用側で停止中なら「インターネット通話は現在停止中です。」を表示する。tokenを含めない |
+| Check Internet Service | `checkInternetService` | RTCのcheckServiceを呼ぶ。資格がない場合と確認中はdisabled。SFU媒体を作らない。自動登録が有効で、通話・マイク許可待ち・連絡先の招待セッションが進行していなければ、現在の端末資格への401で既存の自動登録へ戻る。通話中や連絡先の招待セッションの進行中は確認結果を表示し、その操作の資格と接続状態を保つ |
 | 認証成功後 | active session数、予約参加者秒/月枠、対象月 | Workerの設定と端末認証の確認。SFU App Secretの正当性や音声成功とは別 |
 | Local packet音声 | 既存TX/RX pipeline | 実際のMixer/codecのruntime reportを表示 |
 | 全経路の音声 | Shared packet audio / TX/RX pipeline | 実際のPCM・packet・effect reportを表示。Internet失敗詳細をNetworkへ表示し、未提供のRTT/lossは未測定とする |

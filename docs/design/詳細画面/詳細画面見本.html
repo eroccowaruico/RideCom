@@ -454,7 +454,7 @@ figcaption b { color: var(--label); display: block; font-size: 13px; }
         </div>
         <div class="tabbar"><span class="tab"><svg class="i"><use href="#person2"/></svg>Users</span><span class="tab"><svg class="i"><use href="#person3"/></svg>Groups</span><span class="tab on"><svg class="i"><use href="#gauge"/></svg>Diagnostics</span><span class="tab"><svg class="i"><use href="#gear"/></svg>Settings</span></div>
       </div></div>
-      <figcaption><b>Applied</b>設定の要求値と実際の値を並べ、違う行だけ⚠。CallとInviteは選択したグループを表示する。選択がない場合や別のグループを閲覧中のCallは CALL Idle。Internet Serviceの確認もここに置く。端末資格が未保存なら「インターネット通話の端末登録が必要です。」（Device registration required for Internet calling.）と表示し、確認ボタンを無効にする。運用設定によるサービス停止は「インターネット通話は現在停止中です。」と表示する。</figcaption>
+      <figcaption><b>Applied</b>設定の要求値と実際の値を並べ、違う行だけ⚠。CallとInviteは選択したグループを表示する。選択がない場合や別のグループを閲覧中のCallは CALL Idle。Internet Serviceの確認もここに置く。端末資格が未保存なら「インターネット通話の端末登録が必要です。」（Device registration required for Internet calling.）と表示し、確認ボタンを無効にする。運用設定によるサービス停止は「インターネット通話は現在停止中です。」と表示する。確認で資格が拒否された場合は「インターネット通話でこの端末を確認できませんでした。」と表示する。自動登録が有効で、通話・マイク許可待ち・連絡先の招待セッションが進行していなければ、現在の資格への401で既存の自動登録へ戻る。通話中や連絡先の招待セッションの進行中は、現在の接続と資格を保ったまま確認結果を表示する。</figcaption>
     </figure>
   </div>
 
