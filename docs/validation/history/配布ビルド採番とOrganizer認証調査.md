@@ -746,3 +746,13 @@ AppとWidgetの署名、App Group、本番Workerの接続先、App・Widget・We
 ```
 
 AppとWidgetの署名、App Groupと本番Workerの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3352と一致。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。ArchiveのAPNs署名資格は開発用。Organizerの一覧表示は未確認で、TestFlightへは送信していない。証跡は `.validation/audit-3300-cee69308/`。[3,300コミットの全体監査](../../development/history/バックログの優先順位と進捗の記録.md#3300コミットの全体監査を行う)
+
+## 本番通話の試験用にMac Build 3357を作る
+
+2026-12-05 7:14 JST。共有main `6328930e` からMac ReleaseのBuild 3357を作成した。Xcodeの `RideIntercom` 共有schemeで `generic/platform=macOS` を選択し、標準の日付別フォルダへ直接Archiveした。次回用Buildは3358。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 7.14.xcarchive
+```
+
+Apple Developmentの署名と同梱コード、Appleサインインの権限、通常の保存先と本番Workerへの接続先、実行ファイルとAppのdSYMのUUIDを照合した。Organizerの一覧表示と起動は未確認。確認結果は `.validation/production-macos-3357/`。[本番試験の準備状況](../実機確認待ち.md#本番試験用のmacをbuild-3357に更新する)
