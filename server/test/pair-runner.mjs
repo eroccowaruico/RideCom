@@ -17,6 +17,7 @@ const apple = await generateKeyPair('RS256');
 const publicKey = { ...await exportJWK(apple.publicKey), kid: 'call-pair-fixture', alg: 'RS256' };
 const rejectedSignalRoom = 'f'.repeat(64);
 const rateLimitedSignalRoom = 'e'.repeat(64);
+const rateLimitedIceRoom = 'd'.repeat(64);
 const joinRecoveryOfferMarker = 'a=x-ridecom-fixture:join-recovery';
 let rejectedFirstJoin = false;
 const runtime = await makeRuntime({
@@ -25,6 +26,7 @@ const runtime = await makeRuntime({
     LEASE_SECONDS: '4',
 }, {
     appleKeys: [publicKey], rejectSignalForRoom: rejectedSignalRoom, rateLimitSignalForRoom: rateLimitedSignalRoom,
+    rateLimitedIcePath: `/api/rooms/${rateLimitedIceRoom}/ice/local`,
     rejectEstablishment(body) {
         if (rejectedFirstJoin || !body?.sessionDescription?.sdp?.includes(joinRecoveryOfferMarker)) return false;
         rejectedFirstJoin = true;
@@ -77,6 +79,7 @@ try {
             stdio: 'inherit', env: { ...process.env, RIDEINTERCOM_PAIR_URL: origin,
                 RIDEINTERCOM_PAIR_REJECTED_SIGNAL_ROOM: rejectedSignalRoom,
                 RIDEINTERCOM_PAIR_RATE_LIMITED_SIGNAL_ROOM: rateLimitedSignalRoom,
+                RIDEINTERCOM_PAIR_RATE_LIMITED_ICE_ROOM: rateLimitedIceRoom,
                 RIDEINTERCOM_PAIR_JOIN_RECOVERY_OFFER_MARKER: joinRecoveryOfferMarker,
                 RIDEINTERCOM_PAIR_TOKEN_A: alice.accessToken, RIDEINTERCOM_PAIR_TOKEN_B: bob.accessToken,
                 RIDEINTERCOM_PAIR_EXPIRY_URL: expiryOrigin, RIDEINTERCOM_PAIR_EXPIRING: expiring,

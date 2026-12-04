@@ -4,21 +4,21 @@ import Testing
 @testable import RTC
 
 extension WorkerPairTests {
-    @Test(.timeLimit(.minutes(1))) func failedJoinRecoversWithoutRestartingTheCall() async throws {
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    func initialFailureRecoversWithoutRestartingTheCall(limitsICE: Bool) async throws {
         let env = ProcessInfo.processInfo.environment
+        let scenario = try InitialRecoveryScenario(limitsICE: limitsICE, environment: env)
         let address = try #require(env["RIDEINTERCOM_PAIR_URL"])
         let url = try #require(URL(string: address))
-        let marker = try #require(env["RIDEINTERCOM_PAIR_JOIN_RECOVERY_OFFER_MARKER"])
         let aliceWorker = try CloudflareRealtimeConfiguration(
             workerURL: url, accessToken: #require(env["RIDEINTERCOM_PAIR_TOKEN_A"]))
         let bobWorker = try CloudflareRealtimeConfiguration(
             workerURL: url, accessToken: #require(env["RIDEINTERCOM_PAIR_TOKEN_B"]))
         let routes = CallRouteConfiguration(
             enabledRoutes: [.webRTC], preferredRoute: .webRTC, selectionMode: .singleRoute)
-        let credential = RTCCredential.derived(groupID: UUID().uuidString, secret: "synthetic-join-recovery")
-        let call = makeRequest(configuration: routes, credential: credential)
+        let call = makeRequest(configuration: routes, credential: scenario.credential)
         let route = WebRTCInternetRoute(
-            cloudflareConfiguration: aliceWorker, engine: JoinRecoveryEngine(offerMarker: marker))
+            cloudflareConfiguration: aliceWorker, engine: JoinRecoveryEngine(offerMarker: scenario.offerMarker))
         let manager = RouteManager(routes: [route], configuration: routes)
         let bob = PairEndpoint()
         let bobListener = bob.listen()
@@ -32,27 +32,50 @@ extension WorkerPairTests {
         defer { observer.cancel() }
         let bobCall = CallStartRequest(
             sessionID: "join-recovery-peer", localPeer: .init(id: .init(rawValue: "bob"), displayName: "Bob"),
-            credential: credential)
+            credential: scenario.credential)
         await bob.join(.init(call: bobCall, cloudflare: bobWorker))
         try await eventually { bob.receivedPeerList }
         await manager.prepare(call)
+        let start = ContinuousClock.now
         await manager.startConnection()
         let generation = await manager.generation
-        let rejection = CallSessionError.connectionFailed(.webRTC, "Call join · HTTP 502")
-        try await eventually { failures.withLock { $0.contains(rejection) } }
+        try await eventually { failures.withLock { $0.contains(scenario.rejection) } }
         try await eventually(attempts: 400) {
             bob.members == [call.localPeer.id.rawValue]
         }
         #expect(await manager.request == call)
         #expect(await manager.generation == generation)
         #expect(await manager.blocked[.webRTC] == nil)
-        #expect(failures.withLock { $0 } == [rejection])
+        #expect(start.duration(to: .now) >= scenario.minimumWait)
+        #expect(failures.withLock { $0 } == [scenario.rejection])
         #expect(bob.answers == 1 && bob.failures.isEmpty)
         #expect(try await CloudflareRealtimeSignalingClient.checkService(aliceWorker).activeSessions == 2)
         await manager.stopConnection()
         await bob.client.disconnect()
         try await eventually {
             try await CloudflareRealtimeSignalingClient.checkService(aliceWorker).activeSessions == 0
+        }
+    }
+}
+
+private struct InitialRecoveryScenario {
+    let credential: RTCCredential
+    let offerMarker: String
+    let rejection: CallSessionError
+    let minimumWait: Duration
+
+    init(limitsICE: Bool, environment: [String: String]) throws {
+        if limitsICE {
+            let room = try #require(environment["RIDEINTERCOM_PAIR_RATE_LIMITED_ICE_ROOM"])
+            credential = .init(groupHash: room, sharedSecret: Data(repeating: 3, count: 32))
+            offerMarker = ""
+            rejection = .connectionFailed(.webRTC, "ICE preparation · HTTP 429")
+            minimumWait = .seconds(3)
+        } else {
+            credential = .derived(groupID: UUID().uuidString, secret: "synthetic-join-recovery")
+            offerMarker = try #require(environment["RIDEINTERCOM_PAIR_JOIN_RECOVERY_OFFER_MARKER"])
+            rejection = .connectionFailed(.webRTC, "Call join · HTTP 502")
+            minimumWait = .zero
         }
     }
 }

@@ -48,7 +48,7 @@ async function registerCallTestDevice(runtime, subject, deviceName) {
 export const room = 'a'.repeat(64);
 export const offer = { type: 'offer', sdp: 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:0\r\na=sctp-port:5000\r\n' };
 export const provider = { requests: [], serial: 0, upstreamFails: false, upstreamGone: false };
-export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys = [], clockOffsetMs = 0, fixedNowMs, adjustableClock = false, enrollmentLimits = true, apiLimit = 600, appleAuthorization, apns, afterInboxSnapshot, onInvitationStore, attestationRoot, onAttestationVerified, trackReplyStorage, appAttestationIndex = true, rejectSignalForRoom, rateLimitSignalForRoom, trace = false, sandboxSender, deviceLifetimeMs, callRenewalFailure, failFirstRoomDetach = false, rejectEstablishment } = {}) {
+export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys = [], clockOffsetMs = 0, fixedNowMs, adjustableClock = false, enrollmentLimits = true, apiLimit = 600, appleAuthorization, apns, afterInboxSnapshot, onInvitationStore, attestationRoot, onAttestationVerified, trackReplyStorage, appAttestationIndex = true, rejectSignalForRoom, rateLimitSignalForRoom, trace = false, sandboxSender, deviceLifetimeMs, callRenewalFailure, failFirstRoomDetach = false, rejectEstablishment, rateLimitedIcePath } = {}) {
     const inboxSnapshotURL = 'https://fixture.test/group-inbox-snapshot';
     const invitationStoreURL = 'https://fixture.test/group-invitation-store';
     const attestationVerifiedURL = 'https://fixture.test/attestation-verified';
@@ -83,8 +83,8 @@ export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys 
                 async clearReplyAlarm() { await this.ctx.storage.deleteAlarm(); }
             };
         }` : '';
-    const signalFixture = rejectSignalForRoom || rateLimitSignalForRoom
-    const testWorkerFetch = adjustableClock || signalFixture ? `{ ...productionWorker, async fetch(request, env, ctx) {
+    const signalFixture = rejectSignalForRoom || rateLimitSignalForRoom;
+    const testWorkerFetch = adjustableClock || signalFixture || rateLimitedIcePath ? `{ ...productionWorker, async fetch(request, env, ctx) {
         ${adjustableClock ? `if (request.url === '${clockAdvanceURL}') {
             testClockOffset += Number(await request.text());
             return new Response(null, { status: 204 });
@@ -100,15 +100,23 @@ export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys 
                 return new Response(null, { status: 429, headers: { 'Retry-After': '3' } });
             }
         }` : ''}
+        ${rateLimitedIcePath ? `if (request.method === 'POST' && new URL(request.url).pathname === ${JSON.stringify(rateLimitedIcePath)}) {
+            if (!iceRetryAfter) {
+                iceRetryAfter = Date.now() + 3000;
+                return Response.json({ code: 'api_rate_limited' }, { status: 429, headers: { 'Retry-After': '3' } });
+            }
+            if (Date.now() < iceRetryAfter) return new Response(null, { status: 400 });
+        }` : ''}
         return productionWorker.fetch(request, env, ctx);
     } }` : 'productionWorker';
     const source = afterInboxSnapshot || onInvitationStore || attestationRoot || trackReplyStorage || adjustableClock
-        || signalFixture || deviceLifetimeMs !== undefined || callRenewalFailure || failFirstRoomDetach ? { modules: [
+        || signalFixture || rateLimitedIcePath || deviceLifetimeMs !== undefined || callRenewalFailure || failFirstRoomDetach ? { modules: [
         { type: 'ESModule', path: 'fixture.mjs', contents: `
             export { AppleAuthAttempt, AppAttestKeyIndex, UsageGuard } from './index.js';
             import productionWorker, { UserAccount as ProductionAccount, NotificationIndex as ProductionIndex,
                 SignalingRoom as ProductionRoom, createAppAttestEnrollmentVerifier } from './index.js';
             ${signalFixture ? 'let didLimitSignal = false;' : ''}
+            ${rateLimitedIcePath ? 'let iceRetryAfter;' : ''}
             ${adjustableClock ? `const testSystemNow = ${fixedNowMs === undefined ? 'Date.now' : `() => ${Number(fixedNowMs)}`};
                 let testClockOffset = 0; Date.now = () => testSystemNow() + testClockOffset;` : ''}
             ${storageObservation}
