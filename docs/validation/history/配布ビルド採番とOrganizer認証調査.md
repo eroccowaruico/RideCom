@@ -714,3 +714,13 @@ Xcode標準の当日フォルダにiPhone用のArchiveを直接作成し、既�
 ```
 
 AppとWidgetの署名、App Group、本番Worker、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCは直近の署名付きArchiveと同じUUID。Watch非同梱、CallKit・PushToTalkへの動的リンク除外、カメラ参照の検査を確認した。次回用Buildは3339。標準保存先への直接作成と署名検証を確認して、この回を完了した。Organizerの一覧表示とTestFlightへの送信は未確認。控えは `.validation/archive-2830-standard/`。
+
+## 近距離UDPの経路切替を修正したiOS Build 3351を作る
+
+2026-12-05 6:28 JST。共有main `0ca2bdf5` の近距離UDP修正を含むiPhone用Archiveを、Xcodeの `RideIntercom` 共有schemeからReleaseで作成した。作成先はXcode標準の日付フォルダ。既存の99件を保った。AppとWidgetは1.0.0、Build 3351。次回用Buildは3352。[修正と試験](近距離オフライン通信.md#近距離udpの送信中バイト数を経路の切替後も保つ)
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 6.28.xcarchive
+```
+
+AppとWidgetの署名、本番Workerの接続先、App Group、App・Widget・WebRTCのdSYMを照合した。WebRTCの実行ファイルのUUIDは前の署名済みArchiveと一致した。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。署名済みArchiveのAPNs資格は開発用。TestFlight向けの送信と再署名、Organizerの一覧表示は未確認。証跡は `.validation/archive-cutoff-3351-standard/`。
