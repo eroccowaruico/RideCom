@@ -690,3 +690,13 @@ AppとWidgetの署名、同じApp Group、本番Workerへの接続先、App・Wi
 ```
 
 AppとWidgetの署名、App・Widget・WebRTCの実行ファイルとdSYMのUUID、本番Workerへの接続先を照合した。配布物の検査も通した。次回用Buildは3324。Organizerの一覧表示、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-cutoff-3323-standard/`。[受信分離の検証](音声同一性と途切れの再現.md#受信分離の前後で追加遅延を実測する)
+
+## 診断の通話先を揃えた区切りで署名付きiOS Build 3333を作る
+
+2026-12-05 4:12 JST。共有main `0bf9322d` のiPhone版を、Xcode 27.2の共有 `RideIntercom` schemeでArchiveした。Xcode標準の当日フォルダへ直接作成し、既存のArchive 97件を保った。AppとWidgetは1.0.0、Build 3333、iOS実機用arm64。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 4.12.xcarchive
+```
+
+AppとWidgetの署名、本番Workerの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3323と一致し、Watchは同梱されていない。配布物の既存検査も通った。次回用Buildは3334。Organizerの一覧表示、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-cutoff-3333-standard/`。[定期点検の記録](../../development/history/バックログの優先順位と進捗の記録.md#通常換算2825コミットで診断に出す通話先と関連文書を揃える)
