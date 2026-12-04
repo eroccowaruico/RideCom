@@ -6,25 +6,24 @@ struct DiagnosticsNetworkView: View {
     @Bindable var viewModel: IntercomViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    var report: RTCNetworkDiagnostics? {
-        viewModel.isCurrentCallSelected ? viewModel.networkDiagnostics : nil
+    private var currentCall: IntercomViewModel? {
+        viewModel.isCurrentCallSelected ? viewModel : nil
     }
 
-    var routeMetrics: RouteMetrics? {
-        viewModel.isCurrentCallSelected ? viewModel.lastRouteMetrics : nil
-    }
-
-    var connectionFailure: InternetTransportFailure? {
-        viewModel.isCurrentCallSelected ? viewModel.internetTransportFailure : nil
-    }
+    var report: RTCNetworkDiagnostics? { currentCall?.networkDiagnostics }
+    var routeMetrics: RouteMetrics? { currentCall?.lastRouteMetrics }
+    var connectionFailure: InternetTransportFailure? { currentCall?.internetTransportFailure }
 
     var audioRouteChanges: [String: AudioRouteChange] {
-        guard viewModel.isCurrentCallSelected else { return [:] }
-        return viewModel.peerAudioReceipts.compactMapValues(\.routeChange)
+        currentCall?.peerAudioReceipts.compactMapValues(\.routeChange) ?? [:]
     }
 
     var peerAuthenticationChanges: [String: PeerAuthenticationObservation] {
-        viewModel.isCurrentCallSelected ? viewModel.callNetworkObservations.peerAuthentication : [:]
+        currentCall?.callNetworkObservations.peerAuthentication ?? [:]
+    }
+
+    private var routeAvailability: CallRouteAvailability? {
+        currentCall?.callNetworkObservations.routeAvailability
     }
 
     var body: some View {
@@ -56,7 +55,7 @@ struct DiagnosticsNetworkView: View {
     }
 
     var summaryText: String {
-        let showingCurrentCall = viewModel.isCurrentCallSelected && viewModel.hasAnyActiveGroupConnection
+        let showingCurrentCall = currentCall?.hasAnyActiveGroupConnection == true
         if showingCurrentCall || report != nil || connectionFailure != nil {
             return "Network diagnostics"
         }
@@ -129,14 +128,12 @@ struct DiagnosticsNetworkView: View {
     }
 
     func availability(for kind: RouteKind) -> String {
-        guard viewModel.isCurrentCallSelected,
-              let available = viewModel.callNetworkObservations.routeAvailability?.routes
-        else { return "Not measured" }
+        guard let available = routeAvailability?.routes else { return "Not measured" }
         return available.contains(kind) ? "Available" : "Unavailable"
     }
 
     func availabilityChangeTime(for kind: RouteKind) -> Date? {
-        viewModel.isCurrentCallSelected ? viewModel.callNetworkObservations.routeAvailability?.changedAt[kind] : nil
+        routeAvailability?.changedAt[kind]
     }
 
     private func peerAuthenticationCard(_ changes: [String: PeerAuthenticationObservation]) -> some View {
