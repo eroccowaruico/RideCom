@@ -36,7 +36,7 @@ final class LocalDatagramTransport: @unchecked Sendable {
     private var endpoints: [String: NWEndpoint] = [:]
     private var sent: UInt64 = 0
     private var received: UInt64 = 0
-    private var inFlight: [String: Int] = [:]
+    private var inFlight = LocalDatagramPendingSends()
     private var peerServiceNames: [PeerID: String] = [:]
 
     init(peerID: PeerID, credential: RTCCredential, onReceive: @escaping @Sendable (PeerID, Data) -> Void) {
@@ -81,7 +81,7 @@ final class LocalDatagramTransport: @unchecked Sendable {
             let recentReceipts = outgoing.keys.filter { hasRecentReceipt($0) }.count
             let unavailableReason = "Sampled media receipts do not provide per-packet RTT or network loss estimates; "
                 + "registered endpoints: \(endpoints.count), recent media receipts: \(recentReceipts)"
-            var result = RTCNetworkStatistics(bufferedBytes: UInt64(inFlight.values.reduce(0, +)),
+            var result = RTCNetworkStatistics(bufferedBytes: UInt64(inFlight.totalBytes),
                 unavailableReason: unavailableReason)
             result.sentMediaDatagrams = sent; result.receivedMediaDatagrams = received
             return result
@@ -223,7 +223,6 @@ final class LocalDatagramTransport: @unchecked Sendable {
 
     private func removeOutgoing(_ name: String, keepingReplacement: Bool = false) {
         ready.remove(name)
-        inFlight[name] = nil
         closePath(outgoing.removeValue(forKey: name))
         if !keepingReplacement { closePath(replacements.removeValue(forKey: name)) }
         retryAfter[name] = nil
@@ -231,7 +230,9 @@ final class LocalDatagramTransport: @unchecked Sendable {
 
     private func closePath(_ connection: NWConnection?) {
         guard let connection else { return }
-        paths[ObjectIdentifier(connection)] = nil
+        let id = ObjectIdentifier(connection)
+        paths[id] = nil
+        inFlight.retire(id)
         connection.cancel()
     }
 
@@ -254,7 +255,7 @@ final class LocalDatagramTransport: @unchecked Sendable {
         for connection in outgoing.values { connection.cancel() }
         for connection in replacements.values { connection.cancel() }
         incoming.stop()
-        outgoing.removeAll(); ready.removeAll(); inFlight.removeAll(); endpoints.removeAll()
+        outgoing.removeAll(); ready.removeAll(); inFlight = .init(); endpoints.removeAll()
         replacements.removeAll(); retryAfter.removeAll(); peerServiceNames.removeAll(); peerNonces.removeAll()
         paths.removeAll()
         sent = 0; received = 0
@@ -354,16 +355,17 @@ extension LocalDatagramTransport {
         -> Bool {
         // The native state may change before its queued callback updates ready.
         // Sending while waiting would let Network.framework retain old speech.
-        guard case .ready = connection.state,
-            inFlight[name, default: 0] + bytes.count <= 65_536, paths[ObjectIdentifier(connection)] != nil
+        let id = ObjectIdentifier(connection)
+        let parallel = outgoing[name] === connection ? replacements[name] : outgoing[name]
+        guard case .ready = connection.state, paths[id] != nil,
+              inFlight.reserve(bytes.count, on: id, alongside: parallel.map(ObjectIdentifier.init))
         else { return false }
-        paths[ObjectIdentifier(connection)]?.window.record(digest: digest, at: now)
-        inFlight[name, default: 0] += bytes.count
+        paths[id]?.window.record(digest: digest, at: now)
         let token = generation
         connection.send(content: bytes, completion: .contentProcessed { [weak self] error in
             guard let self, self.generation == token,
                   self.outgoing[name] === connection || self.replacements[name] === connection else { return }
-            self.inFlight[name] = max(0, self.inFlight[name, default: 0] - bytes.count)
+            self.inFlight.complete(bytes.count, on: id)
             if error != nil {
                 self.recordPathFailure(connection, name: name, keepingReplacement: false)
                 self.onAvailabilityChange?()
@@ -377,7 +379,6 @@ extension LocalDatagramTransport {
         guard case .ready = connection.state else { return }
         replacements[name] = nil
         let old = outgoing.updateValue(connection, forKey: name)
-        inFlight[name] = nil
         closePath(old)
         ready.insert(name)
     }

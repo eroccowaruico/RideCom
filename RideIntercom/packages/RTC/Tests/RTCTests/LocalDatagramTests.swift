@@ -4,6 +4,35 @@ import Network
 import Testing
 @testable import RTC
 
+@Test func pendingDatagramsKeepThePeerBudgetAcrossPathReplacement() {
+    let original = NSObject()
+    let replacement = NSObject()
+    let originalID = ObjectIdentifier(original)
+    let replacementID = ObjectIdentifier(replacement)
+    withExtendedLifetime((original, replacement)) {
+        var sends = LocalDatagramPendingSends()
+        let originalAccepted = sends.reserve(55_000, on: originalID, alongside: nil)
+        let candidateAccepted = sends.reserve(10_536, on: replacementID, alongside: originalID)
+        let exceedsSharedBudget = sends.reserve(1, on: originalID, alongside: replacementID)
+        #expect(originalAccepted)
+        #expect(candidateAccepted)
+        #expect(!exceedsSharedBudget)
+        #expect(sends.totalBytes == 65_536)
+
+        sends.retire(originalID)
+        #expect(sends.totalBytes == 10_536)
+        let promotedAccepted = sends.reserve(55_000, on: replacementID, alongside: nil)
+        #expect(promotedAccepted)
+        sends.complete(55_000, on: originalID)
+        let exceedsPromotedBudget = sends.reserve(1, on: replacementID, alongside: nil)
+        #expect(!exceedsPromotedBudget)
+        sends.complete(10_536, on: replacementID)
+        #expect(sends.totalBytes == 55_000)
+        let acceptedAfterCompletion = sends.reserve(10_536, on: replacementID, alongside: nil)
+        #expect(acceptedAfterCompletion)
+    }
+}
+
 private final class DatagramRecording: @unchecked Sendable {
     private let lock = NSLock()
     struct Packet {
