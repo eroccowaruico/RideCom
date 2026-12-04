@@ -680,3 +680,13 @@ AppとWidgetは1.0.0、Build 3318。署名とApp Groupの一致、Appleサイン
 ```
 
 AppとWidgetの署名、同じApp Group、本番Workerへの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。配布物の検査も通した。APNsはアプリ設定がproductionで、Archiveの開発署名はdevelopment。次回用Buildは3320。Organizerの一覧表示、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-cutoff-3319-standard/`。[含まれる修正と検証](Cloudflare検証.md#復旧済みの制御接続に前の待ち時間を持ち越さない)
+
+## 受信分離を検証した区切りで署名付きiOS Build 3323を作る
+
+2026-12-05 3:40 JST。共有main `dcd80daa` のiPhone版を、Xcode 27.2の共有 `RideIntercom` schemeで標準の当日フォルダへ直接Archiveした。App・Widgetは1.0.0、Build 3323、iOS実機用arm64。既存のArchive 96件を保った。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 3.40.xcarchive
+```
+
+AppとWidgetの署名、App・Widget・WebRTCの実行ファイルとdSYMのUUID、本番Workerへの接続先を照合した。配布物の検査も通した。次回用Buildは3324。Organizerの一覧表示、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-cutoff-3323-standard/`。[受信分離の検証](音声同一性と途切れの再現.md#受信分離の前後で追加遅延を実測する)
