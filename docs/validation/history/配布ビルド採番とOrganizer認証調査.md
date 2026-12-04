@@ -766,3 +766,9 @@ Apple Developmentの署名と同梱コード、Appleサインインの権限、�
 ```
 
 AppとWidgetの署名、通常の保存先、本番Workerへの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。WebRTCのUUIDはBuild 3354と一致。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。ArchiveのAPNs署名資格は開発用。Organizerの一覧表示とTestFlightへの送信は未確認。証跡は `.validation/service-status-recovery-3358/`。
+
+## 通常換算2,850コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-05 7:53 JST。共有main `083cb95e` の第一親3,311件、共通の次回用Build 3364を対象とした。起動時計測を共有して手元と共有先の一致を確認した。Build 3362の署名済みArchive以後の変更は音声試験、採番と文書。標準保存先と自動採番、定期作業の回帰を合わせて26試験が合格した。
+
+Archive@2850を開始した。既存のReleaseと署名設定で、標準保存先に直接生成してAppとWidgetの署名およびdSYMを照合する。Xcode@2955は共有設定と検証の入口の照合、小規模バグ@2850は対象の選択と回帰の確認を待つ。通常作業はこの3件を閉じてから再開する。
