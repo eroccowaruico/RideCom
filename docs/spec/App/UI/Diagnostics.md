@@ -277,7 +277,8 @@ ViewModelは、Internetの失敗理由と手動復帰・自動再試行の区分
 | Observed peers | `diagnosticsNetworkLocalObservedPeers`／`diagnosticsNetworkInternetObservedPeers` | Pathsと同じ報告から、最後に認証済みの受信を観測した相手を経路ごとに数える。経路が報告され、該当する相手がいなければ `0`。経路と相手のいずれも報告されなければ `Not measured`。Pathsの観測時刻と合わせて読む |
 | RTT / Send queue | 経路カード | ICE transport RTTをms、DataChannel送信待ちをBで表示する。未取得は `Not measured` |
 | Loss / Jitter | 経路カード | Lossを%・Jitterをmsで別々に表示する。未取得は各項目で `Not measured` |
-| Event drops | 経路カード | session / route / engine / transportのoverflowとexpired。ネットワーク損失率ではない |
+| Session event drops | 経路カードの上 | 診断の報告がある場合に、その通話のsessionのoverflowとexpiredを表示する |
+| Event drops | 経路カード | 経路の報告に含まれるroute・engine・transportの値からoverflowとexpiredを表示する。未取得は `Not measured`。どちらの行も回線の損失率とは異なる |
 | Peer authentication changes | `diagnosticsPeerAuthenticationChanges` | 経路カードとPathsの間に、選択中の通話で認証を観測した相手を並べる。相手ごとに `Authenticated`、`No longer authenticated`、`Authenticated again` の直近の状態と、端末で観測した時刻を `Observed` と表示する |
 | Direct group path / Relayed | `diagnosticsNetworkPaths` | 相手名、Local／Internetと経路種別、短縮peer IDの矢印、`Last received n s ago`を相手別の行に並べて表示する。矢印は最後の認証済み受信を送信元から自端末の順で示す。15秒を超えた観測は`Stale`。音声の受信・出力はRXで確認する |
 | Not measured / stale | 経路カードとPaths | 未取得、または15秒を超えたreport。古い数値を正常値として表示しない |
