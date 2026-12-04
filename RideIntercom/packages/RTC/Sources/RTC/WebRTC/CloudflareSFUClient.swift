@@ -304,7 +304,7 @@ private extension CloudflareRealtimeSignalingClient {
             var retry = 1
             while !Task.isCancelled {
                 guard let self else { return }
-                do { try await self.receiveSocket(request, id: id, generation: generation); return } catch {
+                do { try await receiveSocket(request, id: id, generation: generation, retry: &retry); return } catch {
                     guard !Task.isCancelled else { return }
                     if case Failure.deviceCredentialRejected = error {
                         guard let delay = await self.continuationRetryDelay(request, id: id, generation: generation)
@@ -323,7 +323,9 @@ private extension CloudflareRealtimeSignalingClient {
             }
         }
     }
-    func receiveSocket(_ request: WebRTCSignalingConnectRequest, id: String, generation: UUID) async throws {
+    private func receiveSocket(
+        _ request: WebRTCSignalingConnectRequest, id: String, generation: UUID, retry: inout Int
+    ) async throws {
         guard self.generation == generation else { return }
         let socket = session.webSocketTask(with: try socketUpgrade(request, id: id))
         socket.maximumMessageSize = 65536
@@ -351,6 +353,7 @@ private extension CloudflareRealtimeSignalingClient {
                 establishmentPeers.formIntersection(peers.map(\.id))
                 source.yield(.members(peers))
                 guard try await subscribe(request, id: id, generation: generation) else { return }
+                retry = 1
             } else if event.type == "appData", let sender = event.from,
                 peers.contains(where: { $0.id.rawValue == sender }),
                 let namespace = event.namespace, let encoded = event.payload,

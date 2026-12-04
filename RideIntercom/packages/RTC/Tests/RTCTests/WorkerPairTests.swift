@@ -204,6 +204,7 @@ struct WorkerPairTests {
         #expect(alice.answers == originalAnswers)
         #expect(alice.failures.isEmpty && bob.failures.isEmpty, "After renewal: A=\(alice.failures), B=\(bob.failures)")
         try await verifyRejoin(alice: alice, bob: bob, request: request("bob"))
+        try await verifyRejoin(alice: alice, bob: bob, request: request("bob"))
         await alice.client.disconnect(); await bob.client.disconnect()
         aliceListener.cancel(); bobListener.cancel()
         #expect(alice.failures.isEmpty && bob.failures.isEmpty, "After rejoin: A=\(alice.failures), B=\(bob.failures)")
@@ -234,23 +235,27 @@ struct WorkerPairTests {
     ) async throws {
         let originalAnswers = alice.answers
         let originalChannels = alice.channelIDs(from: "bob")
+        let nextBobAnswer = bob.answers + 1
         RejoinPullFailures.arm()
         await bob.client.disconnect()
         try await eventually { alice.members.isEmpty }
         await bob.join(request)
         // The rate limit, stale snapshot and transport failures each reopen signaling.
-        try await eventually(attempts: 480) {
+        try await eventually(attempts: 1_600) {
             let current = alice.channelIDs(from: "bob")
-            let rejoined = alice.members == ["bob"] && bob.members == ["alice"] && bob.answers == 2
+            let rejoined = alice.members == ["bob"] && bob.members == ["alice"] && bob.answers == nextBobAnswer
             return !alice.failures.isEmpty || (rejoined && !current.isEmpty && current != originalChannels)
         }
         try #require(alice.failures.isEmpty)
         #expect(RejoinPullFailures.injectedAll)
-        #expect(try #require(RejoinPullFailures.rateLimitWait) >= .seconds(2))
+        let rateLimitWait = try #require(RejoinPullFailures.rateLimitWait)
+        #expect(rateLimitWait >= .seconds(2))
+        #expect(rateLimitWait < .seconds(5), "A later outage must not inherit the previous outage's backoff")
         #expect(alice.answers == originalAnswers)
         // No new offer for the listener: server reused its existing receiving mid.
-        await bob.client.sendApplicationData(.init(namespace: "pair", payload: Data("after-rejoin".utf8)), to: nil)
-        try await eventually { alice.messages.contains("after-rejoin") }
+        let message = "after-rejoin-\(nextBobAnswer)"
+        await bob.client.sendApplicationData(.init(namespace: "pair", payload: Data(message.utf8)), to: nil)
+        try await eventually { alice.messages.contains(message) }
     }
 }
 
