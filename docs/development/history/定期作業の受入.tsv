@@ -191,3 +191,4 @@ Xcode	2915	完了	docs/development/history/バックログの優先順位と進�
 Archive	2820	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,820コミットの区切りで署名付きiOS Archiveを作る
 重要度	2920	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2920ビルドで本番の待ちと受話の着手順を照合する
 小規模バグ	2820	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2820コミットで制御接続の復旧後に再試行の待ちを戻す
+バックログ	2925	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2925ビルドで通話の復旧と受信分離の検証結果を照合する
