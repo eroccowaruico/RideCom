@@ -670,3 +670,13 @@ Organizerの一覧、TestFlightの送信・配布時の再署名、本番の通�
 AppとWidgetは1.0.0、Build 3318。署名とApp Groupの一致、Appleサインイン、本番Workerを照合した。APNsはアプリ設定がproductionで、Archiveの開発署名はdevelopment。App・Widget・WebRTCの実行ファイルとdSYMのUUIDは一致した。配布用の検査が通り、音声計測はDebugの試験に含まれることを生成物でも確認した。次回用Buildは3319。
 
 標準保存先への直接作成と署名の検証を確認し、Archive@2820を完了とする。Organizerの一覧、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-2820-standard/`。
+
+## 制御接続の修正を含む署名付きiOS Build 3319を作る
+
+2026-12-05 3:25 JST。共有main `9656fe73` のiPhone版を、Xcode 27.2の共有 `RideIntercom` schemeで標準の当日フォルダへ直接Archiveした。App・Widgetは1.0.0、Build 3319、iOS実機用arm64。既存のArchive 95件を保った。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 3.25.xcarchive
+```
+
+AppとWidgetの署名、同じApp Group、本番Workerへの接続先、App・Widget・WebRTCの実行ファイルとdSYMのUUIDを照合した。配布物の検査も通した。APNsはアプリ設定がproductionで、Archiveの開発署名はdevelopment。次回用Buildは3320。Organizerの一覧表示、TestFlightへの送信と配布時の再署名は未確認。控えは `.validation/archive-cutoff-3319-standard/`。[含まれる修正と検証](Cloudflare検証.md#復旧済みの制御接続に前の待ち時間を持ち越さない)
