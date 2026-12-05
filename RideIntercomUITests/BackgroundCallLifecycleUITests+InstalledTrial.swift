@@ -145,24 +145,21 @@ extension BackgroundCallLifecycleUITests {
         choice.tap()
     }
 
+    #if targetEnvironment(simulator)
     @MainActor
     @objc func testStartInvitedTrialGroupMuted() throws {
         try startInvitedTrialGroupMuted()
     }
 
-    #if targetEnvironment(simulator)
     @MainActor
     @objc func testStartInvitedTrialGroupMutedInAdvanced() throws {
         let pairedMode = ProcessInfo.processInfo.environment["RIDEINTERCOM_PAIRED_DIAGNOSTICS"]
         try startInvitedTrialGroupMuted(advancedFixture: true, pairedMode: pairedMode)
     }
-    #endif
-
     @MainActor
     private func startInvitedTrialGroupMuted(advancedFixture: Bool = false, pairedMode: String? = nil) throws {
         let app = XCUIApplication()
         let pairedReceiver = pairedMode == "1" || pairedMode == "late-join"
-        #if targetEnvironment(simulator)
         // The paired runner owns and removes this Simulator after checking that the call outlives the UI test.
         defer { if !pairedReceiver { app.terminate() } }
         let trialID = UUID()
@@ -174,31 +171,34 @@ extension BackgroundCallLifecycleUITests {
                 "RIDEINTERCOM_INTERFACE_FIXTURE": advancedFixture ? "advanced" : "standard"]
             app.launch()
         }
-        #else
-        let suppliedID = ProcessInfo.processInfo.environment["RIDEINTERCOM_INSTALLED_TRIAL_ID"]
-        try XCTSkipIf(suppliedID == nil, "No trial invitation was scheduled for this device run")
-        let trialID = try XCTUnwrap(suppliedID.flatMap(UUID.init(uuidString:)), "Invalid trial identifier")
-        app.activate()
-        #endif
-
-        let end = app.buttons.matching(
-            NSPredicate(format: "identifier IN %@", ["standardEndCallButton", "disconnectButton"])
-        ).firstMatch
-        let activeCallAccessory = app.buttons["callAccessoryOpenButton"].firstMatch
-        XCTAssertFalse(end.exists || activeCallAccessory.exists, "A call is already active")
+        let end = trialEndButton(in: app)
+        assertNoTrialCall(in: app, end: end)
         let groupName = pairedReceiver ? "Audio E2E" : "RideCom Trial " + trialID.uuidString.prefix(8)
         FileHandle.standardOutput.write(Data("RIDE_INSTALLED_INVITE_READY\n".utf8))
-        #if targetEnvironment(simulator)
         if !pairedReceiver {
             let invitation = try InvitationURLFixture.make(inviter: "trial-host-" + trialID.uuidString, name: groupName)
             XCUIDevice.shared.system.open(invitation)
         }
-        #endif
         waitForTrialCall(end)
+        XCTAssertEqual(end.identifier == "disconnectButton", advancedFixture,
+                       "The trial opened in a different interface")
+        confirmMutedTrial(in: app, end: end, groupName: groupName)
+        if pairedMode == "1" { try verifyPairedReceiveDiagnostics(in: app) }
+    }
+    #endif
+
+    @MainActor func trialEndButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier IN %@", ["standardEndCallButton", "disconnectButton"]))
+            .firstMatch
+    }
+
+    @MainActor func assertNoTrialCall(in app: XCUIApplication, end: XCUIElement) {
+        XCTAssertFalse(end.exists || app.buttons["callAccessoryOpenButton"].firstMatch.exists,
+                       "A call is already active")
+    }
+
+    @MainActor func confirmMutedTrial(in app: XCUIApplication, end: XCUIElement, groupName: String) {
         let advanced = end.identifier == "disconnectButton"
-        #if targetEnvironment(simulator)
-        XCTAssertEqual(advanced, advancedFixture, "The trial opened in a different interface")
-        #endif
         let title = advanced ? app.navigationBars[groupName].firstMatch : app.staticTexts[groupName].firstMatch
         XCTAssertTrue(title.exists, "The active call is not the selected trial")
         let mute = app.buttons[advanced ? "localMicrophoneMuteButton" : "standardMuteButton"].firstMatch
@@ -208,9 +208,6 @@ extension BackgroundCallLifecycleUITests {
         XCTAssertEqual(XCTWaiter.wait(for: [muted], timeout: 5), .completed, "The microphone did not become muted")
         XCTAssertTrue(end.exists, "The trial call is no longer active")
         FileHandle.standardOutput.write(Data("RIDE_INSTALLED_GROUP_CALL_MUTED\n".utf8))
-        #if targetEnvironment(simulator)
-        if pairedMode == "1" { try verifyPairedReceiveDiagnostics(in: app) }
-        #endif
     }
 
     @MainActor

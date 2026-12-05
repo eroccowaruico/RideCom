@@ -7,7 +7,10 @@ extension BackgroundCallLifecycleUITests {
         continueAfterFailure = false
         let app = XCUIApplication()
         defer { app.terminate() }
-        let groupName = try createTrialCall(in: app)
+        let groupName = "Transmit rehearsal " + UUID().uuidString.prefix(8)
+        let groupID = try createSavedTrialGroup(in: app, groupName: groupName)
+        app.buttons["standardGroup-" + groupID].firstMatch.tap()
+        allowTrialMicrophoneIfRequested()
         let mute = app.buttons["standardMuteButton"].firstMatch
         XCTAssertTrue(mute.waitForExistence(timeout: 10))
         if !mute.isSelected { mute.tap() }
@@ -21,7 +24,8 @@ extension BackgroundCallLifecycleUITests {
     }
 
     @MainActor
-    private func createTrialCall(in app: XCUIApplication) throws -> String {
+    func createSavedTrialGroup(in app: XCUIApplication, groupName: String) throws -> String {
+        app.resetAuthorizationStatus(for: .microphone)
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment = ["RIDEINTERCOM_LOCAL_TESTING": "1", "RIDEINTERCOM_ACCOUNT_FIXTURE": "signed-in",
                                  "RIDEINTERCOM_INTERFACE_FIXTURE": "standard"]
@@ -35,17 +39,34 @@ extension BackgroundCallLifecycleUITests {
         let field = app.textFields["savedUsersGroupNameField"]
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         let oldName = try XCTUnwrap(field.value as? String)
-        let groupName = "Transmit rehearsal " + UUID().uuidString.prefix(8)
         field.tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: oldName.count) + groupName)
         app.buttons["saveUserSelectionButton"].tap()
+        allowTrialMicrophoneIfRequested()
+        let initialEnd = app.buttons["standardEndCallButton"].firstMatch
+        if app.buttons["callAccessoryOpenButton"].firstMatch.exists { app.openCurrentCall() }
+        if initialEnd.exists {
+            initialEnd.tap()
+            app.alerts.buttons["standardConfirmEndCallButton"].firstMatch.tap()
+            XCTAssertTrue(initialEnd.waitForNonExistence(timeout: 5))
+        }
+        app.closeCallIfOpen()
+        XCTAssertTrue(groups.waitForExistence(timeout: 5))
+        groups.tap()
+        let prefix = "standardGroup-"
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                   prefix, groupName)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        return try XCTUnwrap(UUID(uuidString: String(row.identifier.dropFirst(prefix.count)))).uuidString
+    }
+
+    @MainActor
+    func allowTrialMicrophoneIfRequested() {
         let permission = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             .alerts["kTCCServiceMicrophone-alert"].firstMatch
         if permission.waitForExistence(timeout: 3) {
             permission.buttons["kTCCServiceMicrophone-allow-button"].firstMatch.tap()
         }
-        XCTAssertTrue(app.buttons["standardEndCallButton"].waitForExistence(timeout: 8))
-        return groupName
     }
 
     private enum TransmissionResult { case refused, interrupted, finished }

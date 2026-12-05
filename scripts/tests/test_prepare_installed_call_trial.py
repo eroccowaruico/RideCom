@@ -119,7 +119,7 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
             subprocess.CompletedProcess([], 0, b'', b''),
             subprocess.CompletedProcess([], 0, b'synthetic symbols', b''),
             subprocess.CompletedProcess([], 0, b'@objc RideIntercomUITests.BackgroundCallLifecycleUITests.'
-                                        b'testStartInvitedTrialGroupMuted() throws -> ()\n', b''),
+                                        b'testStartSavedTrialGroupMuted() throws -> ()\n', b''),
         ]
 
     @patch('scripts.prepare_installed_call_trial.subprocess.run')

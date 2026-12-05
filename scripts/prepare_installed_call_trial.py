@@ -18,7 +18,7 @@ RUNNER_ID = 'com.yowamushi-inc.RideIntercom.RideIntercomUITests.xctrunner'
 RUNNER_PATH = '__TESTROOT__/Debug-Validation-iphoneos/RideIntercomUITests-Runner.app'
 APP_PATH = '__TESTROOT__/Debug-Validation-iphoneos/RideIntercom.app'
 TEST_BUNDLE = '__TESTHOST__/PlugIns/RideIntercomUITests.xctest'
-SELECTOR = 'BackgroundCallLifecycleUITests/testStartInvitedTrialGroupMuted'
+SELECTOR = 'BackgroundCallLifecycleUITests/testStartSavedTrialGroupMuted'
 STATUS_SELECTOR = 'BackgroundCallLifecycleUITests/testCheckInstalledInternetService'
 
 
