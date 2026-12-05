@@ -29,11 +29,19 @@ extension IntercomViewModel {
         inputFrameDelivery = delivery
         let pipeline = audioPipeline
         let recording = audioCheckRecording
+        #if os(iOS) && targetEnvironment(simulator) && DEBUG && RIDEINTERCOM_VALIDATION
+        let substitutesTrialInput = recording == nil && TrialTransmissionDeadline.usesSyntheticInput
+        #endif
         pipeline.setInputMuted(effectiveInputMuted || (recording == nil && !isCallMediaStarted))
         audioInputCapture.setRuntimeEventHandler { [weak self] event in
             if case .inputFrame(let frame) = event {
                 guard delivery.isActive else { return }
-                guard let accepted = recording == nil ? frame : recording?.acceptInput(frame) else { return }
+                #if os(iOS) && targetEnvironment(simulator) && DEBUG && RIDEINTERCOM_VALIDATION
+                let input = substitutesTrialInput ? TrialTransmissionDeadline.syntheticInput(replacing: frame) : frame
+                #else
+                let input = frame
+                #endif
+                guard let accepted = recording == nil ? input : recording?.acceptInput(input) else { return }
                 pipeline.processMicrophoneFrame(accepted, shouldProcess: { delivery.isActive })
                 delivery.yield(accepted)
                 return

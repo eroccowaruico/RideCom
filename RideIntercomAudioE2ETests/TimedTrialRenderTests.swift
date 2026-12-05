@@ -2,10 +2,72 @@
 import AVFAudio
 import Darwin
 import Foundation
+import RTC
 import XCTest
 @testable import RideIntercom
 
 extension AudioE2ETests {
+    @MainActor
+    func verifyStandaloneTrialSender(
+        _ model: IntercomViewModel, probe: RenderedAudioProbe, invitation: URL, directory: URL
+    ) async throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let invitationFile = directory.appendingPathComponent("receiver-invitation.url")
+        try Data(invitation.absoluteString.utf8).write(to: invitationFile, options: .atomic)
+        try model.acceptInviteURL(invitation)
+        let call = model.currentCallReference
+        XCTAssertTrue(model.setCallMuted(true, for: call))
+        try await waitUntil(seconds: 100, description: "Authenticated standalone trial sender",
+                            status: { model.routeLabel }, condition: {
+            model.availableCallRoutes == [.multipeer] && model.authenticatedPeerIDs.count == 1
+                && model.isCallMediaStarted && model.isAudioReady
+        })
+        probe.reset(recordsRenderClock: true)
+        try Data().write(to: directory.appendingPathComponent("receive-ready"), options: .atomic)
+        let cutoffFile = directory.appendingPathComponent("runner-cutoff.json")
+        try await waitUntil(seconds: 40, description: "Independent runner stopped",
+                            status: { "Waiting for driver" },
+                            condition: { FileManager.default.fileExists(atPath: cutoffFile.path) })
+        let marker = try JSONDecoder().decode(TrialRunnerCutoff.self, from: Data(contentsOf: cutoffFile))
+        try await Task.sleep(for: .seconds(max(0, marker.unmutedAt + 8 - Date().timeIntervalSince1970)))
+        XCTAssertEqual(model.currentCallReference, call)
+        XCTAssertEqual(model.authenticatedPeerIDs.count, 1)
+        XCTAssertTrue(model.isMuted && model.isCallMediaStarted && model.isAudioReady)
+        try verifyRunnerLossOutput(probe, marker: marker)
+    }
+
+    private func verifyRunnerLossOutput(_ probe: RenderedAudioProbe, marker: TrialRunnerCutoff) throws {
+        let recorded = probe.finishTimedRecording()
+        let first = try XCTUnwrap(recorded.firstHostTime)
+        let last = try XCTUnwrap(recorded.blocks?.last)
+        let rendered = recorded.audio
+        let outputStart = Date().timeIntervalSince1970 - AVAudioTime.seconds(forHostTime: mach_absolute_time()) + first
+        let endByClock = last.hostTime + Double(last.frameCount) / rendered.rate
+        XCTAssertLessThan(abs(endByClock - first - Double(rendered.samples.count) / rendered.rate), 0.05)
+        XCTAssertEqual(rendered.invalid, 0)
+        XCTAssertLessThan(marker.stoppedAt + 0.75, marker.unmutedAt + 5)
+        func interval(_ begin: Double, _ end: Double) throws -> [Float] {
+            let start = Int(((begin - outputStart) * rendered.rate).rounded())
+            let stop = Int(((end - outputStart) * rendered.rate).rounded())
+            try XCTUnwrap(start >= 0 && stop > start && stop <= rendered.samples.count ? true : nil)
+            return Array(rendered.samples[start..<stop])
+        }
+        func tone(_ begin: Double, _ end: Double) throws -> Double {
+            let samples = try interval(begin, end)
+            return try XCTUnwrap(ToneIntegrity.measure(samples: samples, rate: rendered.rate, frequencies: [600])
+                .amplitudes.first)
+        }
+        let before = try tone(marker.unmutedAt + 0.6, marker.unmutedAt + 1.1)
+        let after = try tone(marker.stoppedAt + 0.25, marker.stoppedAt + 0.75)
+        let latePeak = try XCTUnwrap(interval(marker.unmutedAt + 6, marker.unmutedAt + 7.5).map(abs).max())
+        XCTAssertGreaterThan(before, 0.012)
+        XCTAssertGreaterThan(after, 0.012)
+        XCTAssertLessThanOrEqual(latePeak, 0.003)
+        try addAudioE2EJSONAttachment(["beforeRunnerStop": before, "afterRunnerStop": after, "latePeak": latePeak],
+                                    name: "timed-trial-runner-loss")
+    }
+
     @MainActor
     func verifyTimedTrial(_ pair: AudioE2EPair) async throws {
         let endpoint = pair.endpoint
@@ -67,5 +129,10 @@ extension AudioE2ETests {
         XCTAssertLessThanOrEqual(latePeak, 0.003, "Expected silence after the send window and render allowance")
         return ["receivedToneHz": expected, "activeToneAmplitudes": levels.map { $0.first ?? 0 }, "latePeak": latePeak]
     }
+}
+
+private struct TrialRunnerCutoff: Decodable {
+    let unmutedAt: Double
+    let stoppedAt: Double
 }
 #endif

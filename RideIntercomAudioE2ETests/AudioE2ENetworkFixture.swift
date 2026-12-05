@@ -238,7 +238,7 @@ struct AudioE2ECallStorage {
         let token = try GroupInviteToken.make(
             authority: DirectInvitationAuthority(keychain: keychain, namespace: namespace + ".Inviter"),
             signer: DeviceIdentitySigner(memberID: "fixture-owner", key: P256.Signing.PrivateKey()),
-            credential: .init(groupID: run.groupID, secret: run.groupSecret), groupName: "Audio E2E",
+            credential: .init(groupID: run.groupID, secret: run.groupSecret), groupName: run.groupName,
             inviterMemberID: "fixture-owner")
         return try GroupInviteTokenCodec.joinURL(for: token)
     }

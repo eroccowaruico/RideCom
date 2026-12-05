@@ -2,6 +2,9 @@
 import CallControl
 import Foundation
 import Synchronization
+#if targetEnvironment(simulator)
+import AudioCore
+#endif
 
 @MainActor
 enum TrialTransmissionDeadline {
@@ -32,6 +35,12 @@ enum TrialTransmissionDeadline {
         let clock = ContinuousClock()
         let expires = clock.now.advanced(by: .seconds(5))
         window.withLock { $0 = Window(reference: reference, expires: expires) }
+        #if targetEnvironment(simulator)
+        if usesSyntheticInput {
+            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("trial-transmission-start.txt")
+            try? String(Date().timeIntervalSince1970).write(to: marker, atomically: true, encoding: .utf8)
+        }
+        #endif
         pending?.cancel()
         pending = Task { @MainActor [weak model] in
             do { try await clock.sleep(until: expires) } catch { return }
@@ -58,5 +67,21 @@ enum TrialTransmissionDeadline {
             }
         }
     }
+
+    #if targetEnvironment(simulator)
+    static let usesSyntheticInput = isEnabled && requestedGroup.flatMap(UUID.init(uuidString:)) != nil
+        && ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_SYNTHETIC_INPUT"] == "1"
+
+    nonisolated static func syntheticInput(replacing frame: PCMFrame) -> PCMFrame {
+        var signal = frame
+        let phase = frame.capturedAt.truncatingRemainder(dividingBy: 1)
+        let channels = frame.format.channelCount
+        let rate = frame.format.sampleRate
+        signal.samples = frame.samples.indices.map { index in
+            Float(0.15 * sin(2 * .pi * 600 * (phase + Double(index / channels) / rate)))
+        }
+        return signal
+    }
+    #endif
 }
 #endif

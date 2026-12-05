@@ -171,6 +171,7 @@ struct AudioE2ENetworkRun {
     let waitsForInternet: Bool
     let standaloneReceiver: Bool
     let standaloneDiagnostics: Bool
+    let observesStandaloneTrialSender: Bool
     let startsBeforeInternet: Bool
     let waitsForLateParticipant: Bool
     let movesToBackground: Bool
@@ -218,7 +219,7 @@ struct AudioE2ENetworkRun {
     }
 
     var groupName: String {
-        deadlineTrial ? "RideCom Trial " + groupID.uuidString.prefix(8) : "Audio E2E"
+        deadlineTrial || observesStandaloneTrialSender ? "RideCom Trial " + groupID.uuidString.prefix(8) : "Audio E2E"
     }
 
     static func deadlineTone(for role: String) -> Double { role == "a" ? 600 : 1100 }
@@ -252,6 +253,7 @@ struct AudioE2ENetworkRun {
         waitsForInternet = env["AUDIO_E2E_UNANSWERED_INTERNET"] == "1"
         standaloneReceiver = env["AUDIO_E2E_STANDALONE_RECEIVER"] == "1"
         standaloneDiagnostics = env["AUDIO_E2E_STANDALONE_DIAGNOSTICS"] == "1"
+        observesStandaloneTrialSender = env["AUDIO_E2E_STANDALONE_TRIAL_SENDER"] == "1"
         startsBeforeInternet = env["AUDIO_E2E_DELAY_INTERNET"] == "1"
         waitsForLateParticipant = env["AUDIO_E2E_WAIT_FOR_LATE_PARTICIPANT"] == "1"
         movesToBackground = env["AUDIO_E2E_BACKGROUND_AFTER_START"] == "1"
@@ -272,6 +274,7 @@ struct AudioE2ENetworkRun {
         XCTAssertTrue((0...300).contains(mutedWait))
         XCTAssertFalse(startsFromSavedGroup && startsFromSavedContact)
         if standaloneDiagnostics { XCTAssertTrue(standaloneReceiver) }
+        XCTAssertFalse(observesStandaloneTrialSender && (!standaloneReceiver || standaloneDiagnostics))
         if standaloneReceiver {
             XCTAssertTrue(role == "b" && transport == "local" && !waitsForLateParticipant && !movesToBackground
                 && !recovery && !checksBackgroundMute && !checksBackgroundSilence && mutedWait == 0)

@@ -30,10 +30,15 @@ extension BackgroundCallLifecycleUITests {
     @MainActor
     private func startTransmissionForRunnerLoss() throws {
         let app = XCUIApplication()
-        let groupName = "Transmit deadline rehearsal"
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        let groupID = try saveTrialGroup(in: app, groupName: groupName)
-        app.buttons["standardGroup-" + groupID].firstMatch.tap()
+        let groupName: String
+        if let groupID = ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_RUNNER_GROUP"].flatMap(UUID.init) {
+            groupName = "RideCom Trial " + groupID.uuidString.prefix(8)
+        } else {
+            groupName = "Transmit deadline rehearsal"
+            let groupID = try saveTrialGroup(in: app, groupName: groupName)
+            app.buttons["standardGroup-" + groupID].firstMatch.tap()
+        }
         let mute = app.buttons["standardMuteButton"].firstMatch
         XCTAssertTrue(mute.waitForExistence(timeout: 10))
         if !mute.isSelected { mute.tap() }

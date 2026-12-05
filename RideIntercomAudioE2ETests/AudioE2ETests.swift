@@ -169,6 +169,13 @@ final class AudioE2ETests: XCTestCase {
         FileHandle.standardOutput.write(Data("AUDIO_E2E_NATIVE_READY\n".utf8))
         let invitation = run.startsFromSavedContact || run.startsFromSavedGroup
             ? nil : try storage.makeInvitation(for: run)
+        #if os(iOS)
+        if run.observesStandaloneTrialSender {
+            try await verifyStandaloneTrialSender(viewModel, probe: audio.probe, invitation: XCTUnwrap(invitation),
+                                                  directory: storage.directory)
+            return
+        }
+        #endif
         if run.standaloneReceiver {
             try await sendToStandaloneReceiver(
                 viewModel: viewModel, invitation: XCTUnwrap(invitation), directory: storage.directory,

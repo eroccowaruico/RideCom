@@ -1,6 +1,7 @@
 """Verify that an isolated trial returns to mute after losing its XCTest runner."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import plistlib
@@ -16,6 +17,14 @@ from typing import TypedDict, TypeVar
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.audio_e2e import (
+    DUPLEX_TEST,
+    build_audio_host,
+    configure_test_run,
+    scenarios,
+)
+from scripts.diagnostics_audio_e2e import check_endpoint, start_endpoint
+from scripts.diagnostics_audio_e2e import wait_for as wait_for_test_log
 from scripts.group_invitation_simulator_e2e import boot
 from scripts.notification_response_e2e import BUNDLE, checked_step, terminate
 from scripts.prepare_installed_call_trial import RUNNER_ID
@@ -66,7 +75,7 @@ def wait_for(read: Callable[[], T | None], timeout: float, message: str) -> T:
     raise RuntimeError(message)
 
 
-def prepare_test(runner: Runner, device: str, stack: ExitStack) -> Path:
+def prepare_test(runner: Runner, device: str, stack: ExitStack, group: str | None = None) -> Path:
     destination = 'platform=iOS Simulator,id=' + device
     settings = xcode_build_settings(ROOT, SCHEME, destination, scheme_configuration(ROOT, SCHEME))
     namespace = settings['RIDEINTERCOM_STORAGE_NAMESPACE']
@@ -81,6 +90,8 @@ def prepare_test(runner: Runner, device: str, stack: ExitStack) -> Path:
     target = next(t for config in data['TestConfigurations'] for t in config['TestTargets']
                   if t['BlueprintName'] == 'RideIntercomUITests')
     target.setdefault('EnvironmentVariables', {})['RIDEINTERCOM_TRIAL_RUNNER_LOSS'] = '1'
+    if group is not None:
+        target['EnvironmentVariables']['RIDEINTERCOM_TRIAL_RUNNER_GROUP'] = group
     plan = source.parent / ('trial-runner-loss-' + uuid4().hex + '.xctestrun')
     with plan.open('xb') as output:
         plistlib.dump(data, output)
@@ -93,12 +104,19 @@ def prepare_test(runner: Runner, device: str, stack: ExitStack) -> Path:
     return plan
 
 
-def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStack) -> None:
-    checked_step(runner, 'container', ['xcrun', 'simctl', 'get_app_container', device, BUNDLE, 'data'])
-    container = Path((runner.out / 'container.log').read_text().strip()).resolve()
+def app_temporary_directory(device: str) -> Path:
+    result = subprocess.run(['xcrun', 'simctl', 'get_app_container', device, BUNDLE, 'data'],
+                            check=True, capture_output=True, timeout=20)
+    container = Path(os.fsdecode(result.stdout).strip()).resolve(strict=True)
     if device.casefold() not in {part.casefold() for part in container.parts}:
         raise RuntimeError('The observation is outside the owned Simulator')
-    observation = container / 'tmp/background-call-standard-open.json'
+    return container / 'tmp'
+
+
+def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStack,
+                        paired: tuple[str, Path] | None = None) -> None:
+    temporary = app_temporary_directory(device)
+    observation = temporary / 'background-call-standard-open.json'
     env = os.environ | {
         'SIMCTL_CHILD_RIDEINTERCOM_LOCAL_TESTING': '1',
         'SIMCTL_CHILD_RIDEINTERCOM_ACCOUNT_FIXTURE': 'signed-in',
@@ -106,11 +124,18 @@ def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStac
         'SIMCTL_CHILD_RIDEINTERCOM_BACKGROUND_OBSERVATION': '1',
         'SIMCTL_CHILD_RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE': '1',
     }
+    if paired is not None:
+        group, control = paired
+        env['SIMCTL_CHILD_RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE'] = group
+        env['SIMCTL_CHILD_RIDEINTERCOM_TRIAL_SYNTHETIC_INPUT'] = '1'
+        env['SIMCTL_CHILD_RIDEINTERCOM_BACKGROUND_GROUP_INVITATION'] = (control / 'receiver-invitation.url').read_text()
     if not runner.run('app-launch', ['xcrun', 'simctl', 'launch', device, BUNDLE,
                       '-AppleLanguages', '(en)', '-AppleLocale', 'en_US'], env=env, timeout=30):
         raise RuntimeError('Could not launch the independent App')
     log = runner.out / 'runner.log'
     output = stack.enter_context(log.open('wb'))
+    if paired is not None:
+        wait_for(lambda: (control / 'receive-ready').exists() or None, 35, 'The peer never authenticated')
     command = ['xcodebuild', 'test-without-building', '-xctestrun', str(plan),
                '-destination', 'platform=iOS Simulator,id=' + device, '-parallel-testing-enabled', 'NO',
                '-only-testing:' + TEST]
@@ -135,8 +160,16 @@ def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStac
     before = wait_for(live_observation, 4, 'The App did not report that the trial was unmuted')
     if before['testRunnerPresent']:
         raise RuntimeError('The observed App process must be independent of XCTest')
+    if paired is not None:
+        unmuted_at = float((temporary / 'trial-transmission-start.txt').read_text())
+        time.sleep(max(0, unmuted_at + 1.8 - time.time()))
     killed_at = time.time()
     checked_step(runner, 'terminate-runner', ['xcrun', 'simctl', 'terminate', device, RUNNER_ID])
+    if paired is not None:
+        cutoff = control / 'runner-cutoff.json'
+        pending = cutoff.with_suffix('.tmp')
+        pending.write_text(json.dumps({'unmutedAt': unmuted_at, 'stoppedAt': time.time()}))
+        pending.replace(cutoff)
 
     def later_observation() -> list[CallSample] | None:
         samples = records()
@@ -162,7 +195,36 @@ def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStac
     runner.record('independent-mute-deadline', [], 'passed', 0, time.monotonic())
 
 
+def verify_paired_render(runner: Runner, sender: str, receiver: str, stack: ExitStack) -> None:
+    group = str(uuid4())
+    destination = 'platform=iOS Simulator,id=' + receiver
+    settings, source = build_audio_host(runner, 'ios', destination, 'Debug')
+    environment = {'AUDIO_E2E_RUN': group, 'AUDIO_E2E_ROLE': 'b', 'AUDIO_E2E_TRANSPORT': 'local',
+                   'AUDIO_E2E_STANDALONE_RECEIVER': '1', 'AUDIO_E2E_STANDALONE_TRIAL_SENDER': '1',
+                   'AUDIO_E2E_SCENARIOS': json.dumps(scenarios('smoke', 8))}
+    receiver_plan = configure_test_run(source, 'trial-runner-receive-' + group, 'ios',
+                                       settings['RIDEINTERCOM_STORAGE_NAMESPACE'], environment)
+    stack.callback(receiver_plan.unlink, missing_ok=True)
+    if not runner.check_test_host('receiver-host', receiver_plan, settings['RIDEINTERCOM_STORAGE_NAMESPACE']):
+        raise RuntimeError('The receiver must use the isolated validation host')
+    sender_plan = prepare_test(runner, sender, stack, group)
+    checked_step(runner, 'install-receiver', ['xcrun', 'simctl', 'install', receiver,
+                 str(Path(settings['TARGET_BUILD_DIR']) / settings['FULL_PRODUCT_NAME'])])
+    checked_step(runner, 'receiver-microphone', ['xcrun', 'simctl', 'privacy', receiver, 'grant', 'microphone', BUNDLE])
+    selector = 'RideIntercomAudioE2ETests/' + DUPLEX_TEST
+    process = start_endpoint(runner, stack, 'receiver', receiver_plan, receiver, selector)
+    wait_for_test_log(runner.out / 'receiver.log', 'AUDIO_E2E_NATIVE_READY', process)
+    control = app_temporary_directory(receiver) / f'RideIntercom.AudioE2E.{group}.b'
+    wait_for(lambda: (control / 'receiver-invitation.url').exists() or None, 60, 'The peer never prepared its invite')
+    observe_runner_loss(runner, sender, sender_plan, stack, (group, control))
+    check_endpoint(runner, 'receiver', process, Path(settings['BUILD_DIR']), selector)
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--paired-render', action='store_true',
+                        help='Also verify the remote native render before and after the sender runner stops.')
+    options = parser.parse_args()
     os.chdir(ROOT)
     os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
     validation = ROOT / '.validation'
@@ -182,8 +244,18 @@ def main() -> int:
             audio = SimulatorAudioPin(device)
             stack.callback(audio.restore)
             audio.pin()
-            plan = prepare_test(runner, device, stack)
-            observe_runner_loss(runner, device, plan, stack)
+            if options.paired_render:
+                receiver_lease = SimulatorLease(
+                    runner, resources / 'trial-runner-loss-receiver.json', stage='trial-runner-loss-receiver')
+                stack.callback(receiver_lease.cleanup, 'receiver-final')
+                receiver = boot(runner, receiver_lease, 'receiver', runtime, device_type)
+                receiver_audio = SimulatorAudioPin(receiver)
+                stack.callback(receiver_audio.restore)
+                receiver_audio.pin()
+                verify_paired_render(runner, device, receiver, stack)
+            else:
+                plan = prepare_test(runner, device, stack)
+                observe_runner_loss(runner, device, plan, stack)
     except (OSError, RuntimeError, ValueError, KeyError, StopIteration, subprocess.SubprocessError) as error:
         runner.record('trial-transmission-run', [], 'failed', 1, time.monotonic(), type(error).__name__)
     record_unchanged_inputs(runner)
