@@ -195,7 +195,8 @@ export class SignalingRoom implements DurableObject {
             } catch (error) {
                 if (member) {
                     const rejected = error instanceof SfuFailure && (error.reason === 'authorization_rejected'
-                        || error.reason === 'resource_unavailable' || error.reason === 'http_error')
+                        || error.reason === 'resource_unavailable'
+                        || (error.reason === 'http_error' && error.httpStatus !== 502 && error.httpStatus !== 504))
                     if (stage === 'persist_member' || rejected) member.allocationPending = false
                     member.expiresAt = 0
                     await this.state.storage.put(`member:${member.sessionId}`, member)
@@ -332,8 +333,10 @@ export class SignalingRoom implements DurableObject {
         const ice = await this.turn.get(member.id)
         if (ice) await this.turn.prepareRevocation(ice)
         if (!this.usesConfiguredSFU(member)) throw new Error('sfu-configuration')
+        let sessionFound = false
         try {
             const status = await sfu(this.env, `/sessions/${member.sessionId}`, undefined, 'GET')
+            sessionFound = true
             const known = responseChannels(status).filter(hasChannelID).filter(c => c.status !== 'inactive').map(c => c.id)
             await this.closeChannels(member.sessionId, [...new Set([...member.channels, ...known])])
             // A timed-out allocation can complete after a status read. Keep its
@@ -341,6 +344,7 @@ export class SignalingRoom implements DurableObject {
             if (member.allocationPending) throw new Error('pending-allocation')
         } catch (error) {
             if (!(error instanceof SfuFailure && error.reason === 'resource_unavailable')) throw error
+            if (member.allocationPending && sessionFound) throw error
         }
         if (ice) await this.turn.remove(ice)
         await this.state.storage.delete(`member:${member.sessionId}`)

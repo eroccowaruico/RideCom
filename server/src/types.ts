@@ -79,7 +79,7 @@ export function sfuConfigured(env: Env): boolean {
 }
 export class SfuFailure extends Error {
     constructor(readonly reason: 'authorization_rejected' | 'resource_unavailable' | 'http_error'
-        | 'timeout' | 'no_response' | 'unexpected_response') {
+        | 'timeout' | 'no_response' | 'unexpected_response', readonly httpStatus?: number) {
         super('upstream')
     }
 }
@@ -98,7 +98,7 @@ export async function sfu(env: Env, path: string, body?: unknown, method = 'POST
     }
     if (response.status === 404 || response.status === 410) throw new SfuFailure('resource_unavailable')
     if (response.status === 401 || response.status === 403) throw new SfuFailure('authorization_rejected')
-    if (!response.ok) throw new SfuFailure('http_error')
+    if (!response.ok) throw new SfuFailure('http_error', response.status)
     const data: unknown = await response.json().catch(() => {
         throw new SfuFailure('unexpected_response')
     })

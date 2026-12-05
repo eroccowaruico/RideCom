@@ -1234,42 +1234,47 @@ test('a failed SFU setup keeps its account slot until the room alarm completes c
     } finally { provider.establishFails = false; await runtime.dispose(); }
 });
 
-test('a lost initial SFU answer keeps the slot while its late channel is recovered', async () => {
-    const runtime = await makeRuntime(options, { appleKeys: [publicKey], adjustableClock: true });
-    try {
-        const one = await enrolled(runtime), two = await enrolled(runtime);
-        const join = (target, device) => call(runtime, `/api/rooms/${target}/join`, { participantId: device.deviceID, offer }, device.accessToken);
-        const otherRoom = 'b'.repeat(64);
-        const rooms = await runtime.getDurableObjectNamespace('SIGNALING_ROOM');
-        const runAlarm = () => rooms.getByName(room).fetch('https://fixture.test/run-room-alarm', { method: 'POST' });
-        provider.onEstablish = () => new Promise(resolve => setTimeout(resolve, 8250));
-        provider.onSessionStatus = () => Response.json({ dataChannels: [] });
-        const failed = await join(room, one);
-        assert.equal(failed.status, 502);
-        assert.deepEqual(await failed.json(), { error: 'SFU operation failed', stage: 'establish_data_channel' });
-        delete provider.onEstablish;
+for (const [outcome, gatewayStatus] of [['transport timeout'], ['invalid gateway response', 502], ['gateway timeout', 504]]) {
+    test(`an initial SFU ${outcome} keeps the slot while its late channel is recovered`, async () => {
+        const runtime = await makeRuntime(options, { appleKeys: [publicKey], adjustableClock: true });
+        try {
+            const one = await enrolled(runtime), two = await enrolled(runtime);
+            const join = (target, device) => call(runtime, `/api/rooms/${target}/join`, { participantId: device.deviceID, offer }, device.accessToken);
+            const otherRoom = 'b'.repeat(64);
+            const rooms = await runtime.getDurableObjectNamespace('SIGNALING_ROOM');
+            const runAlarm = () => rooms.getByName(room).fetch('https://fixture.test/run-room-alarm', { method: 'POST' });
+            provider.onEstablish = gatewayStatus ? () => Response.json({}, { status: gatewayStatus })
+                : () => new Promise(resolve => setTimeout(resolve, 8250));
+            provider.onSessionStatus = () => Response.json({ dataChannels: [] });
+            const failed = await join(room, one);
+            assert.equal(failed.status, 502);
+            assert.deepEqual(await failed.json(), { error: 'SFU operation failed', stage: 'establish_data_channel' });
+            delete provider.onEstablish;
 
-        assert.equal((await runAlarm()).status, 204);
-        assert.equal((await join(otherRoom, two)).status, 409, 'An empty snapshot does not resolve the lost answer');
+            assert.equal((await runAlarm()).status, 204);
+            assert.equal((await join(otherRoom, two)).status, 409, 'An empty snapshot does not resolve the lost answer');
 
-        provider.onSessionStatus = () => Response.json({ dataChannels: [{ id: 27, status: 'initializing' }] });
-        const beforeCleanup = provider.requests.length;
-        assert.equal((await runAlarm()).status, 204);
-        assert.ok(provider.requests.slice(beforeCleanup).some(request => request.url.endsWith('/datachannels/close')
-            && request.body.dataChannels.some(channel => channel.id === 27)));
-        assert.equal((await join(otherRoom, two)).status, 409, 'Keep the reservation while the uncertain session exists');
+            provider.onSessionStatus = () => Response.json({ dataChannels: [{ id: 27, status: 'initializing' }] });
+            provider.onCloseChannels = () => Response.json({}, { status: 404 });
+            const beforeCleanup = provider.requests.length;
+            assert.equal((await runAlarm()).status, 204);
+            assert.ok(provider.requests.slice(beforeCleanup).some(request => request.url.endsWith('/datachannels/close')
+                && request.body.dataChannels.some(channel => channel.id === 27)));
+            assert.equal((await join(otherRoom, two)).status, 409, 'A channel close rejection does not confirm that the session is gone');
 
-        provider.upstreamGone = true;
-        assert.equal((await runAlarm()).status, 204);
-        provider.upstreamGone = false;
-        assert.equal((await join(otherRoom, two)).status, 200);
-    } finally {
-        delete provider.onEstablish;
-        delete provider.onSessionStatus;
-        provider.upstreamGone = false;
-        await runtime.dispose();
-    }
-});
+            provider.upstreamGone = true;
+            assert.equal((await runAlarm()).status, 204);
+            provider.upstreamGone = false;
+            assert.equal((await join(otherRoom, two)).status, 200);
+        } finally {
+            delete provider.onEstablish;
+            delete provider.onSessionStatus;
+            delete provider.onCloseChannels;
+            provider.upstreamGone = false;
+            await runtime.dispose();
+        }
+    });
+}
 
 
 test('account deletion removes every device of only the authenticated account and retries safely', async () => {
