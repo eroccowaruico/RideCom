@@ -1173,4 +1173,8 @@ RTC側は入室のHTTP 502から既知の4工程を読み取る。未知の値�
 
 2026-12-06。入室のセッション作成がHTTP 502になった場合、認証拒否などのHTTP応答と、タイムアウトなどでHTTP応答を得られなかった場合を固定の値で区別する。既存のステータス、回収手順、診断画面の構成は変えず、Macの試験マーカーで確認できるようにした。
 
-ローカルWorkerの162件、RTCの対象12件、Macの6件が合格した。含まれる条件は、認証拒否、存在しない資源、セッションを確認できない成功応答、要求のタイムアウトなど。署名済みMac Debug Build 3496を標準の共有スキームから作った。本番試験は配備を照合してから行う。控えは `.validation/20261206-022344-444848/`、`.validation/sfu-create-rtc.bqsJDS/` と `.validation/mac-sfu-create-live.lnJ373/`。
+ローカルWorkerの162件、RTCの対象12件、Macの6件が合格した。含まれる条件は、認証拒否、存在しない資源、セッションを確認できない成功応答、要求のタイムアウトなど。署名済みMac Debug Build 3496を標準の共有スキームから作った。控えは `.validation/20261206-022344-444848/`、`.validation/sfu-create-rtc.bqsJDS/` と `.validation/mac-sfu-create-live.lnJ373/`。
+
+02:29 JSTに、`bc981092` のWorkerが本番の全トラフィックを処理していることをCloudflareの稼働配置とビルド記録で照合した。Mac Debug Build 3496の単独入室では、起動後1.05秒でミュート開始、7.85秒で `join502.createSession.authorization_rejected`、91.14秒で終了を観測した。SFUのセッション作成APIはHTTP 401または403を返し、DataChannelの確立には進まなかった。401と403のどちらだったかは収集していない。終了後、Macの資格照会用プロセスを復帰させた。iPhoneは操作していない。[SFUの接続API](https://developers.cloudflare.com/realtime/sfu/api/)・[SFUのエラー分類](https://developers.cloudflare.com/realtime/sfu/observability/error-codes/#request-errors)
+
+本番Workerの `CLOUDFLARE_SFU_APP_ID` が指すSFU Appの存在と、`CLOUDFLARE_SFU_APP_SECRET` のSecret登録を確認した。どちらの設定照会APIからもSecretの値を取得できず、組み合わせが正しいかは確認できなかった。次は本番Workerに対応するSecretを設定し、同じ単独入室で認証拒否の解消を確かめてから、二者接続と双方向音声を確認する。[SFU App詳細API](https://developers.cloudflare.com/api/resources/calls/subresources/sfu/methods/get/)
