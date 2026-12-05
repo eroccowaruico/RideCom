@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from typing import BinaryIO
 from unittest.mock import Mock, patch
 from uuid import UUID
 
@@ -37,6 +38,64 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         self.source.write_bytes(plistlib.dumps({'TestConfigurations': [
             {'IsEnabled': True, 'TestTargets': [{'BlueprintName': 'RideIntercomTests'}, self.target]},
         ]}))
+
+    @patch.object(installed_trial, 'subprocess')
+    @patch.object(installed_trial, 'hardware_udid', return_value='test-device')
+    @patch.object(installed_trial, 'installed_apps')
+    def test_internet_status_stops_before_xcode_if_build_differs(
+        self, apps: Mock, _udid: Mock, commands: Mock
+    ) -> None:
+        apps.return_value = {installed_trial.APP_ID: {'bundleVersion': '3374'}, installed_trial.RUNNER_ID: {}}
+        log = self.destination.with_suffix('.log')
+        with patch('builtins.print') as output:
+            self.assertEqual(installed_trial.run_internet_status(self.destination, 'device', '2937', log), 2)
+        self.assertEqual(json.loads(output.call_args.args[0])['result'], 'unexpected_app_or_runner')
+        commands.run.assert_not_called()
+        self.assertFalse(log.exists())
+
+    @patch.object(installed_trial, 'hardware_udid', return_value='test-device')
+    @patch.object(installed_trial, 'installed_apps')
+    @patch('scripts.prepare_installed_call_trial.subprocess.run')
+    def test_internet_status_requires_matching_build_and_authorization_result(
+        self, run: Mock, apps: Mock, _udid: Mock
+    ) -> None:
+        before = {installed_trial.APP_ID: {'bundleVersion': '3374'}, installed_trial.RUNNER_ID: {}}
+        changed = {installed_trial.APP_ID: {'bundleVersion': '3375'}, installed_trial.RUNNER_ID: {}}
+        for name, after, marker, code, status in [
+            ('success', before, True, 0, 'authorized'),
+            ('changed', changed, True, 2, 'build_unverified'),
+            ('unavailable', None, True, 2, 'build_unverified'),
+            ('no-marker', before, False, 2, 'result_unverified'),
+        ]:
+            with self.subTest(name=name):
+                apps.side_effect = [before, after]
+
+                def write_result(
+                    command: list[str], *, stdout: BinaryIO, authorized: bool = marker, **_options: object
+                ) -> subprocess.CompletedProcess[bytes]:
+                    if authorized:
+                        stdout.write(b'RIDE_INSTALLED_INTERNET_AUTHORIZED\n')
+                    return subprocess.CompletedProcess(command, 0)
+
+                run.side_effect = write_result
+                log = self.destination.with_suffix(f'.{name}.log')
+                with patch('builtins.print') as output:
+                    self.assertEqual(installed_trial.run_internet_status(self.destination, 'device', '3374', log), code)
+                report = json.loads(output.call_args.args[0])
+                self.assertEqual(report['before_build'], '3374')
+                self.assertEqual(report['result'], status)
+                self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+
+    @patch.object(installed_trial, 'prepare')
+    @patch.object(installed_trial, 'run_internet_status')
+    def test_run_log_without_expected_build_never_executes_the_trial(self, run: Mock, prepare: Mock) -> None:
+        args = ['prepare', '--internet-status', '--device', 'test-device', '--run-log', 'private.log',
+                str(self.source), str(self.destination)]
+        with patch('sys.argv', args), patch('sys.stderr'), self.assertRaises(SystemExit) as stopped:
+            installed_trial.main()
+        self.assertEqual(stopped.exception.code, 2)
+        prepare.assert_not_called()
+        run.assert_not_called()
 
     @staticmethod
     def verified_runner_responses() -> list:

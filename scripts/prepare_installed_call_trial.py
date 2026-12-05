@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import plistlib
 import subprocess
 from datetime import datetime, timezone
@@ -39,23 +40,32 @@ def read_device_info(device: str, command: str, *options: str) -> dict[str, Any]
     return result if isinstance(result, dict) else {}
 
 
-def check_device(device: str) -> tuple[dict[str, str | None], int]:
+def installed_apps(device: str) -> dict[str, dict[str, Any]] | None:
     inventory = read_device_info(
         device, 'apps', '--include-all-apps', '--filter',
         f"bundleIdentifier IN {{'{APP_ID}', '{RUNNER_ID}'}}",
     ).get('apps')
-    passcode_required = read_device_info(device, 'lockState').get('passcodeRequired')
-    processes = read_device_info(device, 'processes', '--search', 'RideIntercom.app/RideIntercom').get('runningProcesses')
-    report = {'app': 'unknown', 'app_build': None, 'runner': 'unknown', 'lock': 'unknown', 'process': 'unknown'}
     if isinstance(inventory, list) and all(
         isinstance(app, dict) and isinstance(app.get('bundleIdentifier'), str) for app in inventory
     ):
-        apps = {app['bundleIdentifier']: app for app in inventory}
+        return {app['bundleIdentifier']: app for app in inventory}
+    return None
+
+
+def installed_build(apps: dict[str, dict[str, Any]]) -> str | None:
+    build = apps.get(APP_ID, {}).get('bundleVersion')
+    return build if isinstance(build, str) and build.isascii() and build.isdecimal() and len(build) <= 12 else None
+
+
+def check_device(device: str) -> tuple[dict[str, str | None], int]:
+    apps = installed_apps(device)
+    passcode_required = read_device_info(device, 'lockState').get('passcodeRequired')
+    processes = read_device_info(device, 'processes', '--search', 'RideIntercom.app/RideIntercom').get('runningProcesses')
+    report = {'app': 'unknown', 'app_build': None, 'runner': 'unknown', 'lock': 'unknown', 'process': 'unknown'}
+    if apps is not None:
         report['app'] = 'installed' if APP_ID in apps else 'missing'
         report['runner'] = 'installed' if RUNNER_ID in apps else 'missing'
-        build = apps.get(APP_ID, {}).get('bundleVersion')
-        if isinstance(build, str) and build.isascii() and build.isdecimal() and len(build) <= 12:
-            report['app_build'] = build
+        report['app_build'] = installed_build(apps)
     if isinstance(passcode_required, bool):
         report['lock'] = 'locked' if passcode_required else 'unlocked'
     if isinstance(processes, list) and all(isinstance(process, dict) for process in processes):
@@ -96,12 +106,17 @@ def verify_runner_provisioning(runner: Path, device: str | None) -> None:
         raise RunnerUnavailableError('The iPhoneOS test runner provisioning profile has expired')
     if device is None:
         return
+    udid = hardware_udid(device)
+    if udid.casefold() not in {value.casefold() for value in devices}:
+        raise RunnerUnavailableError('The iPhoneOS test runner provisioning profile does not include the target device')
+
+
+def hardware_udid(device: str) -> str:
     hardware = read_device_info(device, 'details').get('hardwareProperties')
     udid = hardware.get('udid') if isinstance(hardware, dict) else None
     if not isinstance(udid, str) or not udid:
         raise RunnerUnavailableError('Cannot read the target device')
-    if udid.casefold() not in {value.casefold() for value in devices}:
-        raise RunnerUnavailableError('The iPhoneOS test runner provisioning profile does not include the target device')
+    return udid
 
 
 def verify_runner(products: Path, device: str | None = None, *, selector: str = SELECTOR) -> None:
@@ -165,6 +180,30 @@ def prepare(source: Path, destination: Path, trial_id: UUID | None, *, device: s
         plistlib.dump(plan, stream)
 
 
+def run_internet_status(plan: Path, device: str, expected_build: str, log: Path) -> int:
+    udid = hardware_udid(device)
+    apps = installed_apps(device) or {}
+    before = installed_build(apps)
+    if before != expected_build or RUNNER_ID not in apps:
+        print(json.dumps({'before_build': before, 'after_build': None, 'result': 'unexpected_app_or_runner'}))
+        return 2
+    command = ['xcodebuild', 'test-without-building', '-xctestrun', str(plan),
+               '-destination', f'platform=iOS,id={udid}', '-parallel-testing-enabled', 'NO']
+    with os.fdopen(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as stream:
+        result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=False)
+    after = installed_build(installed_apps(device) or {})
+    if after != before:
+        status, exit_code = 'build_unverified', 2
+    elif result.returncode:
+        status, exit_code = 'test_failed', result.returncode
+    else:
+        with log.open('rb') as stream:
+            authorized = any(line.strip() == b'RIDE_INSTALLED_INTERNET_AUTHORIZED' for line in stream)
+        status, exit_code = ('authorized', 0) if authorized else ('result_unverified', 2)
+    print(json.dumps({'before_build': before, 'after_build': after, 'result': status}))
+    return exit_code
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check-device', metavar='DESTINATION',
@@ -173,13 +212,16 @@ def main() -> None:
                         help='check the runner provisioning profile against this device before writing the plan')
     parser.add_argument('--internet-status', action='store_true',
                         help='check Internet service without opening a trial call')
+    parser.add_argument('--expected-build', help='require this installed app build before and after an Internet status test')
+    parser.add_argument('--run-log', type=Path, help='explicitly run the Internet status test and save its private log here')
     parser.add_argument('source', nargs='?', type=Path, help='iPhoneOS xctestrun generated by RideIntercom build-for-testing')
     parser.add_argument('destination', nargs='?', type=Path, help='new xctestrun to create')
     parser.add_argument('trial_id', nargs='?', type=UUID, help='non-secret UUID identifying the test group for this run')
     args = parser.parse_args()
     if args.check_device is not None:
         if args.device is not None or args.internet_status or any(
-            value is not None for value in (args.source, args.destination, args.trial_id)
+            value is not None for value in (args.source, args.destination, args.trial_id,
+                                            args.expected_build, args.run_log)
         ):
             parser.error('--check-device is separate from test plan generation')
         report, status = check_device(args.check_device)
@@ -187,12 +229,22 @@ def main() -> None:
         parser.exit(status)
     if args.source is None or args.destination is None or args.internet_status == (args.trial_id is not None):
         parser.error('expected source and destination with either trial_id or --internet-status, or --check-device')
+    if args.run_log is not None:
+        if not args.internet_status or args.device is None or args.expected_build is None:
+            parser.error('--run-log requires --internet-status, --device, and --expected-build')
+    elif args.expected_build is not None:
+        parser.error('--expected-build requires --run-log')
     try:
         prepare(args.source, args.destination, args.trial_id, device=args.device)
     except RunnerUnavailableError as error:
         parser.exit(2, f'{error}. Use the products from the shared scheme build-for-testing.\n')
     except (OSError, ValueError, KeyError, TypeError, plistlib.InvalidFileException):
         parser.exit(2, 'Cannot prepare the installed-app test plan. Check the iPhoneOS source and new destination.\n')
+    if args.run_log is not None:
+        try:
+            parser.exit(run_internet_status(args.destination, args.device, args.expected_build, args.run_log))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            parser.exit(2, 'Cannot run the installed-app status test. Check the device and new private log path.\n')
 
 
 if __name__ == '__main__':
