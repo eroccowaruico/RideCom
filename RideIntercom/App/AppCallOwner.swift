@@ -1,6 +1,15 @@
 import AuthenticationServices
 import Foundation
 import Observation
+#if os(macOS) && DEBUG
+import Logging
+
+enum MacInternetServiceVerification {
+    static var isRequested: Bool {
+        CommandLine.arguments.contains("--ridecom-check-internet-service")
+    }
+}
+#endif
 
 /// The app and system actions share the same account and call model.
 @MainActor @Observable
@@ -29,6 +38,9 @@ final class AppCallOwner: CallSurfaceActions {
     @ObservationIgnored private let backupSession: CloudKitCallRelationshipBackupSession?
     @ObservationIgnored private let directRestoreDeviceClient: InternetAccountClient?
     @ObservationIgnored private var credentialRevocationObserver: NSObjectProtocol?
+    #if os(macOS) && DEBUG
+    @ObservationIgnored private var didRequestInternetServiceCheck = false
+    #endif
     #if os(iOS)
     let savedCommunicationBackgroundRefresh = SavedCommunicationBackgroundRefresh()
     var watchBridge: WatchPhoneBridge?
@@ -121,6 +133,25 @@ final class AppCallOwner: CallSurfaceActions {
         async let notifications: Void = model.startNotifications()
         _ = await (purchases, notifications)
     }
+
+    #if os(macOS) && DEBUG
+    func runInternetServiceCheckIfRequested() async {
+        guard MacInternetServiceVerification.isRequested, !didRequestInternetServiceCheck else { return }
+        didRequestInternetServiceCheck = true
+
+        let model = viewModel
+        let previousCheckID = model?.internetServiceCheckResult?.id
+        await model?.checkInternetService()
+        let result = model?.internetServiceCheckResult
+        let outcome = result?.id == previousCheckID ? "not-run" : result?.outcome.rawValue ?? "not-run"
+        #if RIDEINTERCOM_VALIDATION
+        let event = "app.internetService.validationChecked"
+        #else
+        let event = "app.internetService.checked"
+        #endif
+        AppLoggers.app.info("\(event)", metadata: .event(event, ["outcome": "\(outcome)"]))
+    }
+    #endif
 
     var needsSavedCommunicationBackgroundRefresh: Bool {
         viewModel?.needsSavedCommunicationBackgroundRefresh == true

@@ -34,12 +34,19 @@ final class InternetConnectionSettingsStore {
     ) -> InternetConnectionSettingsStore {
         let permitsServiceAccess = environment["RIDEINTERCOM_LOCAL_TESTING"] != "1"
             && environment["XCTestConfigurationFilePath"] == nil && environment["XCTestBundlePath"] == nil
+        let productionOrigin = "https://workers.ridecom.yowamushi-inc.com"
         #if DEBUG
-        let developmentDefaults = info["DevelopmentInternetConnection"] as? [String: String]
-        let defaultOrigin = "https://preview-ridecom.analog.workers.dev"
+        #if os(macOS) && !RIDEINTERCOM_VALIDATION
+        let checksProduction = permitsServiceAccess && MacInternetServiceVerification.isRequested
+        #else
+        let checksProduction = false
+        #endif
+        let developmentDefaults = checksProduction
+            ? nil : info["DevelopmentInternetConnection"] as? [String: String]
+        let defaultOrigin = checksProduction ? productionOrigin : "https://preview-ridecom.analog.workers.dev"
         #else
         let developmentDefaults: [String: String]? = nil
-        let defaultOrigin = "https://workers.ridecom.yowamushi-inc.com"
+        let defaultOrigin = productionOrigin
         #endif
         let buildOrigin = developmentDefaults?["workerURL"].flatMap { try? InternetAccountClient.origin($0) }
             .flatMap(IdentityEncoding.origin)

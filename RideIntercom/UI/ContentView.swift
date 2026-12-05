@@ -28,7 +28,12 @@ struct ContentView: View {
         .onChange(of: owner.groupsPresentationID) { _, _ in
             selectedTab = owner.viewModel?.isGroupsTabVisible == true ? .groups : .users
         }
-        .task { await owner.refreshAccountForForeground() }
+        .task {
+            await owner.refreshAccountForForeground()
+            #if os(macOS) && DEBUG
+            await owner.runInternetServiceCheckIfRequested()
+            #endif
+        }
         // The OS asks once, at the first launch; afterwards this returns the choice without asking.
         .task {
             if (try? await NotificationSystem.requestAuthorization()) == true {
