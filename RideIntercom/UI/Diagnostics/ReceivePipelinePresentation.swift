@@ -95,10 +95,13 @@ struct ReceivePipelinePresentation {
         )
     }
 
+    func peerIsolationEnabled(for peerID: String) -> Bool {
+        input.isolationSettings.receivePeerEnabled[peerID] ?? IntercomViewModel.defaultReceiveSoundIsolationEnabled
+    }
+
     func peerIsolationDetail(for peerID: String) -> String {
         pipelineIsolationDetail(
-            isEnabled: input.isolationSettings.receivePeerEnabled[peerID]
-                ?? IntercomViewModel.defaultReceiveSoundIsolationEnabled,
+            isEnabled: peerIsolationEnabled(for: peerID),
             chain: playoutObservations[peerID] == nil ? nil : input.receivePeerEffectChainSnapshot(peerID: peerID))
     }
 
@@ -252,6 +255,15 @@ struct ReceivePipelinePresentation {
 
     var outputEffectStages: [EffectChainStage] {
         input.receiveOutputEffectChainSnapshot.stages.map(EffectChainStage.init(snapshot:))
+    }
+
+    /// The master effects split by the bus that runs them, so each sits in that bus's frame.
+    var mixBusEffectStages: [EffectChainStage] { effectStages(ofBus: AppAudioReceiver.mixBusID) }
+    var outputBusEffectStages: [EffectChainStage] { effectStages(ofBus: AppAudioReceiver.outputBusID) }
+
+    private func effectStages(ofBus id: String) -> [EffectChainStage] {
+        AudioEffectChainSnapshot(id: id, effects: input.mixerBusSnapshot(id: id)?.effectChain ?? [])
+            .stages.map(EffectChainStage.init(snapshot:))
     }
 
     var receiveOutputMix: ReceiveOutputMixSnapshot {

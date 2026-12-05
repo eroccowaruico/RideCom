@@ -14,73 +14,77 @@ struct LiveTransmitPipelineView: View {
         let input = DiagnosticsInput(viewModel, localDispatch: localDispatch)
         let presentation = TransmitPipelinePresentation(input: input)
         VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            CompactPipelineHeader(
-                title: "Live TX Pipeline", systemImage: "point.topleft.down.curvedto.point.bottomright.up",
-                detail: "Session -> Input -> Voice Isolation -> VAD -> TX Bus -> Codec -> RTC")
+            PipelineTitle("Live TX Pipeline")
             DiagnosticsStatusRow(direction: "TX", steps: presentation.flowSteps)
                 .accessibilityIdentifier("liveDiagnosticsVerdict-TX")
-            stage(presentation.sessionStep) {
-                if let report = viewModel.lastAudioSessionConfigurationReport {
-                    Text(
-                        """
-                        Requested: \(String(describing: report.requestedConfiguration.mode)) / Resolved: \
-                        \(String(describing: report.resolvedConfiguration.mode))
-                        """
-                    )
-                    Text(
-                        """
-                        Unsupported: \
-                        \(report.unsupportedSettings.isEmpty ? "None reported" : report.unsupportedSettings.map {
-                            String(describing: $0)
-                        }.joined(separator: ", "))
-                        """
-                    )
-                } else { Text("Not measured") }
-            }
-            stage(presentation.inputStreamStep) {
-                Text("Device: \(viewModel.audioSessionSnapshot.currentInput.name) / frames/s: Not measured")
-                if let snapshot = viewModel.lastInputStreamOperationReport?.snapshot {
-                    Text(
-                        """
-                        Hardware: \(Int(snapshot.actualHardwareFormat.sampleRate)) Hz / \
-                        \(snapshot.actualHardwareFormat.channelCount) channels / frames: \
-                        \(snapshot.processedFrameCount)
-                        """
-                    )
-                } else { Text("Hardware format: Not measured") }
-            }
-            CompactPipelineStepRow(step: presentation.isolationStep)
-            stage(presentation.vadStep) {
-                Text(presentation.voiceActivityAnalysis.map {
-                    String(format: "Input %.1f dBFS / Noise floor %.1f dBFS / Threshold %.1f dBFS / Gain %.2f",
-                           $0.rmsDBFS, $0.noiseFloorDBFS, $0.speechThresholdDBFS, $0.gain)
-                } ?? "Input level: Not measured")
-                .font(.caption)
-            }
-            stage(presentation.mixerBusStep) {
-                CompactEffectChainGroup(
-                    step: presentation.mixerEffectChainStep, title: "TX Bus Effects",
-                    accessibilityIdentifier: "pipeline-effects-step",
-                    stageIdentifierPrefix: "pipeline-effect-stage", stages: presentation.transmitEffectStages)
-            }
-            stage(presentation.codecStep) {
-                let report = viewModel.codecRuntimeReport
-                Text(
-                    """
-                    Requested: \(report.requestedConfiguration.codec.rawValue) / Applied: \
-                    \(report.activeConfiguration.codec.rawValue) / \
-                    \(Int(report.activeConfiguration.format.sampleRate)) Hz / \
-                    \(report.activeConfiguration.activeBitRate.map(String.init) ?? "Not measured") bps
-                    """
-                )
-                if let count = presentation.encodedAudioPacketCount {
-                    Text("Encoded audio packets: \(count)")
-                } else {
-                    Text("Encoded audio packets: Not measured")
+            PipelineSequence {
+                PipelineStepFrame(presentation.sessionStep, isExpanded: expanded(presentation.sessionStep.id)) {
+                    if let report = viewModel.lastAudioSessionConfigurationReport {
+                        Text(
+                            """
+                            Requested: \(String(describing: report.requestedConfiguration.mode)) / Resolved: \
+                            \(String(describing: report.resolvedConfiguration.mode))
+                            """
+                        )
+                        Text(
+                            """
+                            Unsupported: \
+                            \(report.unsupportedSettings.isEmpty ? "None reported" : report.unsupportedSettings.map {
+                                String(describing: $0)
+                            }.joined(separator: ", "))
+                            """
+                        )
+                    } else { Text("Not measured") }
                 }
-            }
-            stage(presentation.rtcStep) {
-                DiagnosticsTransmitRoutes(presentation: presentation)
+                PipelineStepFrame(presentation.inputStreamStep, isExpanded: expanded(presentation.inputStreamStep.id)) {
+                    Text("Device: \(viewModel.audioSessionSnapshot.currentInput.name) / frames/s: Not measured")
+                    if let snapshot = viewModel.lastInputStreamOperationReport?.snapshot {
+                        Text(
+                            """
+                            Hardware: \(Int(snapshot.actualHardwareFormat.sampleRate)) Hz / \
+                            \(snapshot.actualHardwareFormat.channelCount) channels / frames: \
+                            \(snapshot.processedFrameCount)
+                            """
+                        )
+                    } else { Text("Hardware format: Not measured") }
+                }
+                // Voice Isolation runs before VAD, in its own bus.
+                PipelineStepFrame(presentation.isolationStep, code: AppAudioTransmitter.isolationBusID) {
+                    PipelinePluginList(
+                        stages: presentation.transmitIsolationStages, identifierPrefix: "pipeline-isolation-stage",
+                        setting: EffectChainStage.isolationSetting(input.isolationSettings.transmitEnabled))
+                }
+                PipelineStepFrame(presentation.vadStep, isExpanded: expanded(presentation.vadStep.id)) {
+                    Text(presentation.voiceActivityAnalysis.map {
+                        String(format: "Input %.1f dBFS / Noise floor %.1f dBFS / Threshold %.1f dBFS / Gain %.2f",
+                               $0.rmsDBFS, $0.noiseFloorDBFS, $0.speechThresholdDBFS, $0.gain)
+                    } ?? "Input level: Not measured")
+                }
+                PipelineStepFrame(presentation.mixerBusStep, code: "tx-bus") {
+                    PipelinePluginList(stages: presentation.transmitEffectStages,
+                                       identifierPrefix: "pipeline-effect-stage")
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("pipeline-effects-step")
+                }
+                PipelineStepFrame(presentation.codecStep, isExpanded: expanded(presentation.codecStep.id)) {
+                    let report = viewModel.codecRuntimeReport
+                    Text(
+                        """
+                        Requested: \(report.requestedConfiguration.codec.rawValue) / Applied: \
+                        \(report.activeConfiguration.codec.rawValue) / \
+                        \(Int(report.activeConfiguration.format.sampleRate)) Hz / \
+                        \(report.activeConfiguration.activeBitRate.map(String.init) ?? "Not measured") bps
+                        """
+                    )
+                    if let count = presentation.encodedAudioPacketCount {
+                        Text("Encoded audio packets: \(count)")
+                    } else {
+                        Text("Encoded audio packets: Not measured")
+                    }
+                }
+                PipelineStepFrame(presentation.rtcStep) {
+                    DiagnosticsTransmitRoutes(presentation: presentation)
+                }
             }
         }
         .appDiagnosticsCardStyle()
@@ -90,12 +94,5 @@ struct LiveTransmitPipelineView: View {
 
     private func expanded(_ id: String) -> Binding<Bool> {
         Binding(get: { expandedStage == id }, set: { expandedStage = $0 ? id : nil })
-    }
-
-    private func stage<Content: View>(_ step: PipelineStep, @ViewBuilder content: @escaping () -> Content)
-        -> some View {
-        DisclosureGroup(isExpanded: expanded(step.id)) { content().font(.caption) } label: {
-            CompactPipelineStepRow(step: step)
-        }.id(step.id)
     }
 }

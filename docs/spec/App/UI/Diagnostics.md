@@ -10,7 +10,7 @@
 | PipelineComponents / ReceiveMixViews / DiagnosticsPipelineDetails | 必要な表示値だけ受け取る描画部品。色とアイコンの対応も描画側に置く |
 
 
-各pipeline行とeffect stageは、既存状態を色と記号で示し、VoiceOverの値に状態語と既存の詳細を含める。`passing`はPassing（checkmark）、`waiting`はWaiting（pause）とする。`blocked`はBlocked（octagon）、`idle`はIdle（dashed circle）とする。Passingには累計のpacket・frame数に基づく状態も含まれ、現在の流量を証明しない。特大文字では行の名前・package・詳細を折り返す。effect stage chipは、色と記号の`PipelineStepState`が`waiting`と`unavailable`、`bypassed`と`idle`を同じ値にまとめる。各組の違いを残すため、名前の右にまとめる前の`AudioEffectStageRuntimeState`の値（`active`・`waiting`・`unavailable`・`bypassed`・`idle`）をそのまま文字で出す。VoiceOverの値にもその語を使う。
+各段の枠とプラグインの枠は、既存状態を色と記号で示し、VoiceOverの値に状態語と既存の詳細を含める。`passing`はPassing（checkmark）、`waiting`はWaiting（pause）とする。`blocked`はBlocked（octagon）、`idle`はIdle（dashed circle）とする。Passingには累計のpacket・frame数に基づく状態も含まれ、現在の流量を証明しない。特大文字では枠の見出しを縦に並べ、詳細を折り返す。プラグインの枠は、色と記号の`PipelineStepState`が`waiting`と`unavailable`、`bypassed`と`idle`を同じ値にまとめる。各組の違いを残すため、見出しの右にまとめる前の`AudioEffectStageRuntimeState`の値（`active`・`waiting`・`unavailable`・`bypassed`・`idle`）をそのまま文字で出す。VoiceOverの値にもその語を使う。
 
 ## 目的
 
@@ -25,9 +25,9 @@ Diagnostics は package から得た runtime snapshot / report を正とする�
 | 入力 | 主な参照先 | 描画先 |
 |---|---|---|
 | `AudioMixerSnapshot` | `audioMixerSnapshot` | TX Bus、TX FX、Peer Buses、Mix Down、RX Master、Master FX、mixer graph |
-| `MixerBusSnapshot.effectChain` | `transmitEffectChainSnapshot`、`receivePeerEffectChainSnapshot(peerID:)`、`receiveMixEffectChainSnapshot` | effect stage chip の順序、状態、detail |
-| `CodecRuntimeReport` | `codecRuntimeReport`、`selectedTransmitCodec` | TXのCodec設定、参加者内訳のSenderの報告 |
-| `ReceiveDecodeDiagnostics` | `receiveDecodeDiagnostics` | RXのDecode行と参加者内訳の復号結果 |
+| `MixerBusSnapshot.effectChain` | `transmitEffectChainSnapshot`、`receivePeerEffectChainSnapshot(peerID:)`、`receiveMixEffectChainSnapshot` | プラグインの枠の順序、状態、detail |
+| `CodecRuntimeReport` | `codecRuntimeReport`、`selectedTransmitCodec` | TXのCodec設定、相手の枠のSenderの報告 |
+| `ReceiveDecodeDiagnostics` | `receiveDecodeDiagnostics` | RXのDecodeと相手の枠の復号結果 |
 | `VADGateRuntimeSnapshot` | `vadGateRuntimeSnapshot` | VAD stage、発話状態、判定入力のRMS、noise floor、threshold、gain |
 | `VoiceIsolationRuntimeSnapshot` | SoundIsolation report / AudioMixer effect metadata | SoundIsolation stage |
 | `DynamicsProcessorRuntimeSnapshot` | DynamicsProcessor report / AudioMixer effect metadata | DynamicsProcessor stage |
@@ -39,11 +39,11 @@ Diagnostics は package から得た runtime snapshot / report を正とする�
 
 ## 画面構成
 
-最初にTXを表示する。`diagnosticsPagePicker`でTX、RX、Network、Appliedを切り替える。上部の標準segmented Pickerに4ページを並べる。iOSのアクセシビリティ文字サイズでは、同じ識別子の標準NavigationLinkから選択List（`diagnosticsPageSelection`、選択中にcheckmark）を開き、選んだページに戻る。Macの広いウインドウを含め、選んだページを最大640pt（`AppSize.singleColumnMaxWidth`）の1列で中央に表示する。ページの選択は表示状態だけを変え、ViewModelのsnapshotや通話状態を作り直さない。TXの各段とRXの相手および出力詳細は標準DisclosureGroupで開閉する。
+最初にTXを表示する。`diagnosticsPagePicker`でTX、RX、Network、Appliedを切り替える。上部の標準segmented Pickerに4ページを並べる。iOSのアクセシビリティ文字サイズでは、同じ識別子の標準NavigationLinkから選択List（`diagnosticsPageSelection`、選択中にcheckmark）を開き、選んだページに戻る。Macの広いウインドウを含め、選んだページを最大640pt（`AppSize.singleColumnMaxWidth`）の1列で中央に表示する。ページの選択は表示状態だけを変え、ViewModelのsnapshotや通話状態を作り直さない。標準DisclosureGroupの開閉は、段の補足の測定値と、RXの相手ごとの値を加えるためだけに使う。閉じた初期表示でも、すべての枠、順序、親子関係、各段の状態が見える。
 
 TXとRXは、パイプラインの見出しと最初の段の間に、各方向の判定（`liveDiagnosticsVerdict-TX`／`-RX`）を出す。`PipelineVerdict`は各方向の処理順で最初のblocked／mutedの段を選ぶ。該当する段がなければ最初のwaitingを選ぶ。その段を`TX: Waiting at VAD`の形で太字にし、下の行にdetailを理由として出す。全段passingは`Passing`、全段idleは`Idle`、passingの後にidleが残るときは`Idle at {段}`。判定の状態は文字サイズに合わせて大きくなる8ptの点（idleは破線の輪）と語で示す。
 
-段は上から処理順に並び、各行の記号と語で状態を示す。TXはSession、Input、Voice Isolation、VAD、TX Bus、Codec、RTCの順。VADは観測したSpeechならPassing、SilenceならWaiting、音声準備前やミュート中はIdle。TX Busのエフェクトはその段の詳細に並べる。バス未観測またはエフェクトが待機・利用不能の場合は、TX BusをWaitingとして理由を表示する。RXはRTC RX、Decode、Peer Buses、相手別の枝が合流するMix Down、RX Masterとその中のMaster FX、Outputの順。相手の名前、接続、最後の観測経路はRXの`Participants`で読む。TX/RXは機器、VAD、観測経路、相手別情報と出力buffer/resetを既存値から表示し、差分履歴を持たない毎秒値はNot measuredとする。
+段・バス・プラグイン・経路・相手は、すべて同じ形式の[段の枠](#段の枠)で示す。枠は上から処理順に積み、前の枠と短い線でつなぐ。中に段を持つものは親の枠とし、子の枠を内側に処理順で置く。TXはSession、Input、Voice Isolation（`tx-isolation`）、VAD、TX Bus（`tx-bus`）、Codec、RTCの順。Voice Isolationの枠にはSoundIsolationの枠、TX Busの枠にはDynamicsとLimiterの枠を置く。VADは観測したSpeechならPassing、SilenceならWaiting、音声準備前やミュート中はIdle。バス未観測またはエフェクトが待機・利用不能の場合は、TX BusをWaitingとして理由を表示する。RXはRTC RX、Participants、Mix Down、RX Master（`rx-master`）、`rx-output`、Outputの順。全体のDecodeとPeer BusesはParticipantsの枠の見出しの下に置く。相手の名前、接続、最後の観測経路はParticipantsの中の相手の枠で読む。TX/RXは機器、VAD、観測経路、相手別情報と出力buffer/resetを既存値から表示し、差分履歴を持たない毎秒値はNot measuredとする。
 
 Networkは[Network診断](#network診断)のとおり、Local・Internetの計測カードに観測した相手の数とRTTを表示する。相手と経路の対応はPathsで読む。session全体のevent dropsはカードの上の1行。
 
@@ -52,8 +52,8 @@ Appliedは`Requested → Applied`のカードで、1行に項目名・値（要�
 | 項目名（日本語） | 項目ID | 目的 | 実装 | 更新周期 | 表示仕様 |
 |---|---|---|---|---|---|
 | 診断画面 | `diagnosticsScrollView` | package runtime report と App 状態を要約する | `DiagnosticsView` | 表示中0.5秒。開く時点は即時、非表示のsnapshot作成は5秒 | `TimelineView` + `ScrollView` |
-| 送信パイプライン | `liveTransmitPipelineView` | ローカル送信がどこまで進んでいるかを読む | `LiveTransmitPipelineView` | 0.5 秒 | compact row。effect chain は TX bus 内に内包表示 |
-| 受信パイプライン | `liveReceivePipelineView` | 受信してから出力するまでの進み具合を読む | `LiveReceivePipelineView` | 0.5 秒 | compact row。peer bus は複数行一覧、effect chain は該当 bus 内に内包表示。RX master FXは実グラフの内容のみを表示する |
+| 送信パイプライン | `liveTransmitPipelineView` | ローカル送信がどこまで進んでいるかを読む | `LiveTransmitPipelineView` | 0.5 秒 | 段の枠を縦に積む。プラグインの枠は属するバスの枠の内側 |
+| 受信パイプライン | `liveReceivePipelineView` | 受信してから出力するまでの進み具合を読む | `LiveReceivePipelineView` | 0.5 秒 | 段の枠を縦に積む。相手の枠はParticipantsの枠の中、プラグインの枠は属するバスの枠の内側。RX masterのエフェクトは実グラフの内容のみを表示する |
 
 ### 通話の音声が一時停止したとき
 
@@ -71,22 +71,36 @@ Appliedは`Requested → Applied`のカードで、1行に項目名・値（要�
 | Partial | 一部の段がWaiting／Muted、Networkが15秒超で`Stale`、相手や経路の値が未取得。取得済みの値と`Not measured`を並べ、未取得値を推測で埋めない | 値は0.5秒ごとの更新で自然に変わる。経路の再接続はDiagnosticsから行わない |
 | Loading | 画面を開いた直後。表示時に即時のreport公開を要求し、届くまでは直前のsnapshotまたはEmptyの表示を使う。専用の読込画面は持たない | 次の0.5秒更新で該当状態へ移る |
 
+## 段の枠
+
+`PipelineComponents.swift` の部品で、TXとRXのすべての段を同じ形式の枠として描く。[デザインシステムの段の枠](../../../design/デザインシステム.md#advancedの部品)と[詳細画面見本](../../../design/詳細画面/詳細画面見本.html#diag)の縦積みに対応する。
+
+| 部品 | 表示 |
+|---|---|
+| `PipelineFrame` | 不透明の面と枠線。入れ子の深さで`cardSurface`と`panelSurface`を交互に使う。Blocked・Mutedの段は`danger`の太い枠で強調し、Idleの段は破線の枠にして見出しと値を薄く示す |
+| `PipelineFrameHeader` | 状態の記号、名前、実装のID（`tx-isolation`、`rx-peer-…`、プラグインのIDなど。等幅、長いIDは中央を省略）、状態の語。アクセシビリティ文字サイズでは縦に並べる |
+| `PipelineSequence` | 順に処理する枠を縦に積み、前の枠と短い線でつなぐ |
+| `PipelineBranches` | 並行する枠を左の線から枝分かれさせる。TXのRTCの経路は分岐だけを示す。RXの相手は線をParticipantsの枠の下端まで続け、次のMix Downの枠への線につなぐ |
+| `PipelinePluginFrame` | プラグインの名前、ID、実状態の語（`AudioEffectStageRuntimeState`）。記号の色は`PipelineStepState(_:)`でまとめた値。見出しの下には、packageが返す説明と`Processing`を置く。利用者が切り替えるプラグインでは、両者の間に`Setting On`／`Off`を加える |
+
+`Processing`はプラグインがパケットを処理しているかを示す。実装に値がまだないため`Not measured`と表示する。`bypassed`の場合だけ`Bypassed · audio passes through`と表示する。`Setting`は`sound-isolation`のプラグインだけに出し、TXは`isSoundIsolationEnabled`、RX Masterは`receiveMixSoundIsolationEnabled`、相手別は[声の分離の設定と実状態](#声の分離の設定と実状態)と同じ値を使う。
+
 ## 送信パイプライン
 
 | 項目名（日本語） | 親項目 | 項目ID | ラベル | データ仕様 | 表示仕様 | 状態・異常系の考え方 |
 |---|---|---|---|---|---|---|
 | SessionManager sessionステップ | `liveTransmitPipelineView` | `pipeline-session-step` | Session | `AudioSessionSnapshot`, `audioSessionProfile`, 直近 session report | 状態アイコン + profile | session error は blocked |
 | SessionManager inputステップ | `liveTransmitPipelineView` | `pipeline-input-step` | Input | `AudioInputStreamCapture` snapshot、voice processing report、`isMuted` | stream format、frame count、mute | マイクのミュートは `Muted` |
-| 声の分離 | `liveTransmitPipelineView` | `pipeline-isolation-step` | Voice Isolation | 設定、対応状況、`tx-isolation.effectChain` の `sound-isolation` | InputとVADの間に独立した行でOn／Offと実状態を表示する。Onでは分離後、Offでは原音がVADに進む | メディア未準備・ミュート中はIdle、対応外はUnavailable、未観測はNot measured |
+| 声の分離 | `liveTransmitPipelineView` | `pipeline-isolation-step` | Voice Isolation | 設定、対応状況、`tx-isolation.effectChain` の `sound-isolation` | InputとVADの間に独立した枠（`tx-isolation`）でOn／Offと実状態を表示する。枠の中に`tx-isolation.effectChain`のプラグインの枠（`pipeline-isolation-stage-{id}`）を置く。Onでは分離後、Offでは原音がVADに進む | メディア未準備・ミュート中はIdle、対応外はUnavailable、未観測はNot measured |
 | 発話判定 | `liveTransmitPipelineView` | `vad` | VAD | `VADGateRuntimeSnapshot.lastAnalysis`、感度preset | 判定状態と感度。展開すると判定入力、noise floor、threshold（dBFS）、gain | メディア準備前、ミュート中、分析がないときは`Input level: Not measured` |
-| AudioMixer TX busステップ | `liveTransmitPipelineView` | `pipeline-mixer-step` | TX Bus | `AudioMixerSnapshot` の `tx-bus` のsource数・effect数 | 閉じた行に `n in / n FX`、展開するとDynamicsとLimiterを登録順で表示する | 待機や利用不能の理由は件数の位置に表示する |
-| AudioMixer effect chainステップ | `liveTransmitPipelineView` | `pipeline-effects-step` | FX Chain | `AudioMixerSnapshot` の `tx-bus.effectChain` から導出した `transmitEffectChainSnapshot.stages` | TX bus 配下の inline stage chip として表示 | stage 内の unavailable / bypassed を warning 以下で表示 |
-| codec ステップ | `liveTransmitPipelineView` | `pipeline-codec-step` | Codec | 要求・選択codecと、`AppAudioTransmitter`が実際に生成した最新packetのcodec・生成時刻。ミュートの変更と送信グラフの停止で最新記録を消す | 閉じた行にcodec設定と`Encoding`、`Encode idle`、`Encode not measured`のいずれかを表示する。観測済みなら`Last encode`に実際のcodecと経過秒を併記する。fallback時は`requested -> selected / Fallback`を併記する。展開すると`Encoded audio packets`の累計 | 直近2秒以内の生成はPassing、古い観測・未計測・ミュート中はWaiting、メディア未準備はIdle。ミュート解除から次の生成までは未計測。発話判定、累計、fallbackの有無、RTCの受付結果で符号化の状態を決めない |
-| RTC ステップ | `liveTransmitPipelineView` | `pipeline-rtc-step` | RTC | 選択通話の制御接続、経路、`lastOutboundAudioDispatch()` | 経路、制御の接続、音声の受付状態を閉じた行に表示する。展開すると経路ごとの受付結果を表示する | `Control Connected` は音声停止中も表示する。相手側の受信はRXで確認する |
+| AudioMixer TX busステップ | `liveTransmitPipelineView` | `pipeline-mixer-step` | TX Bus | `AudioMixerSnapshot` の `tx-bus` のsource数・effect数 | 枠（`tx-bus`）の見出しの下に `n in / n FX`。枠の中にDynamicsとLimiterの枠を登録順で常に表示する | 待機や利用不能の理由は件数の位置に表示する |
+| AudioMixer effect chain | `pipeline-mixer-step`の枠 | `pipeline-effects-step` | — | `AudioMixerSnapshot` の `tx-bus.effectChain` から導出した `transmitEffectChainSnapshot.stages` | TX Busの枠の中のプラグインの枠の並び。段が0件なら `No effects` | 各プラグインの実状態を枠に表示する |
+| codec ステップ | `liveTransmitPipelineView` | `pipeline-codec-step` | Codec | 要求・選択codecと、`AppAudioTransmitter`が実際に生成した最新packetのcodec・生成時刻。ミュートの変更と送信グラフの停止で最新記録を消す | 枠の見出しの下にcodec設定と`Encoding`、`Encode idle`、`Encode not measured`のいずれかを表示する。観測済みなら`Last encode`に実際のcodecと経過秒を併記する。fallback時は`requested -> selected / Fallback`を併記する。展開すると`Encoded audio packets`の累計 | 直近2秒以内の生成はPassing、古い観測・未計測・ミュート中はWaiting、メディア未準備はIdle。ミュート解除から次の生成までは未計測。発話判定、累計、fallbackの有無、RTCの受付結果で符号化の状態を決めない |
+| RTC ステップ | `liveTransmitPipelineView` | `pipeline-rtc-step` | RTC | 選択通話の制御接続、経路、`lastOutboundAudioDispatch()` | 経路、制御の接続、音声の受付状態を枠の見出しの下に表示する。枠の中に最後の送信の経過秒、経路ごとの枠、`Peer receipt: Not measured`を置く | `Control Connected` は音声停止中も表示する。相手側の受信はRXで確認する |
 
 ### 制御接続と音声パケットの観測
 
-TXで制御が接続済みなら、閉じたRTC行に `Control Connected` と音声の受付状態を並べる。画面が前面にあり、表示中の通話で音声を準備済みの間は、RTCが保持する自端末の最新記録を1秒ごとに読む。相手へのレポート送信とその間隔は変えない。同じ通話の定期レポートも、端末内の記録をまだ読めていない間は使える。表示対象が変わると以前の読み取り結果を使わない。[RTCの記録](../../packages/RTC.md#ネットワーク診断の契約)
+TXで制御が接続済みなら、RTCの枠に `Control Connected` と音声の受付状態を並べる。画面が前面にあり、表示中の通話で音声を準備済みの間は、RTCが保持する自端末の最新記録を1秒ごとに読む。相手へのレポート送信とその間隔は変えない。同じ通話の定期レポートも、端末内の記録をまだ読めていない間は使える。表示対象が変わると以前の読み取り結果を使わない。[RTCの記録](../../packages/RTC.md#ネットワーク診断の契約)
 
 | 観測 | TXの音声表示と状態 |
 |---|---|
@@ -103,13 +117,13 @@ TXとRXの経過時間は、観測時刻から画面の状態を取得するま�
 
 ### 声の分離の設定と実状態
 
-TXのVoice Isolation行、RX Master、各参加者の見出しで分離の設定と実状態を読める。TXは `isSoundIsolationEnabled`、RX Masterは `receiveMixSoundIsolationEnabled`、相手別は `remoteSoundIsolationEnabled` の対象者の値を読む。相手別で保存値がなければAppの既定値を使う。端末の言語にかかわらず、設定は英語の `On`／`Off`、受信の要約名は `Voice Isolation` と表示する。
+TXのVoice Isolationの枠、RX Master、各参加者の見出しで分離の設定と実状態を読める。TXは `isSoundIsolationEnabled`、RX Masterは `receiveMixSoundIsolationEnabled`、相手別は `remoteSoundIsolationEnabled` の対象者の値を読む。相手別で保存値がなければAppの既定値を使う。端末の言語にかかわらず、設定は英語の `On`／`Off`、受信の要約名は `Voice Isolation` と表示する。
 
 実状態は各busの `sound-isolation` stageが報告した語を使う。例は `active`、`bypassed`、`unavailable`。stage未取得、相手の経路なしの場合は `Not measured` と表示する。TXが対応外の場合は `Unavailable` と表示する。報告された実状態は設定から推測しない。ここでは音声パケットの処理中・停止中を判定しない。
 
 ## 送信 effect chain 表示
 
-effect chain は AudioMixer package の `MixerBusSnapshot.effectChain` を正として、App の `transmitEffectChainSnapshot` から表示する。Diagnostics は effect の既定値や stage 配列を持たない。Diagnostics では FX Chain 行の下へ stage chip をインライン表示し、TX bus の内包関係が見えるようにする。
+effect chain は AudioMixer package の `MixerBusSnapshot.effectChain` を正として、App の `transmitEffectChainSnapshot` から表示する。Diagnostics は effect の既定値や stage 配列を持たない。Diagnostics では TX Bus の枠の中にプラグインの枠を並べ、TX bus の内包関係が見えるようにする。
 
 | stage | accessibilityIdentifier | package | 表示する状態 |
 |---|---|---|---|
@@ -120,23 +134,23 @@ effect chain は AudioMixer package の `MixerBusSnapshot.effectChain` を正と
 |---|---|
 | stage 追加 | AudioMixer package の `tx-bus.effectChain` に stage が追加されれば Diagnostics の表示順へ反映する |
 | 文字列の固定を禁止 | `SoundIsolation -> VADGate -> DynamicsProcessor -> PeakLimiter` のような固定文言や default 値を UI の判断基準にしない |
-| 一覧性 | stage が増えた場合は FX Chain 行の内側で折り返し、ログを読まなくても各 stage の現在状態を読めるようにする |
+| 一覧性 | stage が増えても、TX Bus の内側へ縦に積む。ログを読まなくても各 stage の現在状態が分かる |
 
 ## 送信RTCの経路分岐
 
-`RTC` の分岐は `pipeline-rtc-route-multipeer`（Local）と `pipeline-rtc-route-webRTC`（Internet）。閉じたRTC行と同じ送信記録を使う。経路へ渡した場合は受付結果を表示する。受付はPassingの記号と `Accepted by transport`、不受付はWaitingの記号と `Not accepted by transport` を表示する。受付結果のないreportはWaitingと `Acceptance not measured`。近距離でInternetの相手をカバーしたときはInternetにIdleの記号と `Covered by Local`。最後のpacketで使わなかった経路は `Not used for last packet`。記録がない場合は `No audio dispatch observed`、15秒を超えた場合は `Last dispatch is stale` としてIdleにする。Internetの `Send queue` は生成から15秒以内のnetwork reportの値を使用する。相手の受信は `Peer receipt: Not measured` とする。
+`RTC` の分岐は `pipeline-rtc-route-multipeer`（Local）と `pipeline-rtc-route-webRTC`（Internet）の枠で、RTCの枠の中の左の線から枝分かれする。RTCの見出しと同じ送信記録を使う。経路へ渡した場合は受付結果を表示する。受付はPassingの記号と `Accepted by transport`、不受付はWaitingの記号と `Not accepted by transport` を表示する。受付結果のないreportはWaitingと `Acceptance not measured`。近距離でInternetの相手をカバーしたときはInternetにIdleの記号と `Covered by Local`。最後のpacketで使わなかった経路は `Not used for last packet`。記録がない場合は `No audio dispatch observed`、15秒を超えた場合は `Last dispatch is stale` としてIdleにする。Internetの `Send queue` は生成から15秒以内のnetwork reportの値を使用する。相手の受信は `Peer receipt: Not measured` とする。
 
 ## 受信パイプライン
 
 | 項目名（日本語） | 親項目 | 項目ID | ラベル | データ仕様 | 表示仕様 | 状態・異常系の考え方 |
 |---|---|---|---|---|---|---|
 | RTC受信ステップ | `liveReceivePipelineView` | `receive-pipeline-rtc-step` | RTC RX | route、connected peer count、authenticated peer count、受信 packet count、RTCの破棄数、Appで認証済みの音声を受け取った時刻 | 音声の準備前は `Media Idle`。音声準備済みで制御未接続なら `Control Waiting`。接続後は経路、`n connected / n authenticated`、`Last receipt` と経過秒。直近2秒なら `Audio received`。2秒を超えると `Audio RX idle`、時刻がなければ `Audio RX not measured`。受信または破棄がある場合に `Received packets n`、破棄がある場合に `Dropped packets n` を表示する | 音声の準備前はIdle。接続待ち・受信の未観測・最後の受信から2秒超はWaiting。直近2秒に受信を観測するとPassing。復号エラーが起きても受信の時刻は進む |
-| Codec decodeステップ | `liveReceivePipelineView` | `receive-pipeline-codec-step` | Decode | 受信処理でPCMを生成したpacket数と、直近のcodec・時刻。復号失敗は件数と最後の発生時刻。受信グラフを作り直すと初期化する | `No PCM observed` または `PCM n`。PCMがあれば `Last PCM`、実際に復号した形式、経過秒を並べる。失敗があれば `Decode errors n` と `Last error` の経過秒。相手ごとの最終観測は参加者内訳で表示 | 直近2秒にPCMがあればPassing。直近のPCMがなく、2秒以内に失敗があればBlocked。両方の観測が途絶えればWaiting |
-| peer busステップ | `liveReceivePipelineView` | `receive-pipeline-peer-bus-step` | Peer Buses | `AudioMixerSnapshot.routes` の `rx-peer-*` → `rx-master` と各入力の `MixerSourceSnapshot.lastScheduledAt` | `n peer buses`。peer別の再生予約・音量・FX要約は下の参加者内訳に表示 | 音声未準備はIdle。経路のある入力のいずれかに直近2秒以内のPCM再生予約があればPassing。全入力で未観測か2秒超はWaiting |
-| receive mix downステップ | `liveReceivePipelineView` | `receive-pipeline-mix-step` | Mix Down | Peer Busesと同じ経路・再生予約 | `n routes → rx-master`（1本は `1 route → rx-master`）。その経路がある参加者の枝線が左の縦線で合流し、Mix Downで線が終わる | Peer Busesと同じ判定。再生予約後の出力はOutputで確認する |
-| receive master busステップ | `liveReceivePipelineView` | `receive-pipeline-master-bus-step` | RX Master | `AudioMixerSnapshot` の `rx-master`、master volume、経路数と入力のPCM再生予約 | source bus count、OUT volume、受信全体の声の分離の設定と実状態。合流後の1本のmaster busとして表示。アクセシビリティ文字サイズではメーターを集計の下に置く | Peer Busesと同じ判定 |
-| master effect chainステップ | `liveReceivePipelineView` | `receive-pipeline-master-effects-step` | Master FX | `AudioMixerSnapshot` の `rx-master.effectChain` + `rx-output.effectChain` から導出した `receiveMixEffectChainSnapshot.stages` | RX Master 配下に適用される ordered stage chip として inline 表示（Isolation → master fader → 出力Limiter） | stage 単位で unavailable / bypassed を表示 |
-| outputステップ | `liveReceivePipelineView` | `receive-pipeline-output-step` | Output | native出力を最後に描画した時刻と最後の有声PCMの時刻、別rendererの最後に再生を予約した時刻、mute、volume | nativeは `Last audible PCM` と `Last render` の経過秒。展開時に機器名、取得した実形式・buffer・reset数 | muteはMuted、音量0はWaiting。直近2秒にnativeの有声PCMを観測していればPassing |
+| Codec decodeステップ | `diagnosticsReceiveDetails` | `receive-pipeline-codec-step` | Decode | 受信処理でPCMを生成したpacket数と、直近のcodec・時刻。復号失敗は件数と最後の発生時刻。受信グラフを作り直すと初期化する | `No PCM observed` または `PCM n`。PCMがあれば `Last PCM`、実際に復号した形式、経過秒を並べる。失敗があれば `Decode errors n` と `Last error` の経過秒。Participantsの枠の見出しの下に置く。相手ごとの最終観測は相手の枠で表示 | 直近2秒にPCMがあればPassing。直近のPCMがなく、2秒以内に失敗があればBlocked。両方の観測が途絶えればWaiting |
+| peer busステップ | `diagnosticsReceiveDetails` | `receive-pipeline-peer-bus-step` | Peer Buses | `AudioMixerSnapshot.routes` の `rx-peer-*` → `rx-master` と各入力の `MixerSourceSnapshot.lastScheduledAt` | Participantsの枠の見出しの下に `n peer buses`。peer別の再生予約・音量・FX要約は相手の枠に表示 | 音声未準備はIdle。経路のある入力のいずれかに直近2秒以内のPCM再生予約があればPassing。全入力で未観測か2秒超はWaiting |
+| receive mix downステップ | `liveReceivePipelineView` | `receive-pipeline-mix-step` | Mix Down | Peer Busesと同じ経路・再生予約 | `n routes → rx-master`（1本は `1 route → rx-master`）。その経路がある相手の枠から伸びる左の線が、Participantsの枠の下端を越えてMix Downの枠につながる | Peer Busesと同じ判定。再生予約後の出力はOutputで確認する |
+| receive master busステップ | `liveReceivePipelineView` | `receive-pipeline-master-bus-step` | RX Master | `AudioMixerSnapshot` の `rx-master`、master volume、経路数と入力のPCM再生予約 | 枠（`rx-master`）の見出しの下に、source bus count、OUT volume、受信全体の声の分離の設定と実状態。その下にメーター（`receive-master-mix-card`）、Master FXの集計、`rx-master.effectChain`のプラグインの枠を置く。アクセシビリティ文字サイズではメーターを集計の下に置く | Peer Busesと同じ判定 |
+| master effect chainステップ | `liveReceivePipelineView` | `receive-pipeline-master-effects-step` | Master FX | `AudioMixerSnapshot` の `rx-master.effectChain` + `rx-output.effectChain` から導出した `receiveMixEffectChainSnapshot.stages` | RX Masterの枠の中に、2つのバスのエフェクトの集計を1行で表示する。各段は実際に属するバスの枠に置く。`rx-master`の枠にSoundIsolationとMaster fader、次の`rx-output`の枠（`receive-output-bus`）にPeakLimiterを置く | stage 単位で unavailable / bypassed を表示 |
+| outputステップ | `liveReceivePipelineView` | `receive-pipeline-output-step` | Output | native出力を最後に描画した時刻と最後の有声PCMの時刻、別rendererの最後に再生を予約した時刻、mute、volume | `rx-output`の次の枠。nativeは `Last audible PCM` と `Last render` の経過秒。展開時に機器名、取得した実形式・buffer・reset数 | muteはMuted、音量0はWaiting。直近2秒にnativeの有声PCMを観測していればPassing |
 
 RXは表示中に観測からの経過秒を更新する。RTC RXとDecodeは該当する最新の観測が2秒を超えるとWaitingに戻り、累計と最後の観測を表示する。DecodeがBlockedの間はRXの判定に段名と直近の失敗が出る。別のpacketからPCMが得られればDecodeはPassingに戻る。再生予約と実出力は後の段で独立に観測する。nativeの有声PCMは `Last audible PCM · n s ago`（画面では `3s ago` の形）。2秒を超えると時刻は残したままWaitingになる。未観測は `No audible PCM observed`。別rendererは `Playback scheduled` または `No playback scheduled` に `Render not measured` を併記し、出力段はWaitingとする。音声処理が停止・再構築されると出力の時刻を初期化する。
 
@@ -146,23 +160,23 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 
 ## 受信 mix topology 表示
 
-`LiveReceivePipelineView` はRTC RX、Decode、Peer Busesの段を1行ずつ並べ、その下に参加者ごとの内訳（`diagnosticsReceiveDetails`）を置く。内訳の見出し`receive-mix-topology`（Participants）の下に標準DisclosureGroupを置く。開閉の対象は、自分以外の登録メンバーと、名簿への反映前でも認証または経路を確認できた相手である。経路のない相手を木の上に並べる。一度に開ける参加者は1人。別の相手を開くと前の詳細を閉じる。参加者の見出しと、経路がある人の合流線は表示したままにする。上部からRXを選ぶと処理順の先頭から表示する。調べたい相手の行を開く。RTC RXの破棄、Decodeの復号失敗、各相手のPlayoutを処理順にたどれる。LossとEvent dropsはNetworkを選んで確認する。
+`LiveReceivePipelineView` はRTC RXの枠の次に、Participantsの枠（`diagnosticsReceiveDetails`）を置く。枠の見出し`receive-mix-topology`（Participants）の下に、全体のDecodeとPeer Busesを1行ずつ置き、その下に相手ごとの枠を並べる。対象は、自分以外の登録メンバーと、名簿への反映前でも認証または経路を確認できた相手である。経路のない相手の枠は線につながず、破線の枠で先に並べる。経路のある相手の枠は左の線から枝分かれし、線はMix Downの枠へ続く。相手の名前を選ぶと標準DisclosureGroupでその人の値を開く。一度に開ける相手は1人。別の相手を開くと前の相手の値を閉じる。相手の枠、各段の枠と状態、合流線は閉じても表示したままにする。上部からRXを選ぶと処理順の先頭から表示する。調べたい相手の行を開く。RTC RXの破棄、Decodeの復号失敗、各相手のPlayoutを処理順にたどれる。LossとEvent dropsはNetworkを選んで確認する。
 
 | 項目 | accessibilityIdentifier | 表示する状態 |
 |---|---|---|
-| 参加者内訳 | `diagnosticsReceiveDetails` | 見出しと参加者の一覧。通話先がなければNo participants |
+| Participantsの枠 | `diagnosticsReceiveDetails` | 見出し、全体のDecodeとPeer Buses、相手の枠。通話先がなければNo participants |
 | 内訳の見出し | `receive-mix-topology` | `Participants` と、自分を除いた一覧の人数。接続していない登録メンバーを含む。空なら `0` と表示し、一覧には `No participants` を出す |
-| 参加者行 | メンバーIDを`id`に持つDisclosureGroup | 閉じた行では、表示名、接続状態（Connected／Connecting／Offline）と最後の観測経路、受話処理の状態、分離の設定と実状態をこの順に出す。観測経路は `Last path: Local direct · 2s ago` の形で表示し、15秒超は `Stale`、未観測は `Path not measured`。ミックスの経路がなければ `No mixer route` を出す。Offlineでは接続状態を表示する。ミックスの経路がある相手は、入力で直近2秒以内にPCM再生を予約した場合はPassing、未観測か2秒超の場合はWaiting。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出す（15秒超はStale）。続けてRTC RXの接続・認証・観測した経路（閉じた行と同じ経路名と時刻）を表示する。同じ行（`receive-peer-rtc-step`）で、相手ごとの音声受信を状態記号とVoiceOverの状態名で示す。その次に相手のDecode、Playout、Peer Busが続く。offlineはOfflineだけを表示する。未取得値はNot measured |
-| 相手の復号 | `receive-peer-decode` | その相手のDecodeの状態を共通の行で示す。PCMと失敗の累計、最後にPCMを生成した形式と経過秒、最後の失敗からの経過秒を表示する。`packets/s` は `Not measured` と示す |
-| 相手の再生予約 | `receive-peer-playout` | Decodeの次の`Playout`行で、相手のPCM再生予約を共通の記号と状態で示す。受信グラフの準備前はIdleと`Not available`。準備後は、相手の経路で最後に予約した時刻が直近2秒以内ならPassing、2秒超・未観測・経路なしはWaiting。予約があれば`Last schedule · 2s ago`のように経過秒を表示する。PCM sourceの`bufferedDuration`は`n ms queued`、そのsourceの累計は`Adjustments: n / Resets: n`と表示する。0は観測値。調整回数が欠ける場合は`Not measured`。予約量がなければ予約時刻だけを示し、両方取れなければ`Not measured`。実出力はOutputで確認する |
-| 相手のPeer Bus | `receive-peer-bus`、`receive-peer-bus-step` | Playoutの後に枠を置く。相手の音量設定とエフェクト数を示し、枠の中に登録済みの段を処理順で縦に並べる。未準備はIdle、再生予約の観測はPlayoutと同じ状態。バス未取得は `FX not measured`。バスを取得し、段数が0なら `No effects` |
-| master mix row | `receive-master-mix-card` | source bus count、総 RX、master volume / mute、RX master effect summary、出力 level |
+| 相手の枠 | メンバーIDを`id`に持つ枠。見出しはDisclosureGroup | 見出しに表示名と状態を出す。ミックスの経路がある相手の状態は、入力で直近2秒以内にPCM再生を予約した場合はPassing、未観測か2秒超の場合はWaiting。経路がない相手はIdleの記号と接続状態（Connected／Connecting／Offline）を出し、枠を破線にする。その下に、経路がある相手は接続状態と最後の観測経路、経路がない相手は最後の観測経路と、Offline以外なら `No mixer route` を出す。最後に分離の設定と実状態。観測経路は `Last path: Local direct · 2s ago` の形で表示し、15秒超は `Stale`、未観測は `Path not measured`。状態は共通の記号と語で示し、Waitingでも経路がある間は枝を描く。Offline以外では、見出しの下にRTC RX、Decode、Playout、Peer Busの枠を常に積む。閉じている間は各枠の見出しと状態だけを出し、BlockedとMutedの段だけは理由も出す。開くと、送信側のミュート（`mic.slash.fill`と語）、送信側が報告した実際のcodec識別子・bitrate（bps）・VAD・isolationと報告の経過秒を順に出し（15秒超はStale）、各枠に値を加える。RTC RX（`receive-peer-rtc-step`）は接続・認証・観測した経路（見出しと同じ経路名と時刻）と、相手ごとの音声受信を示す。offlineは開くとOfflineだけを表示する。未取得値はNot measured |
+| 相手の復号 | `receive-peer-decode` | その相手のDecodeの状態を共通の枠で示す。PCMと失敗の累計、最後にPCMを生成した形式と経過秒、最後の失敗からの経過秒を表示する。`packets/s` は `Not measured` と示す |
+| 相手の再生予約 | `receive-peer-playout` | Decodeの次の`Playout`の枠で、相手のPCM再生予約を共通の記号と状態で示す。受信グラフの準備前はIdleと`Not available`。準備後は、相手の経路で最後に予約した時刻が直近2秒以内ならPassing、2秒超・未観測・経路なしはWaiting。予約があれば`Last schedule · 2s ago`のように経過秒を表示する。PCM sourceの`bufferedDuration`は`n ms queued`、そのsourceの累計は`Adjustments: n / Resets: n`と表示する。0は観測値。調整回数が欠ける場合は`Not measured`。予約量がなければ予約時刻だけを示し、両方取れなければ`Not measured`。実出力はOutputで確認する |
+| 相手のPeer Bus | `receive-peer-bus`、`receive-peer-bus-step` | Playoutの後に枠（`rx-peer-{相手ID}`）を置く。相手の音量設定とエフェクト数を示し、枠の中に登録済みのプラグインの枠を処理順で縦に並べる。閉じている間はプラグインの枠の見出しと実状態だけを出す。未準備はIdle、再生予約の観測はPlayoutと同じ状態。バス未取得は `FX not measured`。バスを取得し、段数が0なら `No effects` |
+| RX Masterのメーター | `receive-master-mix-card` | 出力のlevelとpeak、総RX（ミュート中は `OUT muted`）。VoiceOverではsource bus countと総RX |
 
 現在の通話を選んでいるときは、通信層が接続・認証した相手の一覧を、その相手の接続状態と認証状態に反映する。接続の通知が外れた時点で、それまでConnectedだった相手をOfflineにする。RXでは、観測した経路と受話処理をそれぞれの報告から読む。
 
 ## 受信 effect chain 表示
 
-受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。相手IDと受信busの対応は [受信処理の識別](../音声処理仕様.md#出力クロックの共有) を使う。effect の default 値や stage 配列を持たない。受信の相手別エフェクトは、その相手のPeer Busの枠に置く。段は1列で、同じ状態記号と語を使う。TX Bus EffectsとMaster FXの共通表示は、幅に応じてstage名と状態を縦に並べ、アクセシビリティ文字サイズではstageを1列にする。
+受信側は peer bus と receive master bus のそれぞれに ordered stages を持つ。Diagnostics は AudioMixer package snapshot 由来の `receivePeerEffectChainSnapshot(peerID:)` と `receiveMixEffectChainSnapshot` を描画する。相手IDと受信busの対応は [受信処理の識別](../音声処理仕様.md#出力クロックの共有) を使う。effect の default 値や stage 配列を持たない。受信の相手別エフェクトは、その相手のPeer Busの枠に置く。masterのエフェクトは、実際に属する`rx-master`と`rx-output`の枠に分けて置く。どの枠でもプラグインの枠を1列に積み、同じ状態記号と語を使う。
 
 音声の準備後は、TXとRXのエフェクトを同じ規則で要約する。状態はBlocked、Waiting、Passing、Idleの優先順とし、該当する段がなければIdleとする。現行のエフェクトの利用不能と待機はWaiting、動作中はPassing、バイパスと停止中はIdleに対応する。現行の要約にはWaiting、Passing、Idleが現れる。個別の段にBlockedが加わる場合は最優先にする。
 
@@ -171,16 +185,16 @@ native出力は無音の間も `Last render` を更新する。描画が2秒を�
 | chain | stage | accessibilityIdentifier | package | 表示する状態 |
 |---|---|---|---|---|
 | Peer Busのエフェクト | Isolation | `receive-peer-effect-stage-sound-isolation` | SoundIsolation | active / bypassed / unavailable |
-| Master FX | SoundIsolation | `receive-master-effect-stage-sound-isolation` | SoundIsolation | enabled / bypassed / unavailable |
-| Master FX | PeakLimiter | `receive-master-effect-stage-peak-limiter` | PeakLimiter | final peak guard ready / idle |
+| `rx-master`の枠 | SoundIsolation | `receive-master-effect-stage-sound-isolation` | SoundIsolation | enabled / bypassed / unavailable |
+| `rx-output`の枠 | PeakLimiter | `receive-master-effect-stage-peak-limiter` | PeakLimiter | final peak guard ready / idle |
 
 | 拡張ルール | 仕様 |
 |---|---|
 | stage 追加 | AudioMixer package の peer bus または master bus の `effectChain` に stage が追加されれば Diagnostics の表示順へ反映する |
 | RX master limiter | 実グラフのrx-outputに存在するPeakLimiterを、master volume後の最終stageとして表示する |
 | 文字列の固定を禁止 | 受信側も固定の effect 名列挙や default 値を UI の判断基準にしない |
-| 一覧性 | peer chain は peer row 内、master chain は RX master row 内で別々に表示し、どちらで処理が止まっているかをログなしで読めるようにする |
-| 表示順検証 | Diagnostics の effect chip は `AudioEffectChainSnapshot.stages` の登録順をそのまま使う。任意 stage を追加した順序が UI 表示用 model へ保持されることをテストする |
+| 一覧性 | peer chain は相手のPeer Busの枠、master chain は `rx-master` と `rx-output` の枠で別々に表示し、どこで処理が止まっているかをログなしで読めるようにする |
+| 表示順検証 | Diagnostics のプラグインの枠は `AudioEffectChainSnapshot.stages` の登録順をそのまま使う。任意 stage を追加した順序が UI 表示用 model へ保持されることをテストする |
 
 ## Mixer graph 描画形式
 
@@ -190,7 +204,7 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 |---|---|
 | `source` node | マイク入力または peer audio source として表示する |
 | `busInput` node | bus 内の集約点として表示する |
-| `effect` node | `MixerEffectSnapshot` の順序、状態、metadata を chip または node に表示する |
+| `effect` node | `MixerEffectSnapshot` の順序、状態、metadata をプラグインの枠に表示する |
 | `busFader` node | bus volume / mute の表示に使う |
 | `output` node | final output として表示する |
 | `sourceToBusInput` edge | source から bus input への接続として描く |
@@ -203,8 +217,8 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 | 項目 | 仕様 |
 |---|---|
 | codec metadata | keepalive metadata に remote peer の active codec を載せ、受信側の `GroupMember.activeCodec` に反映する |
-| decode 表示 | 参加者内訳のDecodeは、自端末でその相手のPCMを得たときの形式と経過秒を表示する。観測がない間は `Not measured` |
-| RTC 接続と受信 | 参加者内訳のRTC RXに `GroupMember.connectionState`、`GroupMember.authenticationState`、経路、その相手の受信状態を並べる |
+| decode 表示 | 相手の枠のDecodeは、自端末でその相手のPCMを得たときの形式と経過秒を表示する。観測がない間は `Not measured` |
+| RTC 接続と受信 | 相手の枠のRTC RXに `GroupMember.connectionState`、`GroupMember.authenticationState`、経路、その相手の受信状態を並べる |
 
 相手別のRTC RXは、選択中の通話で認証済みの相手から音声パケットを受け取った時刻を使う。無音や復号に失敗したパケットも受信に含める。直近2秒以内はPassingと `Audio received`、2秒超はWaitingと `Audio RX idle`。受信時刻があれば `Last receipt` と経過秒を添える。未観測はWaitingと `Audio RX not measured`。音声の準備前はIdleと `Media Idle`。参加者が認証済みの一覧から外れた時点で、その人の時刻を消す。切断、メンバーからの除外、認証状態の更新、接続全体の再試行も同じ規則に従う。
 
@@ -229,8 +243,8 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 | 表示順 | Appliedの`Requested → Applied`の後に、Call、Inviteの順。各カードは`State`の行（summary）と補足（detail）。RTT・loss・jitterはNetworkの経路ごとのカードに出す |
 | ログとの関係 | Diagnostics で現在値を読み、ログは操作境界や失敗の後追い調査に使う |
 | 環境差異 | unsupported / ignored は warning 以下に留め、継続可能な状態として表示する |
-| パイプライン表示 | 各 pipeline step を大きな独立 card にしない。1 step は compact row、stage は親 row の内側の chip として表示する。狭い幅では段名の下に観測値を折り返す |
-| 受信 peer 表示 | peer bus は複数人を前提に 1 peer 1 行で表示する。peer 数が増えても topology 全体を巨大 card grid にしない |
+| パイプライン表示 | 各段は[段の枠](#段の枠)で示す。見出しに段名と状態、その下に観測値を置き、狭い幅では観測値を折り返す。プラグインは属するバスの枠の内側に置く |
+| 受信 peer 表示 | 相手1人につき1つの枠とし、Participantsの内側へ縦に積む。閉じた相手の枠には段の見出しだけを出し、人数が増えても一覧できるようにする。横に並べる格子は使わない |
 | overview の重複禁止 | Session、Input、Output、Codec、Mixer、Authentication など pipeline で読める値は現在状態一覧へ再掲しない |
 
 ## Accessibility Identifier
@@ -241,6 +255,8 @@ AudioMixer package は UI 描画用の専用 DTO ではなく、現在の信号�
 | Peer authentication changes | `diagnosticsPeerAuthenticationChanges` |
 | Paths | `diagnosticsNetworkPaths` |
 | AppliedのCodec・VAD | `diagnosticsAppliedCodec`、`diagnosticsAppliedVAD` |
+| TXのVoice Isolationのプラグイン | `pipeline-isolation-stage-{プラグインのID}` |
+| RXの`rx-output`の枠 | `receive-output-bus` |
 
 AppliedのCallとInviteは、カードの見出しとStateの値で識別する。
 

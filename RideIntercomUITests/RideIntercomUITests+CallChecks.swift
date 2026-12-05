@@ -57,10 +57,8 @@ extension RideIntercomUITests {
         selectDiagnosticsPage("TX")
         XCTAssertTrue(app.descendants(matching: .any)["liveTransmitPipelineView"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["pipeline-session-step"].exists)
-        let mixer = app.descendants(matching: .any)["pipeline-mixer-step"].firstMatch
-        XCTAssertTrue(mixer.exists)
-        mixer.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["pipeline-effects-step"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["pipeline-mixer-step"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["pipeline-effects-step"].exists)
         selectDiagnosticsPage("RX")
         XCTAssertTrue(app.descendants(matching: .any)["liveReceivePipelineView"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["receive-pipeline-mix-step"].exists)

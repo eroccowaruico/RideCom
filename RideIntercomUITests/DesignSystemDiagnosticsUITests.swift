@@ -181,8 +181,8 @@ final class DesignSystemDiagnosticsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [active], timeout: 15), .completed, app.debugDescription)
         XCTAssertLessThan(isolation.frame.minY, vad.frame.minY)
         XCTAssertLessThan(vad.frame.minY, bus.frame.minY)
-        XCTAssertFalse(app.descendants(matching: .any)["pipeline-effects-step"].firstMatch.exists)
-        attachScreen("Voice Isolation before VAD with TX Bus effects closed")
+        verifyPluginsFramedInsideBuses(in: app, vad: vad, bus: bus)
+        attachScreen("Voice Isolation before VAD with the TX Bus plugins framed inside")
         verifyTransmitIsolationChanges(in: app, isolation: isolation)
     }
 }
@@ -361,6 +361,20 @@ extension DesignSystemDiagnosticsUITests {
             XCTAssertTrue(picker.exists, "Scrolling must remain on Diagnostics")
         }
         XCTAssertTrue(target.isHittable, target.debugDescription)
+    }
+}
+
+extension DesignSystemDiagnosticsUITests {
+    /// The plugins stay framed inside their buses without opening anything.
+    private func verifyPluginsFramedInsideBuses(in app: XCUIApplication, vad: XCUIElement, bus: XCUIElement) {
+        let isolationPlugin = app.descendants(matching: .any)["pipeline-isolation-stage-sound-isolation"].firstMatch
+        XCTAssertTrue(isolationPlugin.exists, app.debugDescription)
+        XCTAssertTrue((isolationPlugin.value as? String)?.contains("Setting On") == true,
+                      isolationPlugin.debugDescription)
+        XCTAssertLessThan(isolationPlugin.frame.minY, vad.frame.minY)
+        let effects = app.descendants(matching: .any)["pipeline-effects-step"].firstMatch
+        XCTAssertTrue(effects.exists)
+        XCTAssertLessThan(bus.frame.minY, effects.frame.minY)
     }
 }
 #endif

@@ -60,6 +60,18 @@ extension EffectChainStage {
         return .idle
     }
 
+    /// Whether the plugin handled packets. No package reports it yet, so only a bypass, which
+    /// passes the audio through untouched, has a value.
+    var processingDetail: String {
+        runtimeState == AudioEffectStageRuntimeState.bypassed.rawValue
+            ? "Bypassed · audio passes through" : "Not measured"
+    }
+
+    /// The user's On/Off for a plugin they can switch; nil for one without a setting.
+    static func isolationSetting(_ enabled: Bool) -> (Self) -> Bool? {
+        { $0.id == "sound-isolation" ? enabled : nil }
+    }
+
     nonisolated init(snapshot: AudioEffectStageSnapshot) {
         self.init(
             id: snapshot.id,

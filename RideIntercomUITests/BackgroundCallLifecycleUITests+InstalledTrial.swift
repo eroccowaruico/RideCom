@@ -320,7 +320,7 @@ extension BackgroundCallLifecycleUITests {
             predicate: NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                    "Connected / Last path: Local ", "Voice Isolation \(state)"), object: peer)
         XCTAssertEqual(XCTWaiter.wait(for: [applied], timeout: 5), .completed, details.debugDescription)
-        let offline = details.buttons["Inviter, Offline / Path not measured, Voice Isolation Off · Not measured"]
+        let offline = details.buttons["Inviter, Offline, Path not measured, Voice Isolation Off · Not measured"]
             .firstMatch
         XCTAssertTrue(offline.exists, details.debugDescription)
 

@@ -62,6 +62,7 @@ struct ArchitectureTests {
     @Test func uiSourcesAreSplitByScreenResponsibility() throws {
         try checkScreenSources()
         try checkDiagnosticsPipelineSources()
+        try checkDiagnosticsFrameSources()
         try checkEffectChainSource()
         try checkCallSessionAdapterSources()
     }
@@ -109,18 +110,14 @@ struct ArchitectureTests {
         let diagnosticsInput = try AppTestSupport.source("RideIntercom/UI/Diagnostics/DiagnosticsInput.swift")
         let diagnosticsSpec = try AppTestSupport.source("docs/spec/App/UI/Diagnostics.md")
 
-        #expect(transmitPipelineView.contains("CompactEffectChainGroup"))
-        #expect(transmitPipelineView.contains("ViewThatFits(in: .horizontal)"))
         #expect(transmitPipelineView.contains("minHeight: 104") == false)
         #expect(receivePipelineView.contains(
             "DiagnosticsReceiveDetails(presentation: presentation, expandedStage: $expandedStage)"
         ))
-        let outputGroupPattern = #"ReceiveOutputMixGroup\(\s*step:\s*presentation\.outputBusStep\b"#
-        #expect(receivePipelineView.range(of: outputGroupPattern, options: .regularExpression) != nil)
         #expect(receivePipelineView.contains("ReceivePeerBusCard") == false)
         #expect(receivePipelineView.contains("receiveCodecSummary") == false)
         #expect(transmitPipelineView.contains("input.transmitEffectChainSnapshot"))
-        #expect(receivePipelineView.contains("stageIdentifierPrefix: \"receive-master-effect-stage\""))
+        #expect(receivePipelineView.contains("identifierPrefix: \"receive-master-effect-stage\""))
         #expect(receivePresentation.contains("input.receivePeerEffectChainSnapshot(peerID: peerID)"))
         #expect(diagnosticsInput.contains("AppAudioReceiver.peerEffectChain(for: peerID, in: audioMixerSnapshot)"))
         #expect(receiveDetails.contains("@Bindable var viewModel") == false)
@@ -128,9 +125,9 @@ struct ArchitectureTests {
         #expect(receivePipelineView.contains("input.receiveOutputEffectChainSnapshot"))
         #expect(receivePresentation.contains("member.connectionState.rawValue"))
         #expect(receivePresentation.contains("member.authenticationState.rawValue"))
-        #expect(receiveDetails.contains("CompactPipelineStepRow(step: presentation.peerRTCReceiveStep"))
-        #expect(receiveDetails.contains("CompactPipelineStepRow(step: presentation.peerDecodeStep(for: member.id))"))
-        #expect(receiveDetails.contains("CompactPipelineStepRow(step: presentation.peerPlayoutStep(for: member.id))"))
+        #expect(receiveDetails.contains("PipelineStepFrame(presentation.peerRTCReceiveStep"))
+        #expect(receiveDetails.contains("PipelineStepFrame(presentation.peerDecodeStep(for: member.id)"))
+        #expect(receiveDetails.contains("PipelineStepFrame(presentation.peerPlayoutStep(for: member.id)"))
         #expect(receivePresentation.contains("input.receiveDecodeDiagnostics.peerCounts[peerID]"))
         #expect(transmitPipelineView.contains("input.mixerBusSnapshot(id: \"tx-bus\")"))
         #expect(receivePresentation.contains("for route in input.audioMixerSnapshot.routes"))
@@ -142,6 +139,24 @@ struct ArchitectureTests {
         #expect(receivePresentation.contains("input.isolationSettings.receivePeerEnabled[peerID]"))
 
         #expect(diagnosticsSpec.contains("receive-master-effect-stage-peak-limiter"))
+    }
+
+    /// Every stage, bus, plugin, route and participant is the same frame, nested in its parent.
+    private func checkDiagnosticsFrameSources() throws {
+        let source = { (name: String) in try AppTestSupport.source("RideIntercom/UI/Diagnostics/\(name).swift") }
+        let transmit = try source("LiveTransmitPipelineView")
+        let receive = try ["LiveReceivePipelineView", "ReceiveMixViews", "DiagnosticsPipelineDetails"]
+            .map(source).joined(separator: "\n")
+        #expect(transmit.contains("CompactEffectChainGroup") == false)
+        #expect(transmit.contains("CompactPipelineStepRow") == false)
+        #expect(transmit.contains("PipelineStepFrame(presentation.isolationStep"))
+        #expect(transmit.contains("stages: presentation.transmitIsolationStages"))
+        #expect(transmit.contains("PipelineStepFrame(presentation.mixerBusStep"))
+        #expect(receive.contains("PipelineBranches(merges: true)"))
+        #expect(receive.contains("ReceiveOutputMixGroup") == false)
+        #expect(receive.contains("PipelineStepFrame(presentation.outputBusStep"))
+        #expect(receive.contains("stages: presentation.mixBusEffectStages"))
+        #expect(receive.contains("stages: presentation.outputBusEffectStages"))
     }
 
     private func checkEffectChainSource() throws {

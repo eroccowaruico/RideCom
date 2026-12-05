@@ -324,6 +324,10 @@ extension TransmitPipelinePresentation {
         input.transmitEffectChainSnapshot.stages.map(EffectChainStage.init(snapshot:))
     }
 
+    var transmitIsolationStages: [EffectChainStage] {
+        input.transmitIsolationEffectChainSnapshot.stages.map(EffectChainStage.init(snapshot:))
+    }
+
     var effectChainPipelineDetail: String {
         input.transmitEffectChainSnapshot.summary
     }

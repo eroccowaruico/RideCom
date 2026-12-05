@@ -5,6 +5,7 @@ import Codec
 import VADGate
 import SoundIsolation
 
+/// Inside the RTC frame: the last dispatch, then Local and Internet branching off the line.
 struct DiagnosticsTransmitRoutes: View {
     let presentation: TransmitPipelinePresentation
 
@@ -12,18 +13,20 @@ struct DiagnosticsTransmitRoutes: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let dispatch = presentation.outboundRoutes(now: context.date.timeIntervalSince1970)
             VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
-                Text(dispatch.summary)
-                    .foregroundStyle(.secondary)
-                ForEach(dispatch.branches) { branch in
-                    CompactPipelineStepRow(step: branch)
+                PipelineFrameValue(dispatch.summary)
+                PipelineBranches(merges: false) {
+                    ForEach(dispatch.branches) { branch in
+                        PipelineStepFrame(branch)
+                    }
                 }
-                Text("Peer receipt: Not measured")
-                    .foregroundStyle(.secondary)
+                PipelineFrameValue("Peer receipt: Not measured")
             }
         }
     }
 }
 
+/// The Participants frame: the totals, then one frame per participant. Those with a route to the mix
+/// branch off the line, which runs on into Mix Down; those without sit above it, unconnected.
 struct DiagnosticsReceiveDetails: View {
     let presentation: ReceivePipelinePresentation
     @Binding var expandedStage: String?
@@ -32,132 +35,103 @@ struct DiagnosticsReceiveDetails: View {
         let members = presentation.receiveParticipants
         let count = String(members.count)
         let states = presentation.receivePeerStates
-        VStack(alignment: .leading, spacing: AppSpacing.medium) {
-            DiagnosticsCardHeader("Participants", trailing: count)
-                .font(.headline)
+        let routed = members.filter { states[$0.id] != nil }
+        PipelineFrame(state: nil) {
+            PipelineFrameHeader(title: "Participants", code: "receive-mix-topology", stateText: count)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: "Participants"))
                 .accessibilityValue(Text(verbatim: count))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("receive-mix-topology")
-            if members.isEmpty { Text("No participants") }
+            PipelineStepSummary(step: presentation.codecDecodeStep)
+            PipelineStepSummary(step: presentation.peerBusStep)
+            if members.isEmpty { PipelineFrameValue("No participants") }
             ForEach(members.filter { states[$0.id] == nil }) { member in
                 participant(member, state: nil)
+                    .padding(.leading, PipelineFrameLayout.branchIndent)
             }
-            if states.isEmpty {
-                CompactPipelineStepRow(step: presentation.receiveMixStep)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: AppSpacing.medium) {
-                        ForEach(members.filter { states[$0.id] != nil }) { member in
-                            branch { participant(member, state: states[member.id]) }
-                        }
+            if !routed.isEmpty {
+                PipelineBranches(merges: true) {
+                    ForEach(routed) { member in
+                        participant(member, state: states[member.id])
                     }
-                    .padding(.bottom, AppSpacing.medium)
-                    .overlay(alignment: .leading) {
-                        connectionLine.frame(width: 1).padding(.top, AppSpacing.medium)
-                    }
-                    branch { CompactPipelineStepRow(step: presentation.receiveMixStep) }
-                        .overlay(alignment: .topLeading) {
-                            connectionLine.frame(width: 1, height: AppSpacing.medium)
-                        }
                 }
             }
         }
-        .font(.caption)
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diagnosticsReceiveDetails")
     }
 
-    private var connectionLine: some View {
-        Color.accentColor.opacity(0.55)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private func branch<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
-            .padding(.leading, AppSpacing.large + AppSpacing.extraSmall)
-            .overlay(alignment: .topLeading) {
-                connectionLine
-                    .frame(width: AppSpacing.large, height: 1)
-                    .padding(.top, AppSpacing.medium)
-            }
-    }
-
     private func participant(_ member: GroupMember, state: PipelineStepState?) -> some View {
-        DisclosureGroup(isExpanded: Binding(
-            get: { expandedStage == member.id },
-            set: { expandedStage = $0 ? member.id : nil }
-        )) {
-            peer(member)
-        } label: {
-            VStack(alignment: .leading, spacing: AppSpacing.extraExtraSmall) {
-                Text(member.resolvedDisplayName)
-                Text(verbatim: "\(member.connectionState.rawValue) / \(presentation.peerPathDetail(for: member.id))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                if let state {
-                    Label(state.statusText, systemImage: state.statusSymbol)
-                        .foregroundStyle(state.color)
-                } else if member.connectionState != .offline {
-                    Text("No mixer route")
-                        .foregroundStyle(.secondary)
+        let isOpen = expandedStage == member.id
+        let isOffline = member.connectionState == .offline
+        let connection = member.connectionState.rawValue
+        let path = presentation.peerPathDetail(for: member.id)
+        return PipelineFrame(state: state ?? .idle) {
+            DisclosureGroup(isExpanded: Binding(
+                get: { expandedStage == member.id },
+                set: { expandedStage = $0 ? member.id : nil }
+            )) {
+                PipelineFrameDetails { sender(member) }
+            } label: {
+                VStack(alignment: .leading, spacing: AppSpacing.extraExtraSmall) {
+                    PipelineFrameHeader(title: member.resolvedDisplayName, state: state ?? .idle,
+                                        stateText: state?.statusText ?? connection)
+                    if state != nil {
+                        PipelineFrameValue("\(connection) / \(path)")
+                    } else {
+                        PipelineFrameValue(isOffline ? path : "\(path) / No mixer route")
+                    }
+                    PipelineFrameValue(presentation.peerIsolationDetail(for: member.id))
                 }
-                Text(presentation.peerIsolationDetail(for: member.id))
-                    .font(AppTypography.caption2Mono)
-                    .fixedSize(horizontal: false, vertical: true)
+                .opacity(state == nil ? PipelineFrameLayout.idleOpacity : 1)
             }
+            if !isOffline { stages(member, isOpen: isOpen) }
         }
         .id(member.id)
     }
 
-    private func peer(_ member: GroupMember) -> some View {
+    @ViewBuilder private func sender(_ member: GroupMember) -> some View {
         let detail = presentation.peerDetail(for: member.id)
         let status = detail.status
-        let codecReport = detail.codec
-        let vad = detail.vad
-        let isolation = detail.isolation
-        return VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
-            if member.connectionState != .offline {
-                if status?.localMute == true {
-                    Label {
-                        Text("Muted")
-                    } icon: {
-                        Image(systemName: "mic.slash.fill").foregroundStyle(AppColorPalette.danger)
-                    }
+        if member.connectionState == .offline {
+            Text("Offline")
+        } else {
+            if status?.localMute == true {
+                Label {
+                    Text("Muted")
+                } icon: {
+                    Image(systemName: "mic.slash.fill").foregroundStyle(AppColorPalette.danger)
                 }
-                Text(
-                    """
-                    Sender: \(status.map { $0.localMute ? "Muted" : "Unmuted" } ?? "Not measured") / codec \
-                    \(codecReport.map { $0.activeConfiguration.codec.rawValue } ?? "Not measured") / bitrate \
-                    \(codecReport?.activeConfiguration.activeBitRate.map { "\($0) bps" } ?? "Not measured") / \
-                    VAD \(vad?.lastAnalysis.map { String(describing: $0.state) } ?? "Not measured") / \
-                    Isolation \(isolation.map { String(describing: $0.state) } ?? "Not measured")
-                    """
-                )
-                if let age = detail.age {
-                    Text("Sender updated \(age)s ago\(detail.isStale ? " / Stale" : "")")
-                }
-                CompactPipelineStepRow(step: presentation.peerRTCReceiveStep(for: member, paths: detail.paths))
-                CompactPipelineStepRow(step: presentation.peerDecodeStep(for: member.id))
-                CompactPipelineStepRow(step: presentation.peerPlayoutStep(for: member.id))
-                peerBus(for: member.id, detail: detail)
-            } else { Text("Offline").foregroundStyle(.secondary) }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func peerBus(for peerID: String, detail: ReceivePipelinePresentation.PeerDetail) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
-            CompactPipelineStepRow(step: presentation.peerBusStep(for: peerID, detail: detail))
-            ForEach(detail.effectStages) { stage in
-                EffectChainStageChip(stage: stage)
-                    .accessibilityIdentifier("receive-peer-effect-stage-\(stage.id)")
+            }
+            Text(
+                """
+                Sender: \(status.map { $0.localMute ? "Muted" : "Unmuted" } ?? "Not measured") / codec \
+                \(detail.codec.map { $0.activeConfiguration.codec.rawValue } ?? "Not measured") / bitrate \
+                \(detail.codec?.activeConfiguration.activeBitRate.map { "\($0) bps" } ?? "Not measured") / \
+                VAD \(detail.vad?.lastAnalysis.map { String(describing: $0.state) } ?? "Not measured") / \
+                Isolation \(detail.isolation.map { String(describing: $0.state) } ?? "Not measured")
+                """
+            )
+            if let age = detail.age {
+                Text("Sender updated \(age)s ago\(detail.isStale ? " / Stale" : "")")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appDiagnosticsCardStyle()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("receive-peer-bus")
+    }
+
+    /// The participant's own stages stay framed while closed; opening adds their values.
+    private func stages(_ member: GroupMember, isOpen: Bool) -> some View {
+        let detail = presentation.peerDetail(for: member.id)
+        return PipelineSequence {
+            PipelineStepFrame(presentation.peerRTCReceiveStep(for: member, paths: detail.paths), showsDetail: isOpen)
+            PipelineStepFrame(presentation.peerDecodeStep(for: member.id), showsDetail: isOpen)
+            PipelineStepFrame(presentation.peerPlayoutStep(for: member.id), showsDetail: isOpen)
+            PipelineStepFrame(presentation.peerBusStep(for: member.id, detail: detail),
+                              code: AppAudioReceiver.peerBusID(for: member.id), showsDetail: isOpen) {
+                PipelinePluginList(
+                    stages: detail.effectStages, identifierPrefix: "receive-peer-effect-stage", showsValues: isOpen,
+                    setting: EffectChainStage.isolationSetting(presentation.peerIsolationEnabled(for: member.id)))
+            }
+            .accessibilityIdentifier("receive-peer-bus")
+        }
     }
 }

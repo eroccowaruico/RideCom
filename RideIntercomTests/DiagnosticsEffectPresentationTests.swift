@@ -309,6 +309,36 @@ extension AppTests.DiagnosticsTests {
         #endif
     }
 
+    @Test func pluginFramesSitInTheBusThatRunsThem() {
+        let model = AppTestSupport.makeHarness().viewModel
+        var input = DiagnosticsInput(model)
+        let isolation = MixerEffectSnapshot(id: "sound-isolation", typeName: "SoundIsolation", index: 0,
+                                            state: .bypassed)
+        let fader = MixerEffectSnapshot(id: "master-fader", typeName: "Fader", index: 1, state: .active)
+        let limiter = MixerEffectSnapshot(id: "peak-limiter", typeName: "PeakLimiter", index: 0, state: .active)
+        input.audioMixerSnapshot = AudioMixerSnapshot(
+            busIDs: [AppAudioReceiver.mixBusID, AppAudioReceiver.outputBusID],
+            buses: [
+                MixerBusSnapshot(id: AppAudioReceiver.mixBusID, volume: 1, sourceCount: 0, effectCount: 2,
+                                 effectChain: [isolation, fader]),
+                MixerBusSnapshot(id: AppAudioReceiver.outputBusID, volume: 1, sourceCount: 1, effectCount: 1,
+                                 effectChain: [limiter])
+            ],
+            routes: [], outputBusID: AppAudioReceiver.outputBusID)
+        input.transmitIsolationEffectChainSnapshot = .init(id: AppAudioTransmitter.isolationBusID,
+                                                           effects: [isolation])
+        let receive = ReceivePipelinePresentation(input: input)
+        let transmit = TransmitPipelinePresentation(input: input)
+
+        #expect(receive.mixBusEffectStages.map(\.id) == ["sound-isolation", "master-fader"])
+        #expect(receive.outputBusEffectStages.map(\.id) == ["peak-limiter"])
+        #expect(transmit.transmitIsolationStages.map(\.id) == ["sound-isolation"])
+        // No package reports whether a plugin handled packets yet; only a bypass says audio passes through.
+        let stages = receive.mixBusEffectStages + receive.outputBusEffectStages
+        #expect(stages.map(\.processingDetail)
+            == ["Bypassed · audio passes through", "Not measured", "Not measured"])
+    }
+
     @Test func verdictNamesTheFirstStoppedThenWaitingStageWithItsReason() {
         func step(_ title: String, _ state: PipelineStepState, _ detail: String = "") -> PipelineStep {
                 PipelineStep(
