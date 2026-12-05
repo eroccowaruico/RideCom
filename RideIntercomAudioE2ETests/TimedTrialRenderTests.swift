@@ -10,8 +10,9 @@ extension AudioE2ETests {
     #if os(iOS)
     @MainActor
     func verifyStandaloneTrialSender(
-        _ model: IntercomViewModel, probe: RenderedAudioProbe, invitation: URL, directory: URL, route: RouteKind
+        _ model: IntercomViewModel, probe: RenderedAudioProbe, invitation: URL, directory: URL, run: AudioE2ENetworkRun
     ) async throws {
+        let route = run.soleRoute
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let invitationFile = directory.appendingPathComponent("receiver-invitation.url")
@@ -44,6 +45,16 @@ extension AudioE2ETests {
         XCTAssertEqual(model.currentCallReference, call)
         XCTAssertEqual(model.availableCallRoutes, [route])
         XCTAssertEqual(model.authenticatedPeerIDs.count, 1)
+        if run.deadlineTrial {
+            let packetsBefore = model.sentVoicePacketCount
+            XCTAssertTrue(model.setCallMuted(false, for: call))
+            defer { _ = model.setCallMuted(true, for: call) }
+            try await Task.sleep(for: .seconds(3))
+            XCTAssertEqual(model.currentCallReference, call)
+            XCTAssertEqual(model.availableCallRoutes, [route])
+            XCTAssertEqual(model.authenticatedPeerIDs.count, 1)
+            XCTAssertGreaterThan(model.sentVoicePacketCount, packetsBefore)
+        }
     }
 
     private func verifyRunnerLossOutput(_ probe: RenderedAudioProbe, marker: TrialRunnerCutoff) throws {

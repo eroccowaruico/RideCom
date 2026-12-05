@@ -133,7 +133,19 @@ enum MacStandaloneCallTrial {
             try await Task.sleep(for: .seconds(8))
             guard model.currentCallReference == call, model.authenticatedPeerIDs == [peerID],
                   model.isMuted, model.isAudioReady, model.isCallMediaStarted else { throw Failure.callChanged }
+            guard let mixer = model.audioOutputRenderer.renderingEngine?.mainMixerNode else {
+                throw Failure.invalidFixture
+            }
+            let probe = MacTrialReceiveProbe()
+            try mixer.installAudioTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
+                probe.observe(buffer)
+            }
+            defer { mixer.removeTap(onBus: 0) }
             try Data().write(to: directory.appending(path: "remuted"), options: .atomic)
+            try await waitUntil { probe.renderedPeerTone }
+            guard model.currentCallReference == call, model.availableCallRoutes == [.webRTC],
+                  model.authenticatedPeerIDs == [peerID], model.isMuted else { throw Failure.callChanged }
+            try Data().write(to: directory.appending(path: "peer-tone-rendered"), options: .atomic)
             try await waitUntil { FileManager.default.fileExists(atPath: directory.appending(path: "finish").path) }
         }
 
@@ -144,6 +156,37 @@ enum MacStandaloneCallTrial {
                 guard ContinuousClock.now < stop else { throw Failure.timedOut }
                 try await Task.sleep(for: .milliseconds(50))
             }
+        }
+    }
+}
+
+/// Measures the two synthetic frequencies without retaining any rendered samples.
+private nonisolated final class MacTrialReceiveProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seconds = 0.0
+    private var matched = false
+
+    var renderedPeerTone: Bool { lock.withLock { matched } }
+
+    func observe(_ buffer: AVReadOnlyAudioPCMBuffer) {
+        guard case .float(let channel) = buffer.channelData(0) else { return }
+        let count = Int(buffer.frameLength), rate = buffer.format.sampleRate
+        guard count > 0, rate > 0 else { return }
+        func amplitude(at frequency: Double) -> Double {
+            let coefficient = 2 * cos(2 * .pi * frequency / rate)
+            var previous = 0.0, secondPrevious = 0.0
+            for index in 0..<count {
+                let current = Double(channel[index]) + coefficient * previous - secondPrevious
+                secondPrevious = previous
+                previous = current
+            }
+            let power = previous * previous + secondPrevious * secondPrevious - coefficient * previous * secondPrevious
+            return 2 * sqrt(max(0, power)) / Double(count)
+        }
+        let peer = amplitude(at: 1_100), own = amplitude(at: 600)
+        lock.withLock {
+            seconds = peer > 0.012 && peer > own * 4 ? seconds + Double(count) / rate : 0
+            matched = matched || seconds >= 1
         }
     }
 }

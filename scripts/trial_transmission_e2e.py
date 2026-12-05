@@ -270,6 +270,8 @@ def verify_paired_render(runner: Runner, sender: str | None, receiver: str, stac
     environment = {'AUDIO_E2E_RUN': group, 'AUDIO_E2E_ROLE': 'b', 'AUDIO_E2E_TRANSPORT': transport,
                    'AUDIO_E2E_STANDALONE_RECEIVER': '1', 'AUDIO_E2E_STANDALONE_TRIAL_SENDER': '1',
                    'AUDIO_E2E_SCENARIOS': json.dumps(scenarios('smoke', 8))}
+    if sender is None:
+        environment['AUDIO_E2E_TIMED_TRIAL'] = '1'
     port = None
     if transport == 'webrtc':
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reservation:
@@ -304,6 +306,9 @@ def verify_paired_render(runner: Runner, sender: str | None, receiver: str, stac
     check_endpoint(runner, 'receiver', process, Path(settings['BUILD_DIR']), selector)
     if mac_app is not None:
         app, directory = mac_app
+        wait_for(lambda: (directory / 'peer-tone-rendered').exists() or None, 8,
+                 'Independent Mac App did not render the Simulator test tone')
+        runner.record('mac-app-receive-render', [], 'passed', 0, time.monotonic())
         (directory / 'finish').touch()
         if app.wait(timeout=10) != 0:
             raise RuntimeError('Independent Mac App did not shut down cleanly')

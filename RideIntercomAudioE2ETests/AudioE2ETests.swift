@@ -172,7 +172,7 @@ final class AudioE2ETests: XCTestCase {
         #if os(iOS)
         if run.observesStandaloneTrialSender {
             try await verifyStandaloneTrialSender(viewModel, probe: audio.probe, invitation: XCTUnwrap(invitation),
-                                                  directory: storage.directory, route: run.soleRoute)
+                                                  directory: storage.directory, run: run)
             return
         }
         #endif
