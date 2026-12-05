@@ -945,3 +945,5 @@ AppとWidgetは1.0.0のBuild 3497で、どちらも署名を検証した。App�
 AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYM、本番Workerの接続先、開発用APNsの署名資格を照合した。Watchの同梱とCallKit・PushToTalkの動的リンクはなかった。Organizerの一覧表示は未確認。TestFlightへの送信は行っていない。証跡は `.validation/archive-periodic-2930.FkKbJk/`。
 
 定期判定の15件とArchive登録の8件が合格した。採番の回帰は9件中7件が合格した。残る2件の専用スキームと試験は前回のバックログ点検時から変更がなく、標準スキームの今回の署名成果物と次回用採番は実測で確認した。[専用スキームの採番課題](../../backlog/未実装課題.md#専用xcodeスキームの採番と検査を揃える)
+
+共有コミット `2e00d7a4` の記録を読み戻し、標準保存先の成果物と照合した。署名検証を根拠にArchive@2930を完了とする。
