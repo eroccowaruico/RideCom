@@ -228,3 +228,4 @@ Archive	2910	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	3010	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3010ビルドで本番試験のiPhone用ランナーと導入記録を照合する
 Xcode	2995	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2995ビルドで本番試験の追加とXcodeの所属を照合する
 コード整理	3000	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3000ビルドのテスト全体の整理を受け入れる
+バックログ	3005	進行中	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3005ビルドで本番通話と通知の着手順を照合する
