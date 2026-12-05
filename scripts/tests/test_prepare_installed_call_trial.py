@@ -31,6 +31,8 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
             'TestBundlePath': installed_trial.TEST_BUNDLE,
             'UITargetAppPath': installed_trial.APP_PATH,
             'DependentProductPaths': [installed_trial.RUNNER_PATH, installed_trial.APP_PATH],
+            'CommandLineArguments': ['synthetic-runner-argument'],
+            'TestingEnvironmentVariables': {'EXAMPLE_RUNNER_OVERRIDE': 'synthetic-runner-value'},
             'UITargetAppEnvironmentVariables': {'EXAMPLE': '1'},
             'UITargetAppCommandLineArguments': ['--example'],
             'SkipTestIdentifiers': ['OtherTests'],
@@ -136,7 +138,8 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         self.assertEqual(target['EnvironmentVariables'], {'RIDEINTERCOM_INSTALLED_TRIAL_ID': str(self.trial)})
         self.assertEqual(target['SystemAttachmentLifetime'], 'keepNever')
         for key in ('TestHostPath', 'TestBundlePath', 'UITargetAppPath', 'DependentProductPaths',
-                    'UITargetAppEnvironmentVariables', 'UITargetAppCommandLineArguments', 'SkipTestIdentifiers'):
+                    'CommandLineArguments', 'TestingEnvironmentVariables', 'UITargetAppEnvironmentVariables',
+                    'UITargetAppCommandLineArguments', 'SkipTestIdentifiers'):
             self.assertNotIn(key, target)
         self.assertEqual(self.source.read_bytes(), original)
 

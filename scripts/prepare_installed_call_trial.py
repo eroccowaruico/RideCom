@@ -171,6 +171,7 @@ def prepare(source: Path, destination: Path, trial_id: UUID | None, *, device: s
 
     configuration['TestTargets'] = [target]
     for key in ('TestHostPath', 'TestBundlePath', 'UITargetAppPath', 'DependentProductPaths',
+                'CommandLineArguments', 'TestingEnvironmentVariables',
                 'UITargetAppEnvironmentVariables', 'UITargetAppCommandLineArguments', 'SkipTestIdentifiers'):
         target.pop(key, None)
     environment = ({'RIDEINTERCOM_CHECK_INSTALLED_INTERNET_STATUS': '1'} if trial_id is None
