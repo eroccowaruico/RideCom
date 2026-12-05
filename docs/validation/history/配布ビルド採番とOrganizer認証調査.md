@@ -872,3 +872,13 @@ AppとWidgetの署名、App Group、Appleサインイン、本番の接続先、
 代替RTCを使ったMac試験では、修正前は送信待ちに入れた旧音源のパケットが音源の終了後に送られた。修正後は待機中の旧パケットを捨て、新しい音源のパケットが届いた。修正後の送信とコマンドの回帰は各12件が合格。RTCが処理中の1件は完了を待つ。[送信待ちの契約](../../spec/App/Configuration/Bindings/RTC.md#音声の待ち時間)
 
 AppとWidgetの署名、本番の接続先、実行ファイルとdSYMのUUIDを確認した。Watchは同梱されず、CallKitとPushToTalkへの動的リンクもなかった。Organizerの一覧確認、TestFlight送信、実機への導入は未実施。控えは `.validation/audio-source-revocation.R1pXz4/`。
+
+## 通常換算2,900コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-05 18:07 JST。共有main `d5138a1b` から、共有の `RideIntercom` schemeとReleaseの署名設定でiPhone用arm64 ArchiveをXcode標準保存先へ直接作成した。AppとWidgetは1.0.0、Build 3409。次回用はBuild 3410。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 18.07.xcarchive
+```
+
+AppとWidgetの署名、App Group、Appleサインイン、本番の接続先、通常の保存先を確認した。ArchiveのAPNs署名資格は開発用。App・Widget・WebRTCの実行ファイルと各dSYMのUUIDが一致した。Watchの同梱、CallKitとPushToTalkへの動的リンク、試験用の音声入力は含まれていなかった。採番、Archive検証、定期判定の回帰28件が合格した。Organizerの一覧表示、TestFlightへの送信、実機への導入は未実施。控えは `.validation/archive-2900.9UA2nw/`。
