@@ -118,6 +118,9 @@ extension IntercomViewModel {
         isStillAllowed: @escaping @MainActor () -> Bool = { true }
     ) -> CallStartOutcome {
         guard !Task.isCancelled, isStillAllowed() else { return .blocked }
+        #if os(macOS) && DEBUG && !RIDEINTERCOM_VALIDATION
+        guard MacProductionTrialCall.permitsStart(to: destination) else { return .blocked }
+        #endif
         guard validateCallStartAccount(requestedAccess) else { return .failed }
         let begin: @MainActor () -> CallReference? = { [weak self] in
             self?.beginCall(to: destination, allowSwitchingCall: allowSwitchingCall, source: source,

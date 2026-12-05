@@ -22,6 +22,7 @@ struct RideIntercomApp: App {
     init() {
         #if os(macOS) && DEBUG && !RIDEINTERCOM_VALIDATION
         MacProductionTrialInvitation.runIfRequested()
+        MacProductionTrialCall.requireSingleInstance()
         #endif
         RideIntercomLogging.bootstrap()
         let account = AppleAccountSession.makeForCurrentProcess()

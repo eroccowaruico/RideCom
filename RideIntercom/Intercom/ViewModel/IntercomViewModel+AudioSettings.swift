@@ -112,6 +112,9 @@ extension IntercomViewModel {
     }
 
     func applyLocalMute(_ muted: Bool) {
+        #if os(macOS) && DEBUG && !RIDEINTERCOM_VALIDATION
+        if !muted, MacProductionTrialCall.id != nil { return }
+        #endif
         guard canControlMicrophone, isMuted != muted else { return }
         isMuted = muted
         applyEffectiveInputMute()

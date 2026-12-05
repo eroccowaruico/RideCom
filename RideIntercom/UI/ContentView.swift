@@ -32,6 +32,9 @@ struct ContentView: View {
             await owner.refreshAccountForForeground()
             #if os(macOS) && DEBUG
             await owner.runInternetServiceCheckIfRequested()
+            #if !RIDEINTERCOM_VALIDATION
+            MacProductionTrialCall.run(in: owner)
+            #endif
             #endif
         }
         // The OS asks once, at the first launch; afterwards this returns the choice without asking.

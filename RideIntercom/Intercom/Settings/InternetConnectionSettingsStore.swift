@@ -38,7 +38,8 @@ final class InternetConnectionSettingsStore {
         let productionOrigin = Self.productionOrigin.absoluteString
         #if DEBUG
         #if os(macOS) && !RIDEINTERCOM_VALIDATION
-        let checksProduction = permitsServiceAccess && MacInternetServiceVerification.isRequested
+        let checksProduction = permitsServiceAccess
+            && (MacInternetServiceVerification.isRequested || MacProductionTrialCall.id != nil)
         #else
         let checksProduction = false
         #endif

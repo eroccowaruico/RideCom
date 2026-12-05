@@ -54,7 +54,7 @@ struct AppSettings: Equatable {
     var rtcAudioFormatPreset: RTCAudioFormatPreset
     var aacELDv2BitRate: Int
     var opusBitRate: Int
-    let enabledRTCTransportRoutes: Set<RTC.RouteKind>
+    var enabledRTCTransportRoutes: Set<RTC.RouteKind>
 
     init(
         recentCallDestination: CallDestination? = nil,

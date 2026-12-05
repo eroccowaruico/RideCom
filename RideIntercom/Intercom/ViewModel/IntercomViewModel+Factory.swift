@@ -44,7 +44,7 @@ extension IntercomViewModel {
             callAccessNow: callAccessNow,
             callSession: callSession,
             groupRepository: groupRepository,
-            appSettingsStore: UserDefaultsAppSettingsStore(defaults: defaults),
+            appSettingsStore: makeAppSettings(defaults: defaults),
             internetSettingsStore: internetSettingsStore,
             localMemberIdentityStore: localMemberIdentityStore,
             invitationAuthority: DirectInvitationAuthority(keychain: SystemKeychainSecretStore(), namespace: namespace),
@@ -63,6 +63,14 @@ extension IntercomViewModel {
         #endif
         model.monitorGroupDeliveryPath()
         return model
+    }
+
+    private static func makeAppSettings(defaults: UserDefaults) -> AppSettingsStoring {
+        let store = UserDefaultsAppSettingsStore(defaults: defaults)
+        #if os(macOS) && DEBUG && !RIDEINTERCOM_VALIDATION
+        if MacProductionTrialCall.id != nil { return MacProductionTrialCall.Settings(store) }
+        #endif
+        return store
     }
 
     private static func callInfrastructure(
