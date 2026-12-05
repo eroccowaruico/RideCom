@@ -963,3 +963,14 @@ AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYMと、本
 2026-12-06。共有main `9f0b17fd` の採番回帰は9件中7件が合格した。iPhone音声と通知の試験を起動するスキームにBuild後の採番がなかった。両方とも近距離の音声試験で使う集約ターゲットを選ぶ。両スキームに `agvtool next-version` の後処理を戻し、ランナーを起動する設定はその前後で一致した。
 
 Xcode標準の `xcodebuild build` で、音声スキームは次回用の共通値を3503から3504、通知スキームは3504から3505へ進めた。どちらもBuild成功。採番の回帰9件、音声ランナー48件、自動検証の回帰63件が合格した。これらのBuildでは実機への導入や試験ランナーの起動は行っていない。控えは `.validation/scheme-numbering-repair.zarEWV/`。[現行の採番手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
+
+
+## 通常換算2,940コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-06 03:45 JST。共有main `642b8a21` は第一親3,478コミット、定期作業538件を除くと2,940コミットだった。この共有mainから、標準の `RideIntercom` スキームとReleaseの署名設定で、iPhone用のArchiveをXcode標準の保存先に直接作成した。AppとWidgetは1.0.0のBuild 3518。次回用Buildは3519。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 3.45.xcarchive
+```
+
+AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を確認した。同梱されたWatch Appは0件。確認した3バイナリにCallKitとPushToTalkの動的リンクはなかった。Organizerの一覧表示は未確認。定期判定、Archive登録、採番の回帰32件が合格した。標準保存先への直接作成と署名検証をArchive@2940の受入の根拠とする。
