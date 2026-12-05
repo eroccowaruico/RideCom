@@ -92,6 +92,9 @@
                <Test
                   Identifier = "DesignSystemCallUITests/testRegularWidthUsesSeparateCallColumns()">
                </Test>
+               <Test
+                  Identifier = "RideIntercomUITests/testCorruptGroupStoreRecovery()">
+               </Test>
             </SkippedTests>
          </TestableReference>
       </Testables>

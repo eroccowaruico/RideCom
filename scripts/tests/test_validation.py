@@ -51,6 +51,24 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(selected, {f'{test.split("/", 1)[1]}()' for test in self.module.IPAD_TESTS})
         self.assertTrue({f'{test.split("/", 1)[1]}()' for test in self.module.IPAD_ONLY_TESTS} <= skipped)
 
+    def test_recovery_scheme_is_excluded_from_normal_ui_tests(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        schemes = self.module.ROOT / 'RideIntercom.xcodeproj/xcshareddata/xcschemes'
+        regular = ET.parse(schemes / 'RideIntercom.xcscheme')
+        recovery = ET.parse(schemes / f'{self.module.RECOVERY_SCHEME}.xcscheme')
+        tests_path = 'TestAction/Testables/TestableReference'
+        normal_ui = next(target for target in regular.findall(tests_path)
+                         if target.findall('BuildableReference[@BlueprintName="RideIntercomUITests"]'))
+        identifier = self.module.RECOVERY_TEST.split('/', 1)[1] + '()'
+        self.assertIn(identifier, {test.get('Identifier') for test in normal_ui.findall('SkippedTests/Test')})
+        dedicated_target, = recovery.findall(tests_path)
+        self.assertEqual(len(dedicated_target.findall('BuildableReference[@BlueprintName="RideIntercomUITests"]')), 1)
+        self.assertEqual([test.get('Identifier') for test in dedicated_target.findall('SelectedTests/Test')],
+                         [identifier])
+        action, = recovery.findall('TestAction')
+        self.assertEqual(action.get('buildConfiguration'), 'Debug-Validation')
+
     def test_storekit_plan_selects_local_catalog_and_isolated_fixture(self) -> None:
         import xml.etree.ElementTree as ET
         root = Path(__file__).resolve().parents[2]
@@ -152,7 +170,7 @@ class ValidationTests(unittest.TestCase):
                     self.runner.results[stage + '-acceptance'] = {'status': 'failed'}
                 else:
                     audio_pin.return_value.pin.assert_called_once()
-                    self.assertEqual(kwargs['skip'], [self.module.RECOVERY_TEST, disabled])
+                    self.assertEqual(kwargs['skip'], [disabled])
                     self.assertEqual(kwargs['needs'],
                                      ['simulator-ready', 'simulator-appearance', 'webrtc-artifact',
                                       'simulator-audio-device'])
@@ -186,7 +204,8 @@ class ValidationTests(unittest.TestCase):
                     self.runner.record(stage + '-acceptance', [], 'failed', 1, time.monotonic())
                 else:
                     self.assertEqual(kwargs['only'], [self.module.RECOVERY_TEST])
-                    self.assertEqual(kwargs['reuse_build'], 'ios-tests')
+                    self.assertEqual(kwargs['scheme'], self.module.RECOVERY_SCHEME)
+                    self.assertNotIn('reuse_build', kwargs)
                     self.assertEqual(kwargs['needs'], ['simulator-ready', 'simulator-appearance', 'webrtc-artifact',
                                                       'simulator-recovery-ready', 'simulator-recovery-appearance'])
 
