@@ -105,6 +105,20 @@ def upcoming(build: int, commits: int, now: datetime, overhead: tuple[int, int])
     return lines
 
 
+def unshared_build_milestones(shared_build: int, local_build: int, excluded: int) -> list[str]:
+    """Preview build-based milestones without charging unshared builds to the ledger."""
+    previous, current = shared_build - excluded, local_build - excluded
+    milestones: list[tuple[int, str]] = []
+    for name, (axis, _) in RULES.items():
+        if axis != "build":
+            continue
+        point = next_milestone(name, previous)
+        while point <= current:
+            milestones.append((point, name))
+            point = next_milestone(name, point)
+    return [f"{name}@{point}" for point, name in sorted(milestones)]
+
+
 def priority_review_id(document: str, heading: str, point: str, *, require_switch_record: bool = False) -> str | None:
     """Find the start decision inside this round's cited section."""
     headings = list(re.finditer(r"^(#{1,6}) +(.+)$", document, re.MULTILINE))
@@ -221,6 +235,14 @@ def main() -> int:
     if not args.commit:
         print(f"共有main {shared[:12]}（{now:%Y-%m-%d %H:%M} JST）")
         print(*upcoming(build, commits, now, overhead), sep="\n")
+        local_project = Path(PROJECT)
+        if local_project.is_file():
+            local_versions = set(re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", local_project.read_text()))
+            if len(local_versions) == 1:
+                local_build = int(local_versions.pop())
+                projected = unshared_build_milestones(build, local_build, overhead[0])
+                if projected:
+                    print(f"実Build {local_build} を通常作業として共有した場合に通過する節目: {'、'.join(projected)}")
         print("到来済み・未完:" if pending else "到来済みの未完: なし")
     for key, state in pending:
         print(key, state)

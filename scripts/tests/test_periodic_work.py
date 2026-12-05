@@ -60,6 +60,12 @@ class PeriodicWorkTests(unittest.TestCase):
         self.assertTrue({"バックログ@2445", "Xcode@2435", "Archive@2550", "コードと文書@2575"} <= ordinary.keys())
         self.assertNotIn("コード整理@2430", ordinary)
 
+    def test_unshared_build_forecast_lists_every_crossed_round(self) -> None:
+        self.assertEqual(gate.unshared_build_milestones(3410, 3433, 418),
+                         ["Xcode@2995", "コード整理@3000", "重要度@3000", "バックログ@3005",
+                          "重要度@3010", "Xcode@3015"])
+        self.assertEqual(gate.unshared_build_milestones(3410, 3412, 418), [])
+
     def test_forecast_on_boundary_uses_same_next_round_as_gate(self) -> None:
         now = self.now.replace(hour=23, minute=59)
         lines = gate.upcoming(2440, 2560, now, (5, 10))
