@@ -92,13 +92,23 @@ extension AudioE2ETests {
                                       connectionGeneration: call.connectionGeneration, groupID: UUID())
         XCTAssertFalse(model.setCallMuted(false, for: otherCall))
         XCTAssertTrue(model.isMuted)
+        #if os(macOS)
+        let controller = MacTrialSendControl()
+        var controllerStopDelay: Double?
+        #endif
         var evidence: [String: Any] = [:]
         for sender in ["a", "b"] {
             let sending = endpoint.run.role == sender
             endpoint.audio.probe.reset(recordsRenderClock: true)
             try await pair.barrier.meet("timed-render-ready-" + sender)
+            #if os(macOS)
+            if sending { try await controller?.waitForRequest() }
+            #endif
             let localStart = AVAudioTime.seconds(forHostTime: mach_absolute_time())
             if sending { XCTAssertTrue(model.setCallMuted(false, for: call)) }
+            #if os(macOS)
+            if sending { try controller?.recordStart(localStart) }
+            #endif
             let remote = try await pair.barrier.exchange(
                 "timed-render-start-" + sender, value: sending ? String(localStart) : "receive")
             let start = sending ? localStart : try XCTUnwrap(Double(remote))
@@ -109,11 +119,17 @@ extension AudioE2ETests {
             XCTAssertEqual(model.authenticatedPeerIDs.count, 1)
             XCTAssertTrue(model.isCallMediaStarted && model.isAudioReady)
             if !sending { evidence = try timedTrialOutput(endpoint, sender: sender, start: start) }
+            #if os(macOS)
+            if sending { controllerStopDelay = try controller?.stopDelay(after: start) }
+            #endif
             try await pair.barrier.meet("timed-render-finished-" + sender)
         }
         evidence["scenario"] = "timed-trial-render"
         evidence["role"] = endpoint.run.role
         evidence["transport"] = endpoint.run.transport
+        #if os(macOS)
+        if let controllerStopDelay { evidence["controllerStoppedAfterSendSeconds"] = controllerStopDelay }
+        #endif
         try addAudioE2EJSONAttachment(evidence, name: "timed-trial-render")
     }
 
@@ -153,5 +169,36 @@ extension AudioE2ETests {
 private struct TrialRunnerCutoff: Decodable {
     let unmutedAt: Double
     let stoppedAt: Double
+}
+#endif
+
+#if os(macOS)
+private struct MacTrialSendControl {
+    let directory: URL
+
+    init?() {
+        guard let path = ProcessInfo.processInfo.environment["AUDIO_E2E_MAC_SEND_CONTROL"] else { return nil }
+        directory = URL(filePath: path, directoryHint: .isDirectory)
+    }
+
+    @MainActor
+    func waitForRequest() async throws {
+        try Data().write(to: directory.appending(path: "ready"), options: .atomic)
+        let request = directory.appending(path: "send")
+        try await waitUntil(seconds: 10, description: "Independent Mac send request",
+                            status: { "Waiting for the controller" },
+                            condition: { FileManager.default.fileExists(atPath: request.path) })
+    }
+
+    func recordStart(_ uptime: Double) throws {
+        try String(uptime).write(to: directory.appending(path: "started"), atomically: true, encoding: .utf8)
+    }
+
+    func stopDelay(after start: Double) throws -> Double {
+        let stopped = try String(contentsOf: directory.appending(path: "stopped"), encoding: .utf8)
+        let delay = try XCTUnwrap(Double(stopped)) - start
+        XCTAssertTrue((1.35...2.75).contains(delay))
+        return delay
+    }
 }
 #endif

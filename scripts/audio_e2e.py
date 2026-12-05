@@ -6,16 +6,19 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import multiprocessing
 import os
 import plistlib
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from types import FrameType
 
@@ -207,9 +210,42 @@ def record_duplex_latency(runner: Runner, rows: Sequence[Mapping[str, object]],
         runner.record('duplex-latency', [], 'failed', 1, started, str(error))
 
 
+def request_mac_transmission(directory: Path) -> None:
+    """Own the test's send request in a process separate from the App hosts."""
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        if (directory / 'ready').exists():
+            (directory / 'send').touch(exist_ok=False)
+            # The driver must still be alive during the active send window.
+            time.sleep(15)
+            return
+        time.sleep(0.02)
+    raise TimeoutError('Mac host did not become ready for its test transmission')
+
+
+def verify_mac_controller_loss(directory: Path, controller: BaseProcess) -> None:
+    try:
+        started = float((directory / 'started').read_text())
+    except FileNotFoundError:
+        return
+    if controller.exitcode is not None:
+        raise RuntimeError('The send controller exited before the commanded termination')
+    if time.monotonic() < started + 1.65:
+        return
+    controller.kill()
+    controller.join(timeout=2)
+    stopped = time.monotonic()
+    if controller.exitcode != -signal.SIGKILL or not started + 1.35 <= stopped <= started + 2.75:
+        raise RuntimeError('The send controller did not die during the required transmission window')
+    pending = directory / 'stopped.tmp'
+    pending.write_text(str(stopped))
+    pending.replace(directory / 'stopped')
+
+
 def run_pair(runner: Runner, commands: Sequence[Sequence[str | list[str]]], timeout: float,
-             *, wait_for_first_native_setup: bool = True) -> None:
+             *, wait_for_first_native_setup: bool = True, mac_control: Path | None = None) -> None:
     processes = []
+    controller = None
     started = time.monotonic()
     try:
         for name, command in commands:
@@ -233,11 +269,24 @@ def run_pair(runner: Runner, commands: Sequence[Sequence[str | list[str]]], time
                     if time.monotonic() - started > min(timeout, 30):
                         raise TimeoutError('Audio endpoint native initialization exceeded its deadline')
                     time.sleep(0.05)
+        if mac_control is not None:
+            controller = multiprocessing.get_context('spawn').Process(
+                target=request_mac_transmission, args=(mac_control,), name='RideCom trial send controller')
+            controller.start()
         while any(p.poll() is None for _, _, p, _ in processes):
             if time.monotonic() - started > timeout:
                 raise TimeoutError('Audio endpoints exceeded their deadline')
+            if controller is not None and mac_control is not None and not (mac_control / 'stopped').exists():
+                verify_mac_controller_loss(mac_control, controller)
             time.sleep(0.2)
     finally:
+        if controller is not None and mac_control is not None:
+            if controller.is_alive():
+                controller.kill()
+                controller.join(timeout=2)
+            stopped_during_send = (mac_control / 'stopped').is_file()
+            runner.record('mac-send-controller-loss', [], 'passed' if stopped_during_send else 'failed',
+                          0 if stopped_during_send else 1, started)
         for name, command, process, original in processes:
             cleanup = Runner.stop(process, original) if process.poll() is None else ''
             runner.record(name, command, 'passed' if process.returncode == 0 and not cleanup else 'failed', process.returncode, started, cleanup)
@@ -251,7 +300,9 @@ def main() -> int:
     parser.add_argument('--ephemeral', action='store_true', help='Delete the owned simulator after this run (CI)')
     parser.add_argument('--two-simulators', action='store_true', help='Run both network audio endpoints on iPhone Simulators')
     parser.add_argument('--timed-trial', action='store_true',
-                        help='Verify a timed transmission in both directions on an isolated Simulator pair')
+                        help='Verify a timed transmission in both directions on an isolated pair')
+    parser.add_argument('--timed-trial-controller-loss', action='store_true',
+                        help='Kill the independent Mac send controller during the timed WebRTC trial')
     parser.add_argument('--record-local-startup', action='store_true',
                         help='Record connection startup in the saved-group Local smoke test on two Simulators')
     parser.add_argument('--group-peer-isolation', action='store_true',
@@ -298,6 +349,8 @@ def main() -> int:
     if len(standalone_plans) > 1:
         parser.error('Choose one standalone audio test mode')
     standalone = next(iter(standalone_plans), None)
+    if args.timed_trial_controller_loss and (not args.timed_trial or args.two_simulators):
+        parser.error('--timed-trial-controller-loss requires the Mac and Simulator --timed-trial')
     if args.timed_trial and (
         not args.saved_group_start or args.configuration != 'Debug'
         or args.transport != ('local' if args.two_simulators else 'webrtc')
@@ -443,9 +496,14 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         for stage in ('peer', 'third')
     ]
     reserved_peers = []
+    control = None
+    mac_control = None
     sources = source_manifest(ROOT)
     (out / 'source-manifest.json').write_text(json.dumps(sources, indent=2) + '\n')
     try:
+        if args.timed_trial_controller_loss:
+            control = tempfile.TemporaryDirectory(prefix='ridecom-send-controller-')
+            mac_control = Path(control.name)
         def command(name: str, argv: list[str], timeout: int = 1800) -> None:
             if not runner.run(name, argv, timeout=timeout):
                 raise RuntimeError(name + ' failed; see ' + str(out))
@@ -614,6 +672,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 settings, source = products_by_platform[platform]
                 purpose = 'pair-' + role if simulated_endpoints > 1 else 'pair'
                 endpoint_env = environment | {'AUDIO_E2E_ROLE': role}
+                if platform == 'mac' and mac_control is not None:
+                    endpoint_env['AUDIO_E2E_MAC_SEND_CONTROL'] = str(mac_control)
                 if (recovery_wait or args.background) and platform == 'ios':
                     endpoint_env['AUDIO_E2E_BACKGROUND_AFTER_START'] = '1'
                     background_roles.add(role)
@@ -631,8 +691,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             if recovery_wait:
                 # The quiet interval and two speech samples follow the initial speech sample.
                 timeout += recovery_wait + 90 + 2 * cases[0]['seconds']
-            run_pair(runner, commands, timeout,
-                     wait_for_first_native_setup=simulated_endpoints == 1)
+            run_pair(runner, commands, timeout, wait_for_first_native_setup=simulated_endpoints == 1,
+                     mac_control=mac_control)
             bundles: dict[str, Path] = {}
             for role, (name, products) in result_sources.items():
                 try:
@@ -697,6 +757,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             if lease.acquired:
                 lease.cleanup('cleanup')
         finally:
+            if control is not None:
+                control.cleanup()
             for sig, handler in previous.items():
                 signal.signal(sig, handler)
         print('Evidence: ' + str(out), flush=True)

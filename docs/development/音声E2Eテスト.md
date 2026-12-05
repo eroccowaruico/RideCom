@@ -490,6 +490,8 @@ python3 scripts/audio_e2e.py --timed-trial --saved-group-start \
 
 Macの期限付き送話は、隔離したDebug-Validationの音声XCTestで有効にする。対応するグループのUUIDと名前、固定ループバック中継、認証済みの試験相手1人、通話と音声の準備を照合する。合成信号は試験入力から渡す。Appがミュート解除から5秒で入力と送信を止める。送話の切替と相手側の描画を測定する間は、両端のXCTestを起動しておく。
 
+Macへの送話指示だけが途切れる条件は、同じコマンドに `--timed-trial-controller-loss` を加える。MacのAppホストと別に送話を指示するプロセスを起動し、送話開始から1.35〜2.75秒の範囲でそのプロセスを強制終了する。終了前後の試験信号と期限後の無音をSimulatorの実出力で確かめる。その後Simulatorからも送話し、同じ通話のままMacの実出力で新しい信号を確認する。Appホストと両端のXCTestは測定を続ける。
+
 ```sh
 # 実iOS capture → VAD → TX isolation → codec → RX → hardware output、3音声×3codec
 python3 scripts/audio_e2e.py --realtime-only
