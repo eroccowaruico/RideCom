@@ -514,6 +514,38 @@ class ValidationTests(unittest.TestCase):
         self.assertFalse(self.module.xcode_tests_passed({'totalTestCount': 2, 'passedTests': 1, 'failedTests': 0, 'skippedTests': 1}))
         self.assertTrue(self.module.xcode_tests_passed({'totalTestCount': 2, 'passedTests': 2, 'failedTests': 0, 'skippedTests': 0}))
 
+    def test_mixed_package_requires_nonempty_results_from_both_runners(self) -> None:
+        xctest = "Test Suite 'All tests' passed at 2026-12-05 20:00:00.\n    Executed 1 test, with 0 failures\n"
+        swift = 'Test run with 1 test in 1 suite passed after 0.01 seconds.'
+        self.assertTrue(self.module.tests_passed(xctest + swift, require_xctest=True))
+        self.assertFalse(self.module.tests_passed(xctest, require_xctest=True))
+        nested_only = xctest.replace("'All tests'", "'OneSuite'")
+        self.assertFalse(self.module.tests_passed(nested_only + swift, require_xctest=True))
+
+    def test_package_selection_requires_xctest_only_for_mixed_packages(self) -> None:
+        simulated_output = (
+            "Test Suite 'All tests' passed at 2026-12-05 20:00:00.\n"
+            "    Executed 0 tests, with 0 failures (0 unexpected)\n"
+            "Test run with 1 test in 1 suite passed after 0.01 seconds."
+        )
+        run = self.runner.run
+
+        def command(stage: str, argv: list[str], **options: object) -> bool:
+            if stage.startswith('package-'):
+                return run(stage, [sys.executable, '-c', f'print({simulated_output!r})'], **options)
+            return self.runner.record(stage, argv, 'passed', 0, time.monotonic())
+
+        args = ['validate.py', 'packages', '--package', 'AudioCore', '--package', 'AudioMixer',
+                '--package', 'SessionManager']
+        with patch.object(sys, 'argv', args), patch.object(self.module, 'Runner', return_value=self.runner), \
+             patch.object(self.module, 'snapshot', side_effect=lambda out: (out / 'inputs.json').write_text('{}')), \
+             patch.object(self.module, 'process_snapshot', return_value={}), \
+             patch.object(self.runner, 'run', side_effect=command), patch.dict(os.environ):
+            self.assertEqual(self.module.main(), 1)
+        self.assertEqual(self.runner.results['package-AudioCore']['status'], 'passed')
+        self.assertEqual(self.runner.results['package-AudioMixer']['status'], 'failed')
+        self.assertEqual(self.runner.results['package-SessionManager']['status'], 'failed')
+
     def test_required_swift_version_is_not_just_a_present_binary(self) -> None:
         for version in ['Apple Swift version 6.2', '', 'swift-driver version: 1.1']:
             self.assertFalse(self.module.swift_supported(version))

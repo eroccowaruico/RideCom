@@ -56,6 +56,7 @@ PACKAGE_PATHS = {
     'RTC': 'RTC',
     'CallControl': 'CallControl',
 }
+PACKAGES_WITH_XCTEST = frozenset({'AudioMixer', 'SessionManager'})
 
 
 class TestSummary(TypedDict, total=False):
@@ -151,11 +152,19 @@ def verify_artifact() -> None:
                         str(Path(folder) / 'WebRTC.xcframework')], check=True, timeout=60)
 
 
-def tests_passed(text: str) -> bool:
+def tests_passed(text: str, *, require_xctest: bool = False) -> bool:
     """Require an actual nonempty test run; compilation alone is not success."""
     if re.search(r'\bskipped[=: ]+[1-9]|\b[1-9]\d* tests? skipped|Test .* skipped', text, re.IGNORECASE):
         return False
     swift = re.search(r'Test run with (\d+) tests? .*passed', text)
+    if require_xctest:
+        xctest = re.search(
+            r"^Test Suite 'All tests' passed[^\n]*\n[ \t]+Executed [1-9]\d* tests?, with 0 failures\b",
+            text,
+            re.MULTILINE,
+        )
+        if swift is None or xctest is None:
+            return False
     if swift:
         return int(swift[1]) > 0 and not re.search(r'Test .* failed', text)
     python = re.search(r'Ran (\d+) tests?\b', text)
@@ -373,7 +382,8 @@ class Runner:
                 self.crash_reports.sample()
 
     def run(self, name: str, command: list[str], needs: Sequence[str] = (), tests: bool = False,
-            timeout: float | None = None, reason: str = '', env: Mapping[str, str] | None = None) -> bool:
+            timeout: float | None = None, reason: str = '', env: Mapping[str, str] | None = None,
+            *, require_xctest: bool = False) -> bool:
         started = time.monotonic()
         if name in self.results:
             raise ValueError(f'Duplicate stage: {name}')
@@ -413,7 +423,9 @@ class Runner:
         except OSError as error:
             path.write_text(str(error) + '\n')
             status, code, reason = 'blocked', 127, str(error)
-        if status == 'passed' and tests and not tests_passed(path.read_text(errors='replace')):
+        if status == 'passed' and tests and not tests_passed(
+            path.read_text(errors='replace'), require_xctest=require_xctest
+        ):
             status, code, reason = 'failed', 1, 'missing, empty, failed, or skipped test results'
         passed = self.record(name, command, status, code, started, reason)
         if not passed:
@@ -926,7 +938,8 @@ def main() -> int:
                 # SwiftPM's default says "no parallel". Keep accelerated ten-minute
                 # CPU stress and deliberate actor stalls off the real-time gates.
                 command += ['--no-parallel', '--skip', 'WorkerPairTests']  # Pair has its own server stage.
-            runner.run('package-' + name, command, needs=needs, tests=True)
+            runner.run('package-' + name, command, needs=needs, tests=True,
+                       require_xctest=name in PACKAGES_WITH_XCTEST)
     if mode in ('all', 'headless', 'worker', 'pair'):
         runner.run('worker-install', ['npm', '--prefix', 'server', 'ci'], needs=['node-toolchain'])
         runner.run('worker-types', ['npm', '--prefix', 'server', 'run', 'type-check'], needs=['worker-install'])
