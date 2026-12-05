@@ -1208,3 +1208,11 @@ iPhoneからWorkerへの通信は既存の試験の仕組みを使う。次の�
 ```text
 ~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 3.52.xcarchive
 ```
+
+### 暗号化したグループ招待からiPhone Simulatorのミュート通話まで確かめる
+
+2026-12-06。共有main `14021766` を基に、別々の合成アカウントでログインした専用iPhone Simulatorを2台使った。送信側のAppが保存済みの相手に招待を暗号化して送り、ローカルWorkerに保存された。受信側は同じWorkerの受信箱から招待を取り込み、グループを保存した。ランナーはそのUUIDと名前の行だけを選び、通話の開始とマイクOFFを確認した。
+
+試験の入口は `python3 scripts/group_invitation_simulator_e2e.py`。再実行でも同じ一連の操作が通り、試験ログに招待URLと試験用資格は見つからなかった。既存の通常通知の回帰でも、終了中のAppが起動し、Workerから送り主を照会して通話画面を開いた。控えは `.validation/simulator-group-delivery-1pf3s2w1/` と `.validation/notification-response-nixk1e90/`。いずれも専用Simulatorを削除した。
+
+通話の音声は試験用セッションに任せた。本番Workerへの入室、実回線の双方向音声、実APNsの配達とロック後の継続は未確認。[試験の再現手順](../../development/自動検証.md#グループ招待の両端の試験データを用意する)

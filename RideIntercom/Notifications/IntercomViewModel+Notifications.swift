@@ -18,7 +18,7 @@ enum CallNotificationConnectionIssue {
 extension IntercomViewModel {
     func makeCallNotifications() -> CallNotifications {
         #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
-        if NotificationResponseFixture.isRequested {
+        if NotificationResponseFixture.usesLoopbackWorker {
             return makeCallNotifications(client: NotificationResponseFixture.client())
         }
         #endif

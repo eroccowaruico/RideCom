@@ -4,16 +4,25 @@ import RTC
 
 @MainActor
 enum NotificationResponseFixture {
-    nonisolated static var isRequested: Bool {
+    nonisolated private static var isLocalValidation: Bool {
         let environment = ProcessInfo.processInfo.environment
         let namespace = Bundle.main.object(forInfoDictionaryKey: "StorageNamespace") as? String
         return namespace?.hasPrefix("RideIntercom.Validation.") == true
             && environment["RIDEINTERCOM_LOCAL_TESTING"] == "1"
             && environment["RIDEINTERCOM_ACCOUNT_FIXTURE"] == "signed-in"
-            && environment["RIDEINTERCOM_NOTIFICATION_RESPONSE_FIXTURE"] == "1"
     }
 
-    struct Receiver: Decodable, Sendable {
+    nonisolated static var isRequested: Bool {
+        isLocalValidation && ProcessInfo.processInfo.environment["RIDEINTERCOM_NOTIFICATION_RESPONSE_FIXTURE"] == "1"
+    }
+
+    nonisolated static var isGroupInvitationRequested: Bool {
+        isLocalValidation && ProcessInfo.processInfo.environment["RIDEINTERCOM_GROUP_INVITATION_FIXTURE"] == "1"
+    }
+
+    nonisolated static var usesLoopbackWorker: Bool { isRequested || isGroupInvitationRequested }
+
+    struct WorkerAccount: Decodable, Sendable {
         let credential: Credential
         let identity: DeviceIdentityCertificate
         let memberID: String
@@ -24,68 +33,102 @@ enum NotificationResponseFixture {
         let userID: String
         let accessToken: String
     }
-    struct Sender: Decodable, Sendable {
+    struct Peer: Decodable, Sendable {
         let memberID: String
         let deviceKey: String
         let userID: String
     }
 
-    nonisolated struct Bootstrap: Decodable, Sendable {
-        let receiver: Receiver
-        let sender: Sender
+    private nonisolated struct NotificationBootstrap: Decodable, Sendable {
+        let receiver: WorkerAccount
+        let sender: Peer
         let grant: CallNotificationGrant
         let contactID: UUID
         let port: UInt16
     }
 
-    nonisolated static func bootstrap() throws -> Bootstrap {
-        guard isRequested else { throw URLError(.resourceUnavailable) }
+    private nonisolated struct Bootstrap: Decodable, Sendable {
+        let local: WorkerAccount
+        let peer: Peer
+        let contactID: UUID
+        let port: UInt16
+        var notificationGrant: CallNotificationGrant?
+        var groupID: UUID?
+        var groupSending: CallNotificationGrant?
+        var groupReceiving: CallNotificationGrant?
+    }
+
+    private nonisolated static func bootstrap() throws -> Bootstrap {
+        if isGroupInvitationRequested && !isRequested {
+            let file = URL.documentsDirectory.appending(path: "group-invitation-worker-fixture.json")
+            let input = try JSONDecoder().decode(Bootstrap.self, from: Data(contentsOf: file))
+            guard input.groupID != nil, input.notificationGrant == nil,
+                  (input.groupSending == nil) != (input.groupReceiving == nil) else {
+                throw URLError(.userAuthenticationRequired)
+            }
+            return input
+        }
+        guard isRequested && !isGroupInvitationRequested else { throw URLError(.resourceUnavailable) }
         let file = URL.documentsDirectory.appending(path: "notification-worker-fixture.json")
-        return try JSONDecoder().decode(Bootstrap.self, from: Data(contentsOf: file))
+        let input = try JSONDecoder().decode(NotificationBootstrap.self, from: Data(contentsOf: file))
+        return Bootstrap(local: input.receiver, peer: input.sender, contactID: input.contactID,
+                         port: input.port, notificationGrant: input.grant)
+    }
+
+    nonisolated static func loopbackPort() throws -> UInt16 {
+        let port = try bootstrap().port
+        guard port > 0, port != 9 else { throw URLError(.unsupportedURL) }
+        return port
     }
 
     static func prepare(defaults: UserDefaults, directory: URL) {
-        guard isRequested else { return }
+        guard usesLoopbackWorker else { return }
         do {
             let input = try bootstrap()
-            defaults.set(input.receiver.memberID, forKey: "RideIntercom.localMemberID")
+            defaults.set(input.local.memberID, forKey: "RideIntercom.localMemberID")
             let groups = FileGroupStore(directory: directory)
             try groups.lock()
             defer { groups.unlock() }
             if try groups.read() == nil {
-                let sender = SavedUser(
-                    id: input.contactID, displayName: "Local Notification Sender", memberIDs: [input.sender.memberID],
-                    deviceKeys: [input.sender.memberID: input.sender.deviceKey],
-                    principal: .init(issuer: "https://127.0.0.1:9", userID: input.sender.userID))
-                try groups.commit(.init(users: [sender]))
+                let peer = SavedUser(
+                    id: input.contactID,
+                    displayName: input.groupID == nil ? "Local Notification Sender" : "Local Group Peer",
+                    memberIDs: [input.peer.memberID], deviceKeys: [input.peer.memberID: input.peer.deviceKey],
+                    principal: .init(issuer: "https://127.0.0.1:9", userID: input.peer.userID))
+                try groups.commit(.init(users: [peer]))
             }
         } catch {
-            preconditionFailure("Could not prepare the local notification contact")
+            preconditionFailure("Could not prepare the local Worker contact")
         }
     }
 
     static func makeStore(namespace: String, userID: String, memberID: String) -> InternetConnectionSettingsStore? {
-        guard isRequested, namespace.hasPrefix("RideIntercom.Validation."), userID == AppleAccountFixture.userID,
+        guard usesLoopbackWorker, namespace.hasPrefix("RideIntercom.Validation."), userID == AppleAccountFixture.userID,
               let origin = URL(string: "https://127.0.0.1:9") else { return nil }
         let keychain = SystemKeychainSecretStore()
         let store = InternetConnectionSettingsStore(keychain: keychain, namespace: namespace, fixedWorkerOrigin: origin)
         do {
             let input = try bootstrap()
-            let receiver = input.receiver
+            let local = input.local
             let service = namespace + ".InternetConnection"
-            try keychain.saveSecret(receiver.deviceID, service: service, account: "device-id")
-            try keychain.saveSecret(receiver.rawKey, service: service, account: "identity-key")
-            let identity = try receiver.identity.verify(origin: origin, trustedIssuerKey: receiver.identity.issuerKey)
-            guard identity.memberID == memberID else { throw URLError(.userAuthenticationRequired) }
-            try store.save(url: origin.absoluteString, token: receiver.credential.accessToken, identity: identity)
+            let identity = try local.identity.verify(origin: origin, trustedIssuerKey: local.identity.issuerKey)
+            guard identity.memberID == memberID, identity.userID == local.credential.userID,
+                  identity.deviceID == local.deviceID else {
+                throw URLError(.userAuthenticationRequired)
+            }
+            try keychain.saveSecret(local.deviceID, service: service, account: "device-id")
+            try keychain.saveSecret(local.rawKey, service: service, account: "identity-key")
+            try store.save(url: origin.absoluteString, token: local.credential.accessToken, identity: identity)
             try store.saveNotificationPermissions([.init(
                 contactID: input.contactID,
-                owner: .init(issuer: identity.issuer, userID: receiver.credential.userID),
-                peer: .init(issuer: identity.issuer, userID: input.sender.userID),
-                allowsIncoming: true, receiving: input.grant)])
+                owner: .init(issuer: identity.issuer, userID: local.credential.userID),
+                peer: .init(issuer: identity.issuer, userID: input.peer.userID),
+                allowsIncoming: input.notificationGrant != nil, receiving: input.notificationGrant,
+                allowsGroupInvitations: input.groupReceiving == nil ? nil : true,
+                groupReceiving: input.groupReceiving, groupSending: input.groupSending)])
             return store
         } catch {
-            preconditionFailure("Could not prepare the local Worker notification account")
+            preconditionFailure("Could not prepare the local Worker account")
         }
     }
 
@@ -93,6 +136,23 @@ enum NotificationResponseFixture {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [NotificationResponseHTTPBridge.self]
         return InternetAccountClient(session: URLSession(configuration: config))
+    }
+
+    static func runGroupInvitation(in model: IntercomViewModel) {
+        guard isGroupInvitationRequested, let input = try? bootstrap(), let groupID = input.groupID else { return }
+        model.groupDeliveryClient = client()
+        Task { @MainActor [weak model] in
+            guard let model else { return }
+            let sends = input.groupSending != nil
+            if sends && !model.groups.contains(where: { $0.id == groupID }) {
+                let name = "RideCom Trial " + groupID.uuidString.prefix(8)
+                guard model.createTalkGroup(name: name, userIDs: [input.contactID], id: groupID) else { return }
+            }
+            await model.synchronizeGroupDeliveries()
+            if sends, model.groupInvitationDeliveries(in: groupID).contains(where: { $0.state == .queued }) {
+                FileHandle.standardOutput.write(Data("RIDE_SIMULATOR_GROUP_QUEUED\n".utf8))
+            }
+        }
     }
 }
 
@@ -107,7 +167,7 @@ private nonisolated final class NotificationResponseHTTPBridge: URLProtocol, @un
     override func startLoading() {
         guard let original = request.url, original.scheme == "https", original.host == "127.0.0.1", original.port == 9,
               original.path.hasPrefix("/api/notifications/"),
-              let input = try? NotificationResponseFixture.bootstrap(),
+              let port = try? NotificationResponseFixture.loopbackPort(),
               var components = URLComponents(url: original, resolvingAgainstBaseURL: false)
         else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
@@ -115,7 +175,7 @@ private nonisolated final class NotificationResponseHTTPBridge: URLProtocol, @un
         }
         components.scheme = "http"
         components.host = "127.0.0.1"
-        components.port = Int(input.port)
+        components.port = Int(port)
         var forwarded = request
         forwarded.url = components.url
         work = Task { [self, forwarded] in

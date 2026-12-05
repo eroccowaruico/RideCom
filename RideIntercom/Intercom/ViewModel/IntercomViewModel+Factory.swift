@@ -71,7 +71,8 @@ extension IntercomViewModel {
         (callSession as? InternetCredentialRecoveryFixture)?.bind(self)
         #endif
         #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
-        if NotificationResponseFixture.isRequested { setRTCTransportRoutes([.webRTC]) }
+        if NotificationResponseFixture.usesLoopbackWorker { setRTCTransportRoutes([.webRTC]) }
+        NotificationResponseFixture.runGroupInvitation(in: self)
         #endif
         monitorGroupDeliveryPath()
     }
@@ -88,7 +89,7 @@ extension IntercomViewModel {
         namespace: String, userID: String, localIdentity: UserDefaultsLocalMemberIdentityStore
     ) -> (CallSession?, InternetConnectionSettingsStore) {
         #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
-        if NotificationResponseFixture.isRequested,
+        if NotificationResponseFixture.usesLoopbackWorker,
            let store = NotificationResponseFixture.makeStore(
             namespace: namespace, userID: userID, memberID: localIdentity.loadOrCreate().memberID) {
             return (NotificationResponseCallSession(), store)
@@ -105,7 +106,13 @@ extension IntercomViewModel {
     private func monitorGroupDeliveryPath() {
         guard groupDeliveryClient != nil else { return }
         #if os(iOS)
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if !NotificationResponseFixture.isGroupInvitationRequested {
+            invitationBackgroundTransfer = InvitationBackgroundTransfer.shared
+        }
+        #else
         invitationBackgroundTransfer = InvitationBackgroundTransfer.shared
+        #endif
         #endif
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in

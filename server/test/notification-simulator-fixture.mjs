@@ -50,14 +50,15 @@ async function prepareGroupInvitation() {
         const sender = await register('ui-group-sender', 'local-validation-group-sender')
         const groupGrant = await call('/api/notifications/group-invitations/grants', 'POST',
             { senderUserID: sender.credential.userID }, receiver.credential.accessToken)
+        const groupID = randomUUID()
 
         writeFileSync(join(output, 'sender.local.json'), JSON.stringify({
             local: sender, peer: publicPeer(receiver), contactID: randomUUID(), port: Number(port),
-            groupSending: groupGrant,
+            groupID, groupSending: groupGrant,
         }), { mode: 0o600, flag: 'wx' })
         writeFileSync(join(output, 'receiver.local.json'), JSON.stringify({
             local: receiver, peer: publicPeer(sender), contactID: randomUUID(), port: Number(port),
-            groupReceiving: groupGrant,
+            groupID, groupReceiving: groupGrant,
         }), { mode: 0o600, flag: 'wx' })
     } catch (error) {
         rmSync(output, { recursive: true })
