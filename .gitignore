@@ -29,3 +29,6 @@ server/.trial-credentials/
 
 # Local Debug-only app defaults, outside the App resource directory.
 Configuration/Debug.local.xcconfig
+
+# Test account credentials (e.g. Apple sandbox accounts) — must never be committed to GitHub
+accounts/
