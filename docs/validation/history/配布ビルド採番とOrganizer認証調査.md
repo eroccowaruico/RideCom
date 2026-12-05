@@ -947,3 +947,13 @@ AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYM、本番
 定期判定の15件とArchive登録の8件が合格した。採番の回帰は9件中7件が合格した。残る2件の専用スキームと試験は前回のバックログ点検時から変更がなく、標準スキームの今回の署名成果物と次回用採番は実測で確認した。[専用スキームの採番課題](../../backlog/未実装課題.md#専用xcodeスキームの採番と検査を揃える)
 
 共有コミット `2e00d7a4` の記録を読み戻し、標準保存先の成果物と照合した。署名検証を根拠にArchive@2930を完了とする。
+
+## 語頭の比較試験を終えた共有mainからiOS Build 3502を作る
+
+2026-12-06 02:57 JST。共有main `dd3cb5bb` を対象に、標準の `RideIntercom` スキームのReleaseで、Xcodeの標準保存先へ直接作成した。AppとWidgetは1.0.0 Build 3502。次回用Buildは3503。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 2.57.xcarchive
+```
+
+AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYMと、本番Workerの接続先を照合した。ArchiveのAPNs署名資格は開発用。Watchの同梱とCallKit・PushToTalkの動的リンクは確認されなかった。語頭の増幅候補は一時差分を外してからビルドした。Organizerの一覧表示は未確認。TestFlightへの送信は行っていない。証跡は `.validation/archive-after-isolation-probe.wUgj4F/`。[候補の比較結果](音声同一性と途切れの再現.md#送信分離90の後で弱い音だけを増幅して語頭を比べる)
