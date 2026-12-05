@@ -30,7 +30,7 @@ extension AudioE2ETests {
     @MainActor
     func testAACELDSeparatesAddedNoiseFromCodecLoss() throws {
         let clean = try SpeechFileInput(name: "speech-ja").samples
-        let noisy = try SpeechFileInput(name: "speech-ja", addingIsolationNoise: true).samples
+        let noisy = try SpeechFileInput(name: "speech-ja", isolationNoise: .tones).samples
         let rate = 48_000.0
         let setting = NativeCodecSetting(codec: .mpeg4AACELD, rate: rate, bitRate: 48_000)
         let (_, decoded) = try renderNativeCodec(setting, input: noisy)

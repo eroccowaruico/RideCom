@@ -291,6 +291,7 @@ def main() -> int:
                         help='Reject the old credential during ICE preparation (default) or after joining')
     parser.add_argument('--unanswered-internet', action='store_true', help='Keep both Internet connection requests pending during saved-group Local audio')
     parser.add_argument('--matrix', choices=['smoke', 'quick', 'full', 'identity', 'isolation'], default='quick')
+    parser.add_argument('--isolation-noise', choices=['tones', 'broadband'], help='Noise source for the isolation matrix')
     parser.add_argument('--scenario', metavar='ID', action='append', default=[],
                         help='Run this scenario and its prerequisites; repeat to select multiple cases')
     parser.add_argument('--speech-pair', choices=['english', 'japanese', 'conversation'], default='english')
@@ -318,6 +319,8 @@ def main() -> int:
         parser.error('--group-peer-isolation requires --transport local --matrix smoke and owns all three endpoints')
     if args.matrix == 'isolation' and (standalone or args.cleanup_only or args.isolation == 'off'):
         parser.error('The isolation matrix requires a network run with independent TX and RX settings')
+    if args.isolation_noise and args.matrix != 'isolation':
+        parser.error('--isolation-noise requires --matrix isolation')
     if args.background_recovery is not None and (
         not 1 <= args.background_recovery <= 300 or args.transport not in ('local', 'webrtc')
         or (args.transport == 'local' and (not args.two_simulators or args.configuration != 'Debug'))
@@ -396,6 +399,7 @@ def main() -> int:
 
 def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases: list[AudioCase],
             standalone: StandaloneAudioPlan | None) -> int:
+    isolation_noise = (args.isolation_noise or 'tones') if args.matrix == 'isolation' else None
     out = runner.out
     run_id = str(uuid.uuid4())
     recovery_wait = args.background_recovery or 0
@@ -424,7 +428,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         measurement_ids = tuple(case['id'] for case in cases)
     fixture = 'generated 600 Hz and 1100 Hz tones' if args.group_peer_isolation else 'bundled synthetic speech WAV'
     (out / 'configuration.json').write_text(json.dumps({'run': run_id, 'seconds': args.seconds, 'codec': args.codec,
-        'isolation': args.isolation, 'buildConfiguration': args.configuration, 'input': fixture, 'transport': args.transport,
+        'isolation': args.isolation, 'isolationNoise': isolation_noise,
+        'buildConfiguration': args.configuration, 'input': fixture, 'transport': args.transport,
         'speechPair': args.speech_pair, 'pipelineOnly': args.pipeline_only, 'realtimeOnly': args.realtime_only, 'groupOnly': args.group_only, 'codecOnly': args.codec_only, 'switchesOnly': args.switches_only,
         'switchLimitsOnly': args.switch_limits_only, 'twoSimulators': args.two_simulators,
         'groupPeerIsolation': args.group_peer_isolation,
@@ -570,8 +575,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             environment = {'AUDIO_E2E_RUN': run_id, 'AUDIO_E2E_TRANSPORT': transport,
                 'AUDIO_E2E_SPEECH_PAIR': args.speech_pair,
                 'AUDIO_E2E_WORKER_URL': f'http://127.0.0.1:{port}', 'AUDIO_E2E_SCENARIOS': json.dumps(cases)}
-            if args.matrix == 'isolation':
-                environment['AUDIO_E2E_ISOLATION_NOISE'] = '1'
+            if isolation_noise:
+                environment['AUDIO_E2E_ISOLATION_NOISE'] = '1' if isolation_noise == 'tones' else isolation_noise
             if args.saved_group_start or args.group_peer_isolation:
                 environment['AUDIO_E2E_SAVED_GROUP_START'] = '1'
             if args.record_local_startup:

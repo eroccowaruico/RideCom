@@ -83,7 +83,7 @@ struct AudioE2ENativeAudio {
         } else {
             input = try SpeechFileInput(
                 name: localFixture, engine: outputEngine,
-                addingIsolationNoise: run.measuresIsolationNoise && role == "a"
+                isolationNoise: role == "a" ? run.isolationNoise : nil
             )
         }
         if run.recordsStartupAudio { input.observeInputDelivery() }

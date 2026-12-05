@@ -181,10 +181,11 @@ struct AudioE2ENetworkRun {
     let mutedWait: Int
     let workerURL: String?
     let speechPair: String?
-    let measuresIsolationNoise: Bool
+    let isolationNoise: IsolationNoiseFixture?
     let recordsLocalStartup: Bool
 
     var mixed: Bool { transport == "mixed" }
+    var measuresIsolationNoise: Bool { isolationNoise != nil }
     var recoversRejectedCredential: Bool { credentialRejectionStage != nil }
     var rejectsInitialCredential: Bool { recoversRejectedCredential && role == "a" }
     var initialInternetToken: String {
@@ -253,7 +254,7 @@ struct AudioE2ENetworkRun {
         mutedWait = env["AUDIO_E2E_BACKGROUND_MUTED_WAIT_SECONDS"].map { Int($0) ?? -1 } ?? 0
         workerURL = env["AUDIO_E2E_WORKER_URL"]
         speechPair = env["AUDIO_E2E_SPEECH_PAIR"]
-        measuresIsolationNoise = env["AUDIO_E2E_ISOLATION_NOISE"] == "1"
+        isolationNoise = env["AUDIO_E2E_ISOLATION_NOISE"].flatMap(IsolationNoiseFixture.init(rawValue:))
         recordsLocalStartup = env["AUDIO_E2E_RECORD_LOCAL_STARTUP"] == "1"
     }
 

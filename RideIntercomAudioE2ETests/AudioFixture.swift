@@ -6,6 +6,35 @@ import RTC
 import XCTest
 @testable import RideIntercom
 
+enum IsolationNoiseFixture: String {
+    case tones = "1"
+    case broadband
+
+    func samples(count: Int) -> [Float] {
+        switch self {
+        case .tones:
+            return (0..<count).map { index in
+                let time = Double(index) / 48_000
+                return Float(0.030 * sin(2 * .pi * 397 * time) + 0.020 * sin(2 * .pi * 1763 * time))
+            }
+        case .broadband:
+            var seed: UInt32 = 1
+            var low: Float = 0
+            let noise: [Float] = (0..<count).map { _ in
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let white = Float(seed >> 8) / 8_388_608 - 1
+                low += 0.1 * (white - low)
+                return low + 0.18 * white
+            }
+            let energy = noise.reduce(0.0) { $0 + Double($1) * Double($1) }
+            guard energy > 0 else { return noise }
+            // Match the long-window RMS of the existing two tones.
+            let scale = Float(sqrt(0.00065 * Double(count) / energy))
+            return noise.map { $0 * scale }
+        }
+    }
+}
+
 @MainActor
 final class FixtureKeychain: KeychainSecretStoring {
     private var values: [String: [String: String]] = [:]
@@ -207,7 +236,7 @@ final class SpeechFileInput: AudioInputStreamBackend {
         #endif
     }
 
-    init(name: String, engine: AVAudioEngine = AVAudioEngine(), addingIsolationNoise: Bool = false) throws {
+    init(name: String, engine: AVAudioEngine = AVAudioEngine(), isolationNoise: IsolationNoiseFixture? = nil) throws {
         #if os(iOS)
         hardware = SystemAudioInputStreamBackend(engine: engine)
         #endif
@@ -220,12 +249,9 @@ final class SpeechFileInput: AudioInputStreamBackend {
         precondition(file.processingFormat.sampleRate == 48_000 && file.processingFormat.channelCount == 1)
         let channel = try XCTUnwrap(buffer.floatChannelData)[0]
         let input = UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
-        if addingIsolationNoise {
+        if let isolationNoise {
             // Keep the other endpoint and the speech match references clean.
-            samples = input.enumerated().map { index, sample in
-                let time = Double(index) / 48_000
-                return sample + Float(0.030 * sin(2 * .pi * 397 * time) + 0.020 * sin(2 * .pi * 1763 * time))
-            }
+            samples = zip(input, isolationNoise.samples(count: input.count)).map(+)
         } else {
             samples = Array(input)
         }
