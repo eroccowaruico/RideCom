@@ -250,3 +250,4 @@ Archive	2950	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	3080	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3080ビルドで通知から個別通話の再生までを優先する
 Xcode	3085	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3085ビルドでXcodeの共有設定と試験の所属を照合する
 重要度	3090	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3090ビルドで新しい本番配置の入室を優先する
+Archive	2960	進行中	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,960コミットの区切りで署名付きiOS Archiveを作る

@@ -990,3 +990,13 @@ AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの
 AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を照合した。Watch Appの同梱、CallKit・PushToTalkの動的リンク、試験送話の期限を設定する入口は0件。定期判定、Archive登録、採番の回帰32件が合格した。Organizerの一覧表示は未確認。
 
 共有コミット `865234ac` の記録を読み戻し、標準保存先の署名済み成果物と照合した。この結果でArchive@2950を完了とする。
+
+## 通常換算2,960コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-06。通常換算2,960コミットに達した共有main `06017d69` から、共有の `RideIntercom` スキームとReleaseの署名設定でiOS用の1.0.0 Build 3578を作成した。Xcode標準の保存先に直接作成し、次回用Buildは3579になった。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 6.45.xcarchive
+```
+
+AppとWidgetの署名、App・Widget・WebRTCの各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を照合した。Watch Appの同梱、CallKitとPushToTalkの動的リンク、ループバックWebRTCと期限付き送話の試験経路は0件。定期判定、採番、Archive登録の回帰32件が合格した。Organizerの一覧表示は未確認。控えは `.validation/periodic-archive-2960/verification.json`。同時に到来した重要度@3100は着手待ちとする。
