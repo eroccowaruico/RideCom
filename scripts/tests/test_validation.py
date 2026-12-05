@@ -147,6 +147,40 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(partition([contact, 'RideIntercomUITests/AdaptiveInterfaceUITests']),
                          ([contact, 'RideIntercomUITests/AdaptiveInterfaceUITests'], [], [adaptive], []))
 
+    def test_iphone_audio_scheme_uses_the_same_preset_as_cli(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        scheme = self.module.ROOT / 'RideIntercom.xcodeproj/xcshareddata/xcschemes/RideIntercom-iPhoneAudio.xcscheme'
+        launch, = ET.parse(scheme).getroot().findall('LaunchAction')
+        self.assertEqual([arg.attrib['argument'] for arg in launch.findall('CommandLineArguments/CommandLineArgument')
+                          if arg.get('isEnabled') == 'YES'], ['python3', '-u', 'scripts/validate.py', 'ios-audio'])
+        self.assertEqual(launch.get('customWorkingDirectory'), '$(SRCROOT)')
+
+        def command(stage: str, argv: list[str], **_: object) -> bool:
+            return self.runner.record(stage, argv, 'passed', 0, time.monotonic())
+
+        with patch.object(sys, 'argv', ['validate.py', 'ios-audio']), \
+             patch.object(self.module, 'Runner', return_value=self.runner), \
+             patch.object(self.module, 'snapshot', side_effect=lambda out: (out / 'inputs.json').write_text('{}')), \
+             patch.object(self.runner, 'run', side_effect=command), \
+             patch.object(self.module, 'run_simulator_tests') as simulate, patch.dict(os.environ):
+            self.assertEqual(self.module.main(), 0)
+        selected = [self.module.UNAVAILABLE_INPUT_SUITE, *self.module.SIMULATOR_AUDIO_TESTS]
+        simulate.assert_called_once_with(self.runner, 'ios-audio', selected)
+        self.assertNotIn('node-toolchain', self.runner.results)
+        self.assertNotIn('documentation', self.runner.results)
+        self.assertNotIn('node --version', self.runner.results['environment']['command'][-1])
+        self.assertEqual(self.module.ios_test_selection(selected),
+                         (self.module.SIMULATOR_AUDIO_TESTS, [], [], [self.module.UNAVAILABLE_INPUT_SUITE]))
+
+    def test_iphone_audio_rejects_unrelated_selectors(self) -> None:
+        args = ['validate.py', 'ios-audio', '--only-testing', 'RideIntercomTests/GroupSettingsTests']
+        with patch.object(sys, 'argv', args), \
+             patch.object(self.module.argparse.ArgumentParser, 'error', side_effect=ValueError) as reject, \
+             self.assertRaises(ValueError):
+            self.module.main()
+        reject.assert_called_once_with('ios-audio only accepts selectors for its audio tests')
+
     def test_iphone_input_unavailable_runs_before_pinning_even_when_normal_audio_is_selected(self) -> None:
         target = 'RideIntercomTests'
         disabled = target + '/NativeCallStartFailureTests'

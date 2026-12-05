@@ -656,8 +656,8 @@ RECOVERY_TEST = 'RideIntercomUITests/RideIntercomUITests/testCorruptGroupStoreRe
 RECOVERY_SCHEME = 'RideIntercom-RecoveryUITests'
 UNAVAILABLE_INPUT_SUITE = 'RideIntercomTests/NativeCallStartFailureTests'
 SIMULATOR_AUDIO_TESTS = [
-    'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeRecordingCheckUsesThePreparedGraphForTwoCycles',
-    'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeCallCaptureContinuesAfterPipelinePreparationAndRestart',
+    'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeRecordingCheckUsesThePreparedGraphForTwoCycles()',
+    'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeCallCaptureContinuesAfterPipelinePreparationAndRestart()',
     'RideIntercomUITests/RideIntercomUITests/testPhoneAudioCheckRecordsAndPlaysFromSettings',
     'RideIntercomUITests/BackgroundCallLifecycleUITests',
     'RideIntercomUITests/DesignSystemDiagnosticsUITests/testTXShowsLiveIsolationWithEffectsClosed',
@@ -872,13 +872,14 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', nargs='?', default='all',
-                        choices=['all', 'headless', 'packages', 'worker', 'pair', 'macos', 'ios', 'ios-ui', 'watch-ui', 'scripts'])
+                        choices=['all', 'headless', 'packages', 'worker', 'pair', 'macos', 'ios', 'ios-ui',
+                                 'ios-audio', 'watch-ui', 'scripts'])
     parser.add_argument('--clean', action='store_true', help='Run standard swift package clean before package tests, using each package .build directory')
     parser.add_argument('--thread-sanitizer', action='store_true', help='Run supported Swift package tests under Thread Sanitizer')
     parser.add_argument('--package', action='append', default=[], choices=PACKAGE_PATHS,
                         help='Run only these packages in packages mode; repeat to add packages')
     parser.add_argument('--only-testing', action='append', default=[], metavar='TARGET[/SUITE/...[/METHOD]]',
-                        help='Run selected Xcode tests in worker, macos, ios, ios-ui or watch-ui; repeat to add selections')
+                        help='Run selected Xcode tests in worker, macos, ios, ios-ui, ios-audio or watch-ui')
     args = parser.parse_args()
     if args.package and args.mode != 'packages':
         parser.error('--package requires packages mode')
@@ -887,14 +888,21 @@ def main() -> int:
         'macos': {'RideIntercomTests'},
         'ios': {'RideIntercomTests', 'RideIntercomUITests'},
         'ios-ui': {'RideIntercomUITests'},
+        'ios-audio': {'RideIntercomTests', 'RideIntercomUITests'},
         'watch-ui': {'RideIntercomWatchUITests'},
     }
     if args.only_testing and args.mode not in targets:
-        parser.error('--only-testing requires worker, macos, ios, ios-ui or watch-ui')
+        parser.error('--only-testing requires worker, macos, ios, ios-ui, ios-audio or watch-ui')
     for selector in args.only_testing:
         parts = selector.split('/')
         if not all(re.fullmatch(r'[^\s/]+', part) for part in parts) or parts[0] not in targets[args.mode]:
             parser.error(f'Invalid test selector for {args.mode}: {selector!r}')
+    if args.mode == 'ios-audio':
+        audio_tests = [UNAVAILABLE_INPUT_SUITE, *SIMULATOR_AUDIO_TESTS]
+        if any(not any(includes_test(test, selector) for test in audio_tests) for selector in args.only_testing):
+            parser.error('ios-audio only accepts selectors for its audio tests')
+        if not args.only_testing:
+            args.only_testing = audio_tests
     os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
     os.environ['NO_COLOR'] = '1'
     os.environ['CI'] = '1'  # Noninteractive tool output; this still runs locally.
@@ -903,17 +911,21 @@ def main() -> int:
     runner.crash_reports = CrashReports(runner.out / 'crash-reports.json')
     runner.crash_reports.sample()
     snapshot(runner.out)
-    runner.run('environment', ['sh', '-c', 'git rev-parse HEAD; git status --short; sw_vers; xcodebuild -version; swift --version; node --version; npm --version'], timeout=60)
+    mode = args.mode
+    environment = 'git rev-parse HEAD; git status --short; sw_vers; xcodebuild -version; swift --version'
+    if mode != 'ios-audio':
+        environment += '; node --version; npm --version'
+    runner.run('environment', ['sh', '-c', environment], timeout=60)
     python = sys.executable
     runner.run('development-setup', [python, 'scripts/check_development_setup.py'])
-    runner.run('node-toolchain', [python, '-c', 'from scripts.validate import verify_node; verify_node()'], timeout=30)
-    runner.run('documentation', [python, 'scripts/check_documentation.py'], needs=['node-toolchain'])
+    if mode != 'ios-audio':
+        runner.run('node-toolchain', [python, '-c', 'from scripts.validate import verify_node; verify_node()'], timeout=30)
+        runner.run('documentation', [python, 'scripts/check_documentation.py'], needs=['node-toolchain'])
     runner.run('wording-review', [python, 'scripts/review_wording.py'])
     runner.run('string-catalogs', [python, 'scripts/check_string_catalogs.py'])
-    mode = args.mode
     worker_app_tests = mode == 'worker' and bool(args.only_testing)
     runs_macos_tests = mode in ('all', 'macos') or worker_app_tests
-    swift_needed = runs_macos_tests or mode in ('headless', 'packages', 'pair', 'ios', 'ios-ui', 'watch-ui')
+    swift_needed = runs_macos_tests or mode in ('headless', 'packages', 'pair', 'ios', 'ios-ui', 'ios-audio', 'watch-ui')
     if swift_needed:
         runner.run('swift-toolchain', [python, '-c', 'from scripts.validate import verify_swift; verify_swift()'], timeout=65)
         if mode != 'watch-ui' and (mode != 'packages' or not args.package or 'RTC' in args.package):
@@ -971,7 +983,7 @@ def main() -> int:
                              needs=needs, verify_selection=bool(args.only_testing))
         except BlockingIOError:
             runner.record('macos-tests', [], 'blocked', None, time.monotonic(), 'Another managed App or audio test run is active')
-    if mode in ('all', 'ios', 'ios-ui', 'watch-ui'):
+    if mode in ('all', 'ios', 'ios-ui', 'ios-audio', 'watch-ui'):
         run_simulator_tests(runner, mode, args.only_testing)
     record_unchanged_inputs(runner)
     runner.crash_reports.sample()
