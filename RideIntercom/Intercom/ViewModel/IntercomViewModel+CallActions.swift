@@ -290,6 +290,11 @@ extension IntercomViewModel {
     func setCallMuted(_ muted: Bool, for reference: CallReference) -> Bool {
         guard !disconnectIfTimerExpired(now: callAccessNow().timeIntervalSince1970) else { return false }
         guard canStartCalls, canControlMicrophone, matchesCurrentCall(reference) else { return false }
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        guard TrialTransmissionDeadline.permitsMuteChange(muted, model: self, reference: reference) else {
+            return false
+        }
+        #endif
         applyLocalMute(muted)
         return true
     }

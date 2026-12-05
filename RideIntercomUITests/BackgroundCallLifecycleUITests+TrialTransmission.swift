@@ -5,6 +5,10 @@ extension BackgroundCallLifecycleUITests {
     @MainActor
     @objc func testTransmitInIsolatedTrialGroup() throws {
         continueAfterFailure = false
+        if ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_RUNNER_LOSS"] == "1" {
+            try startTransmissionForRunnerLoss()
+            return
+        }
         let app = XCUIApplication()
         defer { app.terminate() }
         let groupName = "Transmit rehearsal " + UUID().uuidString.prefix(8)
@@ -24,12 +28,31 @@ extension BackgroundCallLifecycleUITests {
     }
 
     @MainActor
+    private func startTransmissionForRunnerLoss() throws {
+        let app = XCUIApplication()
+        let groupName = "Transmit deadline rehearsal"
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        let groupID = try saveTrialGroup(in: app, groupName: groupName)
+        app.buttons["standardGroup-" + groupID].firstMatch.tap()
+        let mute = app.buttons["standardMuteButton"].firstMatch
+        XCTAssertTrue(mute.waitForExistence(timeout: 10))
+        if !mute.isSelected { mute.tap() }
+        _ = transmitInTrialCall(app, groupName: groupName, duration: 30)
+        XCTFail("The driver did not terminate the test runner")
+    }
+
+    @MainActor
     func createSavedTrialGroup(in app: XCUIApplication, groupName: String) throws -> String {
         app.resetAuthorizationStatus(for: .microphone)
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment = ["RIDEINTERCOM_LOCAL_TESTING": "1", "RIDEINTERCOM_ACCOUNT_FIXTURE": "signed-in",
                                  "RIDEINTERCOM_INTERFACE_FIXTURE": "standard"]
         app.launch()
+        return try saveTrialGroup(in: app, groupName: groupName)
+    }
+
+    @MainActor
+    private func saveTrialGroup(in app: XCUIApplication, groupName: String) throws -> String {
         let groups = app.tabBars.buttons["Groups"]
         XCTAssertTrue(groups.waitForExistence(timeout: 8))
         groups.tap()
