@@ -1284,3 +1284,11 @@ Xcode標準の日付ディレクトリにMac Release Build 3589を直接Archive�
 両端の指定XCTest各1件、スクリプト回帰48件、入力の一致、音声設定の復元、試験専用Simulatorの回収が合格した。控えは `.validation/audio-e2e-20261206-072153-905603/`。MacのAppホストと両端のXCTestは計測中に動いていた。XCTestのランナー自体が終了した条件、本番通話、実機ロック中の動作は確認待ち。[音声E2Eの手順](../../development/音声E2Eテスト.md#低遅延微小不連続会話の自動検証)
 
 iOS Release Build 3592をXcode標準の日付ディレクトリに直接Archiveした。署名と3つのdSYMのUUIDを照合し、送話指示の試験入口が含まれないことを確認した。控えは `.validation/archive-ios-mac-controller-loss/verification.json`。次回用Buildは3593。
+
+### 独立起動したMacから期限付きで送話する
+
+2026-12-06。Debug-ValidationのMacアプリをXCTestの外から起動した。通常画面を読み込まず、試験用の資格でループバック中継へ接続した。認証後にミュートのまま1秒待ち、合成入力で送話を開始した。送話指示プロセスを強制終了しても、同じMacアプリと通話を保ち、期限後に再ミュートした。Simulatorの実出力で、指示プロセス終了の前後に600 Hzをそれぞれ振幅0.09709、0.09800で確認した。送話開始から6〜7.5秒の出力ピークは0だった。
+
+受話を測ったSimulatorのXCTest 1件、試験の前後での入力の一致、独立起動したMacアプリの終了、専用Simulatorの回収を確認した。1秒の待機を入れる前の試行では、終了前の測定区間で音を検出できなかった。最終試行の控えは `.validation/trial-transmission-z_t5cpj3/`。送話の指示には別のPythonプロセスを使った。Mac側のXCTestを終了する試験と、独立起動したMacでの相手音の実出力は確認待ち。[試験手順](../../development/音声E2Eテスト.md#低遅延微小不連続会話の自動検証)
+
+Xcode標準の日付ディレクトリにMac Release Build 3605を直接Archiveした。Appの署名とdSYMのUUIDを照合し、独立起動の検証入口が含まれないことを確認した。控えは `.validation/archive-mac-standalone-trial/verification.json`。次回用Buildは3606。

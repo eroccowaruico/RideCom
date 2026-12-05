@@ -1,4 +1,4 @@
-#if os(iOS) && targetEnvironment(simulator) && DEBUG && RIDEINTERCOM_VALIDATION
+#if DEBUG && RIDEINTERCOM_VALIDATION && (targetEnvironment(simulator) || os(macOS))
 import Foundation
 import RTC
 @_spi(Validation) import RTCNativeWebRTC

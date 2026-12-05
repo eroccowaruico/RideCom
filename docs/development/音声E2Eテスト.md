@@ -492,6 +492,15 @@ Macの期限付き送話は、隔離したDebug-Validationの音声XCTestで有�
 
 Macへの送話指示だけが途切れる条件は、同じコマンドに `--timed-trial-controller-loss` を加える。MacのAppホストと別に送話を指示するプロセスを起動し、送話開始から1.35〜2.75秒の範囲でそのプロセスを強制終了する。終了前後の試験信号と期限後の無音をSimulatorの実出力で確かめる。その後Simulatorからも送話し、同じ通話のままMacの実出力で新しい信号を確認する。Appホストと両端のXCTestは測定を続ける。
 
+MacアプリをXCTestの外から起動する場合は、次のコマンドでSimulatorの受話を測る。
+
+```sh
+python3 scripts/trial_transmission_e2e.py --paired-render --transport webrtc \
+  --mac-standalone
+```
+
+検証用Macアプリは通常画面を読み込まず、専用ディレクトリに試験グループを保存する。ループバック中継で相手を認証してから1秒間ミュートを保ち、別プロセスからの指示で合成音を送る。送話指示プロセスを終了し、Simulatorの実出力で終了前後の音と期限後の無音を確認する。MacのXCTestで送話を指示する経路と、独立起動したMacの実出力による受話の計測は今後の確認に残る。
+
 ```sh
 # 実iOS capture → VAD → TX isolation → codec → RX → hardware output、3音声×3codec
 python3 scripts/audio_e2e.py --realtime-only

@@ -25,6 +25,12 @@ struct RideIntercomApp: App {
         MacProductionTrialCall.requireSingleInstance()
         #endif
         RideIntercomLogging.bootstrap()
+        #if os(macOS) && DEBUG && RIDEINTERCOM_VALIDATION
+        if let owner = MacStandaloneCallTrial.makeOwnerIfRequested() {
+            _callOwner = State(initialValue: owner)
+            return
+        }
+        #endif
         let account = AppleAccountSession.makeForCurrentProcess()
         let owner = AppCallOwner(
             account: account, viewModel: IntercomViewModel.makeForCurrentProcess(accountSession: account))
@@ -80,18 +86,33 @@ struct RideIntercomApp: App {
     }
 
     #if os(macOS)
+    @ViewBuilder
+    private var macMainContent: some View {
+        #if DEBUG && RIDEINTERCOM_VALIDATION
+        if MacStandaloneCallTrial.isRequested {
+            EmptyView()
+        } else {
+            regularMacMainContent
+        }
+        #else
+        regularMacMainContent
+        #endif
+    }
+
+    private var regularMacMainContent: some View {
+        ContentView(owner: callOwner)
+            .environment(\.callLiveActivityPresenter, callOwner.liveActivities)
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                callOwner.systemSurfaceIsForeground = phase == .active
+            }
+            .onAppear { SingleWindowPolicy.enforce() }
+            .frame(minWidth: AppSize.macWindowMinimum.width, minHeight: AppSize.macWindowMinimum.height)
+    }
+
     @SceneBuilder
     private var macScenes: some Scene {
         WindowGroup(id: SingleWindowPolicy.mainWindowID) {
-            ContentView(owner: callOwner)
-                .environment(\.callLiveActivityPresenter, callOwner.liveActivities)
-                    .onChange(of: scenePhase, initial: true) { _, phase in
-                        callOwner.systemSurfaceIsForeground = phase == .active
-                    }
-                .onAppear {
-                    SingleWindowPolicy.enforce()
-                }
-                .frame(minWidth: AppSize.macWindowMinimum.width, minHeight: AppSize.macWindowMinimum.height)
+            macMainContent
         }
         .defaultSize(AppSize.macWindowDefault)
         .windowResizability(.contentMinSize)

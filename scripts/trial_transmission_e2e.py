@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import os
 import plistlib
 import signal
@@ -22,7 +23,9 @@ from scripts.audio_e2e import (
     DUPLEX_TEST,
     build_audio_host,
     configure_test_run,
+    request_mac_transmission,
     scenarios,
+    verify_mac_controller_loss,
 )
 from scripts.diagnostics_audio_e2e import check_endpoint, start_endpoint
 from scripts.diagnostics_audio_e2e import wait_for as wait_for_test_log
@@ -250,7 +253,56 @@ def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStac
         (control / 'sender-observed').touch()
 
 
-def verify_paired_render(runner: Runner, sender: str, receiver: str, stack: ExitStack, transport: str,
+def verify_independent_mac(runner: Runner, settings: dict[str, str], stack: ExitStack, group: str,
+                           port: int, receiver_control: Path) -> tuple[subprocess.Popen[bytes], Path]:
+    directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='ridecom-mac-app-'))).resolve()
+    contents = Path(settings['TARGET_BUILD_DIR']) / settings['FULL_PRODUCT_NAME'] / 'Contents'
+    with (contents / 'Info.plist').open('rb') as bundle_info:
+        executable_name = plistlib.load(bundle_info)['CFBundleExecutable']
+    executable = contents / 'MacOS' / executable_name
+    environment = {
+        'AUDIO_E2E_MAC_STANDALONE_TRIAL': str(directory), 'AUDIO_E2E_MAC_TRIAL_PORT': str(port),
+        'AUDIO_E2E_ROLE': 'a', 'AUDIO_E2E_TIMED_TRIAL': '1', 'RIDEINTERCOM_LOCAL_TESTING': '1',
+        'RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE': group,
+        'LLVM_PROFILE_FILE': str(runner.out / 'standalone-mac-%p.profraw'),
+    }
+    with (runner.out / 'mac-app.log').open('wb') as output:
+        app = subprocess.Popen([str(executable)], env=environment, stdout=output,
+                               stderr=subprocess.STDOUT, start_new_session=True)
+    stack.callback(stop_process_tree, app, process_snapshot().get(app.pid))
+    wait_for(lambda: (receiver_control / 'receive-ready').exists() or None, 40, 'Receiver is not authenticated')
+    wait_for(lambda: (directory / 'ready').exists() or None, 12, 'Independent Mac App is not ready')
+    # Authentication can precede the first stable render window. Keep both
+    # endpoints muted while their newly connected media graphs settle.
+    time.sleep(1)
+    controller = multiprocessing.get_context('spawn').Process(target=request_mac_transmission, args=(directory,))
+    controller.start()
+    try:
+        def stop_controller() -> bool | None:
+            verify_mac_controller_loss(directory, controller)
+            return (directory / 'stopped').exists() or None
+        wait_for(stop_controller, 7, 'Mac send controller was not stopped')
+    finally:
+        if controller.is_alive():
+            controller.kill()
+        controller.join(timeout=2)
+    after_stop = time.time()
+    unmuted_at = float((directory / 'started-wall').read_text())
+    if not 1.35 <= after_stop - unmuted_at <= 2.75 or app.poll() is not None:
+        raise RuntimeError('Mac App did not survive the transmit controller')
+    cutoff = receiver_control / 'runner-cutoff.json'
+    pending = cutoff.with_suffix('.tmp')
+    pending.write_text(json.dumps({'unmutedAt': unmuted_at, 'stoppedAt': after_stop}))
+    pending.replace(cutoff)
+    wait_for(lambda: (directory / 'remuted').exists() or None, 10, 'Mac App did not resume mute')
+    if app.poll() is not None:
+        raise RuntimeError('Mac App left the call before measurement completed')
+    (receiver_control / 'sender-observed').touch()
+    runner.record('mac-app-independent-deadline', [], 'passed', 0, time.monotonic())
+    return app, directory
+
+
+def verify_paired_render(runner: Runner, sender: str | None, receiver: str, stack: ExitStack, transport: str,
                          *, installed_sender: bool = False) -> None:
     group = str(uuid4())
     destination = 'platform=iOS Simulator,id=' + receiver
@@ -269,7 +321,12 @@ def verify_paired_render(runner: Runner, sender: str, receiver: str, stack: Exit
     stack.callback(receiver_plan.unlink, missing_ok=True)
     if not runner.check_test_host('receiver-host', receiver_plan, settings['RIDEINTERCOM_STORAGE_NAMESPACE']):
         raise RuntimeError('The receiver must use the isolated validation host')
-    sender_plan = prepare_test(runner, sender, stack, group, installed_sender=installed_sender)
+    sender_plan = prepare_test(runner, sender, stack, group, installed_sender=installed_sender) if sender else None
+    mac_settings = None
+    if sender is None:
+        mac_settings, mac_source = build_audio_host(runner, 'mac', 'platform=macOS,arch=arm64', 'Debug')
+        if not runner.check_test_host('mac-host', mac_source, mac_settings['RIDEINTERCOM_STORAGE_NAMESPACE']):
+            raise RuntimeError('The Mac executable must be built for isolated validation')
     checked_step(runner, 'install-receiver', ['xcrun', 'simctl', 'install', receiver,
                  str(Path(settings['TARGET_BUILD_DIR']) / settings['FULL_PRODUCT_NAME'])])
     checked_step(runner, 'receiver-microphone', ['xcrun', 'simctl', 'privacy', receiver, 'grant', 'microphone', BUNDLE])
@@ -278,9 +335,19 @@ def verify_paired_render(runner: Runner, sender: str, receiver: str, stack: Exit
     wait_for_test_log(runner.out / 'receiver.log', 'AUDIO_E2E_NATIVE_READY', process)
     control = app_temporary_directory(receiver) / f'RideIntercom.AudioE2E.{group}.b'
     wait_for(lambda: (control / 'receiver-invitation.url').exists() or None, 60, 'The peer never prepared its invite')
-    observe_runner_loss(runner, sender, sender_plan, stack, (group, control), port,
-                        installed_sender=installed_sender)
+    mac_app = None
+    if sender and sender_plan:
+        observe_runner_loss(runner, sender, sender_plan, stack, (group, control), port,
+                            installed_sender=installed_sender)
+    elif mac_settings and port:
+        mac_app = verify_independent_mac(runner, mac_settings, stack, group, port, control)
     check_endpoint(runner, 'receiver', process, Path(settings['BUILD_DIR']), selector)
+    if mac_app is not None:
+        app, directory = mac_app
+        (directory / 'finish').touch()
+        if app.wait(timeout=10) != 0:
+            raise RuntimeError('Independent Mac App did not shut down cleanly')
+        runner.record('mac-app-finish', [], 'passed', 0, time.monotonic())
 
 
 def main() -> int:
@@ -290,11 +357,15 @@ def main() -> int:
     parser.add_argument('--transport', choices=['local', 'webrtc'], default='local')
     parser.add_argument('--installed-sender', action='store_true',
                         help='use the same explicit sender selector as the iPhoneOS validation plan')
+    parser.add_argument('--mac-standalone', action='store_true',
+                        help='launch the Mac sender App without an XCTest host')
     options = parser.parse_args()
     if options.transport == 'webrtc' and not options.paired_render:
         parser.error('--transport webrtc requires --paired-render')
     if options.installed_sender and (not options.paired_render or options.transport != 'local'):
         parser.error('--installed-sender requires the paired near-distance trial')
+    if options.mac_standalone and (not options.paired_render or options.transport != 'webrtc'):
+        parser.error('--mac-standalone requires --paired-render --transport webrtc')
     os.chdir(ROOT)
     os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
     validation = ROOT / '.validation'
@@ -314,7 +385,9 @@ def main() -> int:
             audio = SimulatorAudioPin(device)
             stack.callback(audio.restore)
             audio.pin()
-            if options.paired_render:
+            if options.mac_standalone:
+                verify_paired_render(runner, None, device, stack, options.transport)
+            elif options.paired_render:
                 receiver_lease = SimulatorLease(
                     runner, resources / 'trial-runner-loss-receiver.json', stage='trial-runner-loss-receiver')
                 stack.callback(receiver_lease.cleanup, 'receiver-final')
