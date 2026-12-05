@@ -974,3 +974,5 @@ Xcode標準の `xcodebuild build` で、音声スキームは次回用の共通�
 ```
 
 AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を確認した。同梱されたWatch Appは0件。確認した3バイナリにCallKitとPushToTalkの動的リンクはなかった。Organizerの一覧表示は未確認。定期判定、Archive登録、採番の回帰32件が合格した。標準保存先への直接作成と署名検証をArchive@2940の受入の根拠とする。
+
+共有コミット `737360f6` の記録を読み戻し、標準保存先の署名済み成果物と照合した。この結果でArchive@2940を完了とする。
