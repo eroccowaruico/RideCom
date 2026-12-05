@@ -54,6 +54,26 @@ struct CloudflareRequestRetryTests {
         #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-test-token" })
     }
 
+    @Test(arguments: ["create_session", "persist_member", "establish_data_channel", "persist_channels"])
+    func joinRetainsOnlyTheKnownWorkerFailureStage(stage: String) async {
+        LostConnectionProtocol.configure(failures: 0, status: 502,
+            body: "{\"stage\":\"\(stage)\",\"error\":\"private-upstream-message\"}")
+        do { _ = try await fetch(retry: false); Issue.record("Expected join failure") } catch {
+            #expect(error.localizedDescription == "HTTP 502 · \(stage)")
+        }
+        #expect(LostConnectionProtocol.requests.count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func otherFailuresDoNotUseWorkerStage(isJoin: Bool) async {
+        let stage = isJoin ? "private-upstream-message" : "create_session"
+        LostConnectionProtocol.configure(failures: 0, status: 502, body: "{\"stage\":\"\(stage)\"}")
+        do { _ = try await fetch(retry: !isJoin); Issue.record("Expected Cloudflare failure") } catch {
+            #expect(error.localizedDescription == "Cloudflare Worker rejected request (HTTP 502)")
+        }
+        #expect(LostConnectionProtocol.requests.count == 1)
+    }
+
     @Test func persistentConnectionLossStopsAfterThreeAttempts() async {
         LostConnectionProtocol.configure(failures: 100)
         do { _ = try await fetch(); Issue.record("Expected connection loss") } catch {

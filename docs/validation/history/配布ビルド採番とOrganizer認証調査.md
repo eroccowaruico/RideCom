@@ -912,3 +912,14 @@ AppとWidgetの証明書署名、App・Widget・WebRTCの実行ファイルと�
 ```
 
 AppとWidgetの署名、App・Widget・WebRTCの実行ファイルと各dSYMのUUID、通常の保存範囲を確認した。ArchiveのAPNs署名環境はdevelopment。Watchは同梱されていない。CallKitとPushToTalkへのリンクや通知回帰の試験専用コードは見つからなかった。Organizerの一覧表示は未確認。控えは `.validation/archive-periodic-2920/`。共有後も標準保存先と成果物を照合し、Archive@2920を完了とする。
+
+
+## 入室の失敗工程を確認できるiOS Build 3492を標準保存先へ作る
+
+2026-12-06 02:02 JST。共有main `59deb341` と、入室502の固定工程を読み取るRTCの差分を使った。共有 `RideIntercom` schemeのRelease設定でXcode標準の保存先へ直接作成した。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 2.02.xcarchive
+```
+
+AppとWidgetの署名、両方が1.0.0のBuild 3492であることを確認した。App・Widget・WebRTCのdSYMは実行ファイルと一致した。同梱Watch Appは0件。確認対象のバイナリにCallKitとPushToTalkのリンクはなかった。次回用Buildは3493。Organizerの画面確認とTestFlightへの送信は行っていない。控えは `.validation/rtc-join-stage-archive.pqIRu8/`。

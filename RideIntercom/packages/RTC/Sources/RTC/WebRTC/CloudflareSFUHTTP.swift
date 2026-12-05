@@ -38,6 +38,7 @@ extension CloudflareRealtimeSignalingClient {
     }
 
     private struct Rejection: Decodable { let code: String }
+    private struct JoinRejection: Decodable { let stage: JoinFailureStage }
 
     func receiveMessage(from socket: URLSessionWebSocketTask) async throws -> URLSessionWebSocketTask.Message {
         do { return try await socket.receive() } catch {
@@ -134,7 +135,12 @@ extension CloudflareRealtimeSignalingClient {
     }
 
     private static func rejection(for response: HTTPURLResponse, body: Data, path: String?) -> Failure {
-        let code = body.count <= 32768 ? (try? JSONDecoder().decode(Rejection.self, from: body))?.code : nil
+        guard body.count <= 32768 else { return .init(httpStatus: response.statusCode) }
+        if response.statusCode == 502, path?.hasSuffix("/join") == true,
+           let rejection = try? JSONDecoder().decode(JoinRejection.self, from: body) {
+            return .joinRejected(rejection.stage)
+        }
+        let code = (try? JSONDecoder().decode(Rejection.self, from: body))?.code
         switch (response.statusCode, code) {
         case (409, "account_in_use"): return .accountInUse
         case (403, "peer_snapshot_changed") where path?.hasSuffix("/pull") == true: return .peerSnapshotChanged
