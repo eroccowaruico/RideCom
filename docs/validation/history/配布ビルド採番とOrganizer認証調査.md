@@ -840,3 +840,13 @@ AppとWidgetの署名、App Group、Appleサインイン、本番の接続先と
 ```
 
 AppとWidgetの署名、本番の接続先、App・Widget・WebRTCの実行ファイルと各dSYMのUUIDの一致を確認した。Organizerの一覧表示は未確認。TestFlightへの送信と実機への導入は行っていない。検査結果は `.validation/service-check-archive.bA0YEX/` に保存した。
+
+## 資格照会の修正を含むMac Build 3391を作る
+
+2026-12-05 16:57 JST。共有main `1181b53b` から、共有の `RideIntercom` schemeとReleaseの署名設定でMac用arm64 ArchiveをXcode標準保存先へ直接作成した。Versionは1.0.0、Buildは3391。次回用はBuild 3392。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 16.57.xcarchive
+```
+
+署名、Appleサインインの資格、本番の接続先、通常の保存先、Appの実行ファイルとdSYMのUUIDの一致を確認した。事前に同じ製品ソースの共有main `1b80da23` でMacのアカウント回帰47件に合格した。代替HTTP応答で待機中と通話中の401、再登録後の200、503を照合した。Organizerの一覧表示とBuild 3391の通常起動は未確認。起動済みのBuild 3367が動作中であることを確認した。配布は行っていない。控えは `.validation/mac-service-check.kdLdn5/` と `.validation/mac-service-archive.G4jQZh/`。
