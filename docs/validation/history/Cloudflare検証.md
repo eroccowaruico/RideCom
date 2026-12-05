@@ -1156,3 +1156,5 @@ Workerの入室処理は、SFUセッションを作り、DataChannelの接続を
 現行のSFU公開スキーマで、DataChannel確立にクライアントのオファーを渡す例を確認した。Workerが使うこの要求形式は公開スキーマに含まれる。実際に送ったオファーやSFUの応答内容は未確認。[CloudflareのOpenAPI定義](https://developers.cloudflare.com/realtime/static/realtime-api-2024-05-21.yaml)
 
 本番Workerに設定されたSFU Appを、同じCloudflareアカウントから参照できた。WorkerにはSFUの資格項目も存在する。保存された資格とSFU Appの組み合わせで入室できるかは、読み取りだけでは確認できない。
+
+ローカルWorkerでSFUセッション作成の失敗とDataChannel確立の失敗を再現した。両方とも従来の502と固定の工程名を返した。入室の失敗応答と予約・媒体の後処理を含め、Worker試験161件が合格した。控えは `.validation/20261206-014953-964549/`。[入室応答の仕様](../../spec/server/Worker.md#ユーザー単位のwebrtc接続予約)

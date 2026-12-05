@@ -480,7 +480,7 @@ test('join rejects an SFU answer without SDP and a nonnumeric data channel ID', 
             provider.establishedChannel = reply;
             const response = await join(`invalid-answer-${index}`, String(index).repeat(64), instance, await callTestCredential(instance, `rider-${index}`));
             assert.equal(response.status, 502);
-            assert.deepEqual(await response.json(), { error: 'SFU operation failed' });
+            assert.deepEqual(await response.json(), { error: 'SFU operation failed', stage: 'establish_data_channel' });
         }
     } finally { delete provider.establishedChannel; await instance.dispose(); }
 });
@@ -497,7 +497,11 @@ test('kill switch fails closed and upstream failure does not publish a participa
         }
     } finally { await disabled.dispose(); }
     provider.upstreamFails = true;
-    try { assert.equal((await join('failed', 'e'.repeat(64))).status, 502); } finally { provider.upstreamFails = false; }
+    try {
+        const response = await join('failed', 'e'.repeat(64));
+        assert.equal(response.status, 502);
+        assert.deepEqual(await response.json(), { error: 'SFU operation failed', stage: 'create_session' });
+    } finally { provider.upstreamFails = false; }
 });
 
 test('room capacity and duplicate membership are enforced', async () => {

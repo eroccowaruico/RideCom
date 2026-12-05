@@ -225,6 +225,8 @@ Appleとのコード交換・取消の契約は[Token validation](https://develo
 | 音声形式 | joinはSCTP application m-line 1本。RTP audio/video trackを受け付けない |
 | WS | 最大32KiB、600 messages/UTC分。senderを信用せず所有sessionから決定 |
 
+入室で利用枠を予約した後、SFUセッションの作成からチャンネル保存までに例外が出た場合は、従来の502応答に固定の `stage` を付ける。値はセッション作成の `create_session`、参加者の保存と期限設定の `persist_member`、DataChannel確立の `establish_data_channel`、チャンネル保存の `persist_channels`。要求URL、識別子、資格、SDP、例外本文は含めない。セッション作成前の失敗では利用枠を解放する。作成後は回収まで利用枠を保持する。これらの処理で例外が出た場合は、共通の502応答を返す。
+
 公開招待URLは維持。中継用wire contractは変更し、全参加者のアプリをこの通信形式に対応するバージョンへ更新する。これはWebRTC SFU用のWorker APIであり、旧 `/api/sessions`・部屋全体のoffer/ICE中継は廃止する。
 
 ### 通話APIの頻度制限

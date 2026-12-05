@@ -169,29 +169,33 @@ export class SignalingRoom implements DurableObject {
             if (!reservation.ok) return reservation
             const expiresAt = await reservationExpiry(reservation)
             let member: Member | undefined
+            let stage = 'create_session'
             try {
                 const created = await sfu(this.env, '/sessions/new')
                 if (typeof created.sessionId !== 'string') throw new Error('upstream')
                 member = { id: b.participantId, owner, sessionId: created.sessionId,
                     sfuAppID: this.env.CLOUDFLARE_SFU_APP_ID, expiresAt, channels: [], subscriptions: [] }
                 // Persist before publishing; a lost upstream response must still be cleaned up.
+                stage = 'persist_member'
                 await this.state.storage.put(`member:${member.sessionId}`, member)
                 await this.scheduleExpiry()
+                stage = 'establish_data_channel'
                 const result = await sfu(this.env, `/sessions/${member.sessionId}/datachannels/establish`, {
                     sessionDescription: b.offer, dataChannel: { location: 'remote', dataChannelName: 'server-events' }
                 })
                 if (!isRecord(result.sessionDescription) || result.sessionDescription.type !== 'answer'
                     || typeof result.sessionDescription.sdp !== 'string' || !isRecord(result.dataChannel)
                     || !hasChannelID(result.dataChannel)) throw new Error('upstream')
+                stage = 'persist_channels'
                 member.channels = [result.dataChannel.id]
                 await this.state.storage.put(`member:${member.sessionId}`, member)
                 return json({ ...this.lease(member), sessionDescription: result.sessionDescription,
                     channels: [{ id: result.dataChannel.id, isPublisher: false, delivery: 'reliable' }] })
-            } catch (e) {
+            } catch {
                 if (member) { member.expiresAt = 0; await this.state.storage.put(`member:${member.sessionId}`, member); await this.state.storage.setAlarm(Date.now() + 1000) }
                 // A created session keeps its slot until cleanup confirms its media is gone.
                 if (!member) await this.usage('release', { id: leaseID })
-                throw e
+                return json({ error: 'SFU operation failed', stage }, 502)
             }
         }
         const match = url.pathname.match(/\/sessions\/([^/]+)(?:\/(\w+))?$/)
