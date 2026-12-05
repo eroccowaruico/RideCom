@@ -976,3 +976,15 @@ Xcode標準の `xcodebuild build` で、音声スキームは次回用の共通�
 AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を確認した。同梱されたWatch Appは0件。確認した3バイナリにCallKitとPushToTalkの動的リンクはなかった。Organizerの一覧表示は未確認。定期判定、Archive登録、採番の回帰32件が合格した。標準保存先への直接作成と署名検証をArchive@2940の受入の根拠とする。
 
 共有コミット `737360f6` の記録を読み戻し、標準保存先の署名済み成果物と照合した。この結果でArchive@2940を完了とする。
+
+## 通常換算2,950コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-06。通常換算2,950コミットに達した共有mainは `46918b37`。重要度確認を終えた共有main `483d169b` をArchiveの起点とする。この間の追加は重要度確認の文書と台帳のみ。
+
+共有の `RideIntercom` スキームとReleaseの署名設定で、iOS用の1.0.0 Build 3551をXcode標準の保存先へ直接作成した。次回用Buildは3552。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 5.29.xcarchive
+```
+
+AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を照合した。Watch Appの同梱、CallKit・PushToTalkの動的リンク、試験送話の期限を設定する入口は0件。定期判定、Archive登録、採番の回帰32件が合格した。Organizerの一覧表示は未確認。

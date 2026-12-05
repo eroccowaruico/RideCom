@@ -245,3 +245,4 @@ Xcode	3045	完了	docs/development/history/バックログの優先順位と進�
 小規模バグ	2945	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2945コミットで小規模バグの候補を照合する
 バックログ	3065	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3065ビルドで通常通知の試験結果と実環境の残作業を揃える
 重要度	3070	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3070ビルドで期限付き送話の両方向再生を優先する
+Archive	2950	進行中	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,950コミットの区切りで署名付きiOS Archiveを作る
