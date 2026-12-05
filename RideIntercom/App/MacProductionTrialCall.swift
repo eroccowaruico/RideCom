@@ -35,7 +35,18 @@ enum MacProductionTrialCall {
         owner.callPresentationID = UUID()
         report("startedMuted")
         Task { @MainActor [weak model] in
-            do { try await clock.sleep(until: stopAt) } catch { return }
+            var result: String?
+            do {
+                while clock.now < stopAt {
+                    guard let model, model.currentCallReference == reference else { return }
+                    result = networkResult(in: model, for: reference)
+                    if result != nil { break }
+                    try await clock.sleep(until: min(stopAt, clock.now.advanced(by: .milliseconds(200))))
+                }
+                guard model?.currentCallReference == reference else { return }
+                report(result ?? "networkResultUnobserved")
+                try await clock.sleep(until: stopAt)
+            } catch { return }
             guard model?.endCall(reference) == true else { return }
             report("ended")
         }
@@ -80,6 +91,20 @@ enum MacProductionTrialCall {
         func save(_ settings: AppSettings) {}
     }
     #endif
+
+    static func networkResult(in model: IntercomViewModel, for reference: CallReference) -> String? {
+        guard reference.groupID != nil, model.currentCallReference == reference else { return nil }
+        if model.availableCallRoutes.contains(.webRTC) { return "transportConnected" }
+        guard case .retrying(let reason, _) = model.internetTransportFailure else { return nil }
+        switch reason {
+        case "Call join · HTTP 502 · create_session": return "join502.createSession"
+        case "Call join · HTTP 502 · persist_member": return "join502.persistMember"
+        case "Call join · HTTP 502 · establish_data_channel": return "join502.establishDataChannel"
+        case "Call join · HTTP 502 · persist_channels": return "join502.persistChannels"
+        case "Call join · HTTP 502": return "join502.stageUnobserved"
+        default: return nil
+        }
+    }
 
     static func start(id: UUID, in model: IntercomViewModel, now: Date = Date()) -> CallReference? {
         guard model.activeGroupID == nil, model.callMicrophonePermission() == .granted,

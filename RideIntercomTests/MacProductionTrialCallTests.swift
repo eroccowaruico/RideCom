@@ -35,6 +35,35 @@ struct MacProductionTrialCallTests {
         #expect(!harness.viewModel.isMuted)
     }
 
+    @Test func reportsOnlyTheCurrentTrialsFixedNetworkResults() throws {
+        let id = UUID()
+        let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let harness = try makeHarness(id: id, now: now)
+        let model = harness.viewModel
+        defer { model.disconnect() }
+        let idle = model.currentCallReference
+        let trial = try #require(MacProductionTrialCall.start(id: id, in: model, now: now))
+        #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == nil)
+        let expected = [
+            "Call join · HTTP 502 · create_session": "join502.createSession",
+            "Call join · HTTP 502 · persist_member": "join502.persistMember",
+            "Call join · HTTP 502 · establish_data_channel": "join502.establishDataChannel",
+            "Call join · HTTP 502 · persist_channels": "join502.persistChannels",
+            "Call join · HTTP 502": "join502.stageUnobserved"
+        ]
+        for (reason, result) in expected {
+            model.internetTransportFailure = .retrying(reason)
+            #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == result)
+            #expect(MacProductionTrialCall.networkResult(in: model, for: idle) == nil)
+        }
+        model.internetTransportFailure = .retrying("Call join · HTTP 502 · response-detail")
+        #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == nil)
+        model.callNetworkObservations.routeAvailability = .init(routes: [.webRTC], changedAt: [:])
+        #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == "transportConnected")
+        model.disconnect()
+        #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == nil)
+    }
+
     private func makeHarness(id: UUID, now: Date) throws -> AppTestSupport.Harness {
         let group = try IntercomGroup(id: id, name: "RideCom Trial " + id.uuidString.prefix(8),
                                      members: [.init(id: "local", displayName: "Test")], accessSecret: "test-key")
