@@ -68,6 +68,28 @@ extension StandardInterfaceUITests {
     /// A swipe made while the invitation sheet is still closing is lost, so swipe again until the action shows.
     @MainActor
     func openUserSettings(from row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let list = app.descendants(matching: .any)["standardUsersList"].firstMatch
+        let navigation = app.navigationBars.firstMatch
+        let tabs = app.tabBars.firstMatch
+        func visibleVerticalRange() -> Range<CGFloat> {
+            let frame = list.frame.intersection(app.frame)
+            let top = navigation.exists ? max(frame.minY, navigation.frame.maxY) : frame.minY
+            let bottom = tabs.exists ? min(frame.maxY, tabs.frame.minY) : frame.maxY
+            return top..<max(top, bottom)
+        }
+
+        // The list exposes rows behind the tab bar in the accessibility tree.
+        for _ in 0..<16 {
+            let visible = visibleVerticalRange()
+            if row.exists && row.isHittable && visible.contains(row.frame.midY) { break }
+            if row.exists && row.frame.midY < visible.lowerBound {
+                list.swipeDown()
+            } else {
+                list.swipeUp()
+            }
+        }
+        XCTAssertTrue(row.exists && row.isHittable && visibleVerticalRange().contains(row.frame.midY),
+                      "Reveal the user row before swiping", file: file, line: line)
         let settings = app.buttons.matching(NSPredicate(format: "label IN %@", ["User Settings", "相手の設定"])).firstMatch
         for _ in 0..<3 where !settings.exists {
             row.swipeLeft()
