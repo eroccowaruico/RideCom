@@ -911,4 +911,4 @@ AppとWidgetの証明書署名、App・Widget・WebRTCの実行ファイルと�
 ~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 1.21.xcarchive
 ```
 
-AppとWidgetの署名、App・Widget・WebRTCの実行ファイルと各dSYMのUUID、通常の保存範囲を確認した。ArchiveのAPNs署名環境はdevelopment。Watchは同梱されていない。CallKitとPushToTalkへのリンクや通知回帰の試験専用コードは見つからなかった。Organizerの一覧表示は未確認。控えは `.validation/archive-periodic-2920/`。
+AppとWidgetの署名、App・Widget・WebRTCの実行ファイルと各dSYMのUUID、通常の保存範囲を確認した。ArchiveのAPNs署名環境はdevelopment。Watchは同梱されていない。CallKitとPushToTalkへのリンクや通知回帰の試験専用コードは見つからなかった。Organizerの一覧表示は未確認。控えは `.validation/archive-periodic-2920/`。共有後も標準保存先と成果物を照合し、Archive@2920を完了とする。
