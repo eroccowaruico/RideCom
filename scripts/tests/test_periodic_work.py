@@ -33,6 +33,15 @@ class PeriodicWorkTests(unittest.TestCase):
         self.now = datetime(2026, 11, 25, 0, tzinfo=JST)
         self.assertIn("資源と費用@2026112500", self.check(60, 100))
 
+    def test_resource_checks_keep_earlier_rounds_then_run_daily_at_midnight(self) -> None:
+        self.record += "資源と費用\t2026120518\t完了\tdocs/report.md\t確認\n"
+        self.now = gate.FIRST_DAILY_RESOURCE_CHECK.replace(hour=23)
+        resource_due = {key for key in self.check(60, 100)
+                        if key.startswith(("資源と費用@20261205", "資源と費用@20261206"))}
+        self.assertEqual(resource_due, {"資源と費用@2026120500", "資源と費用@2026120506",
+                                        "資源と費用@2026120512", "資源と費用@2026120600"})
+        self.assertIn("資源と費用: 2026-12-07 00:00 JST", gate.upcoming(60, 100, self.now, (0, 0)))
+
     def test_missing_evidence_and_parallel_activity_fail(self) -> None:
         self.record = self.record.replace("完了", "進行中", 2)
         with self.assertRaises(ValueError):

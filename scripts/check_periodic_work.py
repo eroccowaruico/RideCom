@@ -28,6 +28,7 @@ LAST_100_COMMIT_AUDIT = 2900
 # Earlier priority rounds keep their original evidence format.
 FIRST_INDEPENDENT_PRIORITY_ROUND = 2960
 FIRST_PRIORITY_SWITCH_RECORD = 2980
+FIRST_DAILY_RESOURCE_CHECK = datetime(2026, 12, 6, tzinfo=JST)
 CADENCE = {"重要度": (10, 0), "バックログ": (20, 5), "Xcode": (20, 15), "コード整理": (60, 0),
            "コードと文書": (50, 25), "小規模バグ": (30, 0), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
 
@@ -70,6 +71,10 @@ def next_point(current: int, interval: int, phase: int) -> int:
     return current + 1 + (phase - current - 1) % interval
 
 
+def resource_check_interval(moment: datetime) -> int:
+    return 24 if moment >= FIRST_DAILY_RESOURCE_CHECK else RULES["資源と費用"][1]
+
+
 def next_milestone(name: str, current: int) -> int:
     if name == "小規模バグ" and current < FIRST_SMALL_BUG_ROUND:
         return FIRST_SMALL_BUG_ROUND
@@ -93,8 +98,8 @@ def upcoming(build: int, commits: int, now: datetime, overhead: tuple[int, int])
         target = next_milestone(name, current)
         basis = "実件数" if name == "全体監査" else "通常換算"
         lines.append(f"{name}: {basis} {target}（あと {target - current} {unit}、実番号 {target + excluded}）")
-    step = RULES["資源と費用"][1]
     local = now.astimezone(JST)
+    step = resource_check_interval(local)
     next_time = local.replace(minute=0, second=0, microsecond=0) + timedelta(hours=step - local.hour % step)
     lines.append(f"資源と費用: {next_time:%Y-%m-%d %H:%M} JST")
     return lines
@@ -160,10 +165,13 @@ def due_rows(record: str, build: int, commits: int, now: datetime,
             raise ValueError(f"{name}: 初回の記録が必要です")
         if axis == "time":
             start = datetime.strptime(min(rows[name]), "%Y%m%d%H").replace(tzinfo=JST)
-            if start.hour % step:
-                raise ValueError("日本時間の6時間の節目を指定してください")
-            count = int((now - start) // timedelta(hours=step)) + 1
-            points = [(start + timedelta(hours=i * step)).strftime("%Y%m%d%H") for i in range(count)]
+            if start.hour % resource_check_interval(start):
+                raise ValueError("日本時間の資源と費用の節目を指定してください")
+            points = []
+            point_time = start
+            while point_time <= now:
+                points.append(point_time.strftime("%Y%m%d%H"))
+                point_time += timedelta(hours=resource_check_interval(point_time))
         else:
             start = FIRST_SMALL_BUG_ROUND if name == "小規模バグ" else min(map(int, rows[name]))
             if start % step:
