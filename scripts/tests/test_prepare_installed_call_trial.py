@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import plistlib
 import subprocess
@@ -61,21 +63,26 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
     ) -> None:
         before = {installed_trial.APP_ID: {'bundleVersion': '3374'}, installed_trial.RUNNER_ID: {}}
         changed = {installed_trial.APP_ID: {'bundleVersion': '3375'}, installed_trial.RUNNER_ID: {}}
-        for name, after, marker, code, status in [
-            ('success', before, True, 0, 'authorized'),
-            ('changed', changed, True, 2, 'build_unverified'),
-            ('unavailable', None, True, 2, 'build_unverified'),
-            ('no-marker', before, False, 2, 'result_unverified'),
+        for name, after, marker, xcode_code, code, status in [
+            ('success', before, True, 0, 0, 'authorized'),
+            ('changed', changed, True, 0, 2, 'build_unverified'),
+            ('unavailable', None, True, 0, 2, 'build_unverified'),
+            ('no-marker', before, False, 0, 2, 'result_unverified'),
+            ('failed', before, True, 65, 65, 'test_failed'),
+            ('timed-out', before, True, None, 2, 'test_timed_out'),
         ]:
             with self.subTest(name=name):
                 apps.side_effect = [before, after]
 
                 def write_result(
-                    command: list[str], *, stdout: BinaryIO, authorized: bool = marker, **_options: object
+                    command: list[str], *, stdout: BinaryIO, authorized: bool = marker,
+                    result_code: int | None = xcode_code, **_options: object
                 ) -> subprocess.CompletedProcess[bytes]:
                     if authorized:
                         stdout.write(b'RIDE_INSTALLED_INTERNET_AUTHORIZED\n')
-                    return subprocess.CompletedProcess(command, 0)
+                    if result_code is None:
+                        raise subprocess.TimeoutExpired(command, 120)
+                    return subprocess.CompletedProcess(command, result_code)
 
                 run.side_effect = write_result
                 log = self.destination.with_suffix(f'.{name}.log')

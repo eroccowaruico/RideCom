@@ -54,7 +54,11 @@ def installed_apps(device: str) -> dict[str, dict[str, Any]] | None:
 
 def installed_build(apps: dict[str, dict[str, Any]]) -> str | None:
     build = apps.get(APP_ID, {}).get('bundleVersion')
-    return build if isinstance(build, str) and build.isascii() and build.isdecimal() and len(build) <= 12 else None
+    return build if isinstance(build, str) and valid_build(build) else None
+
+
+def valid_build(value: str) -> bool:
+    return value.isascii() and value.isdecimal() and len(value) <= 12
 
 
 def check_device(device: str) -> tuple[dict[str, str | None], int]:
@@ -190,12 +194,18 @@ def run_internet_status(plan: Path, device: str, expected_build: str, log: Path)
     command = ['xcodebuild', 'test-without-building', '-xctestrun', str(plan),
                '-destination', f'platform=iOS,id={udid}', '-parallel-testing-enabled', 'NO']
     with os.fdopen(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as stream:
-        result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=False)
+        try:
+            test_code = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=False,
+                                       timeout=120).returncode
+        except subprocess.TimeoutExpired:
+            test_code = None
     after = installed_build(installed_apps(device) or {})
     if after != before:
         status, exit_code = 'build_unverified', 2
-    elif result.returncode:
-        status, exit_code = 'test_failed', result.returncode
+    elif test_code is None:
+        status, exit_code = 'test_timed_out', 2
+    elif test_code:
+        status, exit_code = 'test_failed', test_code
     else:
         with log.open('rb') as stream:
             authorized = any(line.strip() == b'RIDE_INSTALLED_INTERNET_AUTHORIZED' for line in stream)
@@ -232,6 +242,8 @@ def main() -> None:
     if args.run_log is not None:
         if not args.internet_status or args.device is None or args.expected_build is None:
             parser.error('--run-log requires --internet-status, --device, and --expected-build')
+        if not valid_build(args.expected_build):
+            parser.error('--expected-build must be a numeric Build from --check-device')
     elif args.expected_build is not None:
         parser.error('--expected-build requires --run-log')
     try:
