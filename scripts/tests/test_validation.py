@@ -35,6 +35,22 @@ class ValidationTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.runner = self.module.Runner(Path(self.temporary.name) / 'run', timeout=1)
 
+    def test_ipad_scheme_and_cli_select_the_same_cases(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        schemes = self.module.ROOT / 'RideIntercom.xcodeproj/xcshareddata/xcschemes'
+        regular_test, = ET.parse(schemes / 'RideIntercom.xcscheme').getroot().findall('TestAction')
+        ipad_test, = ET.parse(schemes / f'{self.module.IPAD_SCHEME}.xcscheme').getroot().findall('TestAction')
+        self.assertEqual(ipad_test.get('buildConfiguration'), regular_test.get('buildConfiguration'))
+        regular_ui = next(target for target in regular_test.findall('Testables/TestableReference')
+                          if target.findall('BuildableReference[@BlueprintName="RideIntercomUITests"]'))
+        ipad_ui, = ipad_test.findall('Testables/TestableReference')
+        self.assertEqual(len(ipad_ui.findall('BuildableReference[@BlueprintName="RideIntercomUITests"]')), 1)
+        skipped = {item.get('Identifier') for item in regular_ui.findall('SkippedTests/Test')}
+        selected = {item.get('Identifier') for item in ipad_ui.findall('SelectedTests/Test')}
+        self.assertEqual(selected, {f'{test.split("/", 1)[1]}()' for test in self.module.IPAD_TESTS})
+        self.assertTrue({f'{test.split("/", 1)[1]}()' for test in self.module.IPAD_ONLY_TESTS} <= skipped)
+
     def test_storekit_plan_selects_local_catalog_and_isolated_fixture(self) -> None:
         import xml.etree.ElementTree as ET
         root = Path(__file__).resolve().parents[2]
@@ -136,7 +152,7 @@ class ValidationTests(unittest.TestCase):
                     self.runner.results[stage + '-acceptance'] = {'status': 'failed'}
                 else:
                     audio_pin.return_value.pin.assert_called_once()
-                    self.assertEqual(kwargs['skip'], [self.module.RECOVERY_TEST, *self.module.IPAD_ONLY_TESTS, disabled])
+                    self.assertEqual(kwargs['skip'], [self.module.RECOVERY_TEST, disabled])
                     self.assertEqual(kwargs['needs'],
                                      ['simulator-ready', 'simulator-appearance', 'webrtc-artifact',
                                       'simulator-audio-device'])
@@ -204,7 +220,7 @@ class ValidationTests(unittest.TestCase):
             lease.return_value.cleanup.return_value = True
             self.module.run_simulator_tests(runner, 'ios', [])
             xcode.assert_called_once_with('ipad-tests', 'platform=iOS Simulator,id=test-ipad', only=self.module.IPAD_TESTS,
-                                         needs=['webrtc-artifact', 'ipad-ready'], reuse_build='ios-tests',
+                                         needs=['webrtc-artifact', 'ipad-ready'], scheme=self.module.IPAD_SCHEME,
                                          verify_selection=False)
             watch.assert_called_once_with(runner, 'watchOS', [])
             self.assertEqual(runner.exit_code, 1)
@@ -352,7 +368,7 @@ class ValidationTests(unittest.TestCase):
             lease.return_value.prepare.assert_called_once_with('iOS-27-2', self.module.IPAD_DEVICE_TYPE)
             boot.assert_called_once_with(self.runner, 'test-ipad', 'ipad')
             xcode.assert_called_once_with('ipad-tests', 'platform=iOS Simulator,id=test-ipad', only=[ipad],
-                                         needs=['webrtc-artifact', 'ipad-ready'], reuse_build=None,
+                                         needs=['webrtc-artifact', 'ipad-ready'], scheme=self.module.IPAD_SCHEME,
                                          verify_selection=True)
 
     def test_full_ios_run_can_create_each_managed_simulator_from_empty_inventory(self) -> None:

@@ -649,6 +649,7 @@ def record_unchanged_inputs(runner: Runner) -> None:
 IPAD_ONLY_TESTS = ['RideIntercomUITests/DesignSystemCallUITests/testRegularWidthUsesSeparateCallColumns']
 # This case checks distinct iPhone margins and iPad sidebar behavior.
 IPAD_TESTS = [*IPAD_ONLY_TESTS, 'RideIntercomUITests/AdaptiveInterfaceUITests/testListsAndSettingsKeepReadableWidth']
+IPAD_SCHEME = 'RideIntercom-iPadUITests'
 IPAD_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB'
 WATCH_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12-46mm'
 RECOVERY_TEST = 'RideIntercomUITests/RideIntercomUITests/testCorruptGroupStoreRecovery'
@@ -749,7 +750,7 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                     os.environ.get('SIMULATOR_APPEARANCE', 'dark')], needs=['simulator-ready'], timeout=30)
         needs = ['simulator-ready', 'simulator-appearance', 'webrtc-artifact']
         destination = 'platform=iOS Simulator,id=' + sim
-        standard_skips = [RECOVERY_TEST, *IPAD_ONLY_TESTS]
+        standard_skips = [RECOVERY_TEST]
         reuse_build = None
         if unavailable_input_tests:
             runner.xcode('ios-input-unavailable', destination, only=unavailable_input_tests, needs=needs,
@@ -841,14 +842,11 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
                 requested_devices.append(ipad_device)
             runtime = os.environ.get('SIMULATOR_RUNTIME') or latest_runtime(runtimes, 'iOS', *requested_devices)
             needs = ['webrtc-artifact']
-            build_stage = None
             if use_iphone:
                 released = run_iphone_tests(runner, runtime, iphone_tests, recovery_tests, focused,
                                              unavailable_input_tests=unavailable_input_tests)
                 if not released:
                     raise RuntimeError('iPhone Simulator preparation or cleanup did not complete')
-                if runner.results.get('ios-tests-host-preflight', {}).get('status') == 'passed':
-                    build_stage = 'ios-tests'
             if ipad_tests:
                 lease = SimulatorLease(runner, simulator_resource_root() / 'reusable-ipad.json', stage='ipad')
                 released = True
@@ -859,7 +857,7 @@ def run_simulator_tests(runner: Runner, mode: str, selectors: list[str]) -> None
                     if sim:
                         boot_simulator(runner, sim, 'ipad')
                         runner.xcode('ipad-tests', 'platform=iOS Simulator,id=' + sim, only=ipad_tests,
-                                     needs=[*needs, 'ipad-ready'], reuse_build=build_stage, verify_selection=focused)
+                                     needs=[*needs, 'ipad-ready'], scheme=IPAD_SCHEME, verify_selection=focused)
                 finally:
                     if lease.acquired:
                         released = lease.cleanup('ipad-final')

@@ -89,6 +89,9 @@
                <Test
                   Identifier = "StorePurchaseUITests">
                </Test>
+               <Test
+                  Identifier = "DesignSystemCallUITests/testRegularWidthUsesSeparateCallColumns()">
+               </Test>
             </SkippedTests>
          </TestableReference>
       </Testables>

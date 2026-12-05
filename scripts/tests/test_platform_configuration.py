@@ -44,8 +44,11 @@ class PlatformConfigurationTests(unittest.TestCase):
         self.assertEqual(set(plan['testTargets'][0].get('selectedTests', [])), {
             'StoreEntitlementTests', 'StoreKitAccessTests', 'StoreDistributionAccessTests', 'LocalStoreKitTests'})
         ordinary = ET.parse(ROOT / 'RideIntercom.xcodeproj/xcshareddata/xcschemes/RideIntercom.xcscheme')
-        excluded = {v.attrib['Identifier'] for v in ordinary.findall('TestAction/Testables/TestableReference/SkippedTests/Test')}
-        self.assertEqual(excluded, {'LocalStoreKitTests', 'StorePurchaseUITests'})
+        for target, test in (('RideIntercomTests', 'LocalStoreKitTests'),
+                             ('RideIntercomUITests', 'StorePurchaseUITests')):
+            testable = next(reference for reference in ordinary.findall('TestAction/Testables/TestableReference')
+                            if reference.findall(f'BuildableReference[@BlueprintName="{target}"]'))
+            self.assertIn(test, {v.attrib['Identifier'] for v in testable.findall('SkippedTests/Test')})
         ui = ET.parse(ROOT / 'RideIntercom.xcodeproj/xcshareddata/xcschemes/RideIntercom-StoreKitUITests.xcscheme')
         self.assertEqual([v.attrib['Identifier'] for v in ui.findall('TestAction/Testables/TestableReference/SelectedTests/Test')], ['StorePurchaseUITests'])
         for name in ['RideIntercom-StoreKitTests', 'RideIntercom-StoreKitUITests']:
