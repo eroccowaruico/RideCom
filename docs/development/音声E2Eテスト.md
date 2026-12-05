@@ -32,6 +32,15 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-contact-s
 
 同じ条件をXcodeで選ぶ場合は、`RideIntercomAudioE2E`の`testDuplexSpeechOverNetwork`を使う。後述の2台の設定を土台にする。両端に`AUDIO_E2E_TRANSPORT=webrtc`、`AUDIO_E2E_SAVED_CONTACT_START=1`、同じローカル中継URLを渡す。招待を受諾して保存する処理と、端末資格がない場合の案内は[アプリ試験の結果](../validation/history/Cloudflare検証.md#近距離をオフにして保存済みの相手を選び直す)を参照する。
 
+### MacとiPhone Simulatorで保存済みグループの発話を測る
+
+```sh
+python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-start \
+  --ephemeral --seconds 6
+```
+
+両端が同じ保存済み試験グループに入り、別々の合成発話を相手の実出力で照合する。Macは試験ファイルを直接入力するため、Mac全体の既定入出力とマイクの許可を変更せずに試せる。試験用Simulatorに使える48 kHzの入出力機器が複数見つかった場合は、そのSimulatorに使う機器だけを `RIDEINTERCOM_SIMULATOR_AUDIO_DEVICE` で選ぶ。発話の到達と連続性、125 msの遅延はそれぞれ判定する。[実行結果](../validation/history/Cloudflare検証.md#macとiphone-simulatorで保存済みグループのwebrtc発話を確かめる)
+
 ### 端末資格を拒否された通話で再登録して音声を戻す
 
 ```sh

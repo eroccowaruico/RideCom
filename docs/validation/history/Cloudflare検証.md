@@ -1260,3 +1260,11 @@ iOS Build 3544はXcode標準の日付ディレクトリに署名付きArchiveを
 2026-12-06 06:49〜06:50 JST。06:48:51 JSTに作成された配置が本番トラフィックの100%を処理していることを照会し、署名済みMac Debug Build 3543でミュートした単独入室を1回試した。起動後1.09秒にミュート開始、8.18秒に `join502.createSession.authorization_rejected`、91.11秒に自動終了を観測した。入室とWebRTC接続は成立しなかった。
 
 試験招待のキャッシュを回収し、Macの資格照会を復帰させた。控えは `.validation/mac-sfu-recheck-3578/live-summary.json`。終了後には、拒否を観測した時刻より後の06:50:44 JSTに作成された配置が本番を処理していた。両配置はSFU Appの参照とSecretの登録を確認した。このあと同じ条件の単独入室を繰り返すのは、対象のSFU Appに対応するSecretを稼働配置で照合できた時点とする。
+
+### MacとiPhone Simulatorで保存済みグループのWebRTC発話を確かめる
+
+2026-12-06。共有main `98f16023` のMacとiPhone Simulatorを、同じ保存済み試験グループからローカルWebRTCに接続した。Macのマイクを開かず、両方向の異なる合成発話を相手の実出力で識別した。両端でAAC-ELDを使い、発話の連続性に合格した。
+
+遅延の判定値はMacからSimulatorが126.44 ms、逆方向が120.91 msだった。両方とも計測余裕10 msを含む。Macからの送話が125 msの基準を超えたため、音声E2E全体は不合格。両端のXCTest各1件は合格した。
+
+初回は48 kHzの入出力候補が2つあり、試験の開始前に停止した。再試行ではLoopback Audioを専用Simulatorだけに設定し、試験後に選択を復元した。入力の一致と専用Simulatorの回収も確認した。控えは `.validation/audio-e2e-20261206-070733-699559/`。次回用Buildは3587。Macで期限付き送話する入口、本番と実機ロック中の再生は確認待ち。[試験手順](../../development/音声E2Eテスト.md#macとiphone-simulatorで保存済みグループの発話を測る)
