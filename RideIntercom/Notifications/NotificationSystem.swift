@@ -31,12 +31,19 @@ enum NotificationSystem {
         return SystemSurfaceScope.permitsSystemAccess && environment["RIDEINTERCOM_LOCAL_TESTING"] != "1"
             && environment["XCTestConfigurationFilePath"] == nil && environment["XCTestBundlePath"] == nil
     }
+    nonisolated static var permitsValidationResponses: Bool {
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        return NotificationResponseFixture.isRequested
+        #else
+        return false
+        #endif
+    }
     static func requestAuthorization() async throws -> Bool {
-        guard permitsSystemAccess else { return false }
+        guard permitsSystemAccess || permitsValidationResponses else { return false }
         return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
     static func authorizationGranted() async -> Bool {
-        guard permitsSystemAccess else { return false }
+        guard permitsSystemAccess || permitsValidationResponses else { return false }
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         return status == .authorized || status == .provisional
     }

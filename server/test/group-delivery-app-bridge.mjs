@@ -1,6 +1,6 @@
 // Local-only fixture for the macOS App/Worker E2E. No Apple, APNs or Cloudflare network access.
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -29,16 +29,24 @@ if (!bundleMatches()) throw new Error('Local Worker bundle source mismatch');
 const apple = await generateKeyPair('RS256'), signing = await generateKeyPair('ES256', { extractable: true });
 const applePublic = { ...await exportJWK(apple.publicKey), kid: 'group-app-fixture', alg: 'RS256' };
 const credentialRenewal = process.argv.includes('--credential-renewal');
+const simulatorNotifications = process.argv.includes('--simulator-notifications');
+const stateFile = process.argv[2];
 const runtime = await makeRuntime({ APPLE_AUTH_ENABLED: 'true', APPLE_CLIENT_ID: 'fixture-app',
     DIRECT_CALL_RESTORE_RELAY_ENABLED: process.argv[3] === '--direct-restore' ? 'true' : 'false',
     NOTIFICATIONS_ENABLED: 'true', DEVICE_IDENTITY_SIGNING_KEY: JSON.stringify(await exportJWK(signing.privateKey)),
     INVITATION_RELAY_KEY_SEED: randomBytes(32).toString('base64url'),
     APNS_PRIVATE_KEY: await exportPKCS8(signing.privateKey), APNS_KEY_ID: 'fixturekey', APPLE_TEAM_ID: 'fixtureteam',
     APNS_TOPIC: 'fixture-app', APNS_ENVIRONMENT: 'sandbox' }, {
-    appleKeys: [applePublic], apns: async () => Response.json({}),
+    appleKeys: [applePublic], apns: async request => {
+        if (simulatorNotifications) {
+            const payload = await request.json();
+            writeFileSync(`${stateFile}.apns`, JSON.stringify(payload), { mode: 0o600 });
+        }
+        return Response.json({});
+    },
     ...(credentialRenewal ? { fixedNowMs: Math.floor(Date.now() / 1000) * 1000, deviceLifetimeMs: 2 * 86_400_000 } : {}),
 });
-const origin = 'https://delivery.test';
+const origin = simulatorNotifications ? 'https://127.0.0.1:9' : 'https://delivery.test';
 const dispatch = (path, method, body, token) => runtime.dispatchFetch(origin + path, { method,
     headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.77', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -82,11 +90,16 @@ const server = createServer(async (request, response) => {
         }
         const upstream = await runtime.dispatchFetch(origin + request.url, { method: request.method,
             headers: { ...request.headers, 'CF-Connecting-IP': '192.0.2.77' }, ...(data.length ? { body: data } : {}) });
+        if (simulatorNotifications && request.url.startsWith('/api/notifications/calls/')) {
+            appendFileSync(`${stateFile}.lookups`, `${JSON.stringify({
+                requestID: request.url.split('/').at(-1), method: request.method, status: upstream.status,
+            })}\n`, { mode: 0o600 });
+        }
         response.writeHead(upstream.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         response.end(Buffer.from(await upstream.arrayBuffer()));
     } catch { response.writeHead(500, { 'Content-Type': 'application/json' }); response.end('{"error":"local_fixture_failed"}'); }
 });
-server.listen(0, '127.0.0.1', () => writeFileSync(process.argv[2], JSON.stringify({ port: server.address().port })));
+server.listen(0, '127.0.0.1', () => writeFileSync(stateFile, JSON.stringify({ port: server.address().port })));
 let stopping = false;
 process.on('SIGTERM', async () => {
     if (stopping) return; stopping = true;

@@ -12,7 +12,7 @@ final class AppNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
     private weak var owner: AppCallOwner?
     func bind(to owner: AppCallOwner) {
         self.owner = owner
-        if NotificationSystem.permitsSystemAccess {
+        if NotificationSystem.permitsSystemAccess || NotificationSystem.permitsValidationResponses {
             UNUserNotificationCenter.current().delegate = self
             UNUserNotificationCenter.current().setNotificationCategories([
                 NotificationSystem.callRequestCategory, NotificationSystem.groupInvitationCategory
@@ -40,7 +40,7 @@ final class AppNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
         }
     }
     private func handleResponse(_ response: UNNotificationResponse) async {
-        guard SystemSurfaceScope.permitsSystemAccess else { return }
+        guard SystemSurfaceScope.permitsSystemAccess || NotificationSystem.permitsValidationResponses else { return }
         if let group = GroupInvitationTap(payload: response.notification.request.content.userInfo) {
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                 _ = await owner?.respondToGroupInvitation(group)

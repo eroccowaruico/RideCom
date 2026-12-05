@@ -74,6 +74,9 @@
                <Test
                   Identifier = "LocalStoreKitTests">
                </Test>
+               <Test
+                  Identifier = "ColdNotificationResponseUITests">
+               </Test>
             </SkippedTests>
          </TestableReference>
          <TestableReference
@@ -94,6 +97,9 @@
                </Test>
                <Test
                   Identifier = "RideIntercomUITests/testCorruptGroupStoreRecovery()">
+               </Test>
+               <Test
+                  Identifier = "ColdNotificationResponseUITests">
                </Test>
             </SkippedTests>
          </TestableReference>

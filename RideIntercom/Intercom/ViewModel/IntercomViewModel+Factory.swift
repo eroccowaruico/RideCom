@@ -23,6 +23,9 @@ extension IntercomViewModel {
             .appendingPathComponent(namespace, isDirectory: true).appendingPathComponent("Groups", isDirectory: true)
         let localMemberIdentityStore = UserDefaultsLocalMemberIdentityStore(defaults: defaults)
         #if DEBUG && RIDEINTERCOM_VALIDATION
+        #if targetEnvironment(simulator)
+        NotificationResponseFixture.prepare(defaults: defaults, directory: directory)
+        #endif
         // UI fixtures start signed in with a name, except the test that checks the name prompt.
         let environment = ProcessInfo.processInfo.environment
         if namespace.hasPrefix("RideIntercom.Validation."), environment["RIDEINTERCOM_ACCOUNT_FIXTURE"] != nil,
@@ -38,7 +41,8 @@ extension IntercomViewModel {
         let groupRepository = GroupRepository(
             store: groupStore, credentials: KeychainGroupCredentialStore(namespace: namespace)
         )
-        let (callSession, internetSettingsStore) = callInfrastructure(namespace: namespace, userID: userID)
+        let (callSession, internetSettingsStore) = callInfrastructure(
+            namespace: namespace, userID: userID, localIdentity: localMemberIdentityStore)
         let model = IntercomViewModel(
             accountSession: accountSession,
             callAccessNow: callAccessNow,
@@ -58,11 +62,18 @@ extension IntercomViewModel {
             callMicrophonePermission: systemCallMicrophonePermission,
             audioSessionManager: processAudioSessionManager
         )
-        #if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
-        (callSession as? InternetCredentialRecoveryFixture)?.bind(model)
-        #endif
-        model.monitorGroupDeliveryPath()
+        model.prepareProcessServices(callSession: callSession)
         return model
+    }
+
+    private func prepareProcessServices(callSession: CallSession?) {
+        #if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
+        (callSession as? InternetCredentialRecoveryFixture)?.bind(self)
+        #endif
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if NotificationResponseFixture.isRequested { setRTCTransportRoutes([.webRTC]) }
+        #endif
+        monitorGroupDeliveryPath()
     }
 
     private static func makeAppSettings(defaults: UserDefaults) -> AppSettingsStoring {
@@ -74,8 +85,15 @@ extension IntercomViewModel {
     }
 
     private static func callInfrastructure(
-        namespace: String, userID: String
+        namespace: String, userID: String, localIdentity: UserDefaultsLocalMemberIdentityStore
     ) -> (CallSession?, InternetConnectionSettingsStore) {
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if NotificationResponseFixture.isRequested,
+           let store = NotificationResponseFixture.makeStore(
+            namespace: namespace, userID: userID, memberID: localIdentity.loadOrCreate().memberID) {
+            return (NotificationResponseCallSession(), store)
+        }
+        #endif
         #if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
         if let fixture = InternetCredentialRecoveryFixture.make(namespace: namespace, userID: userID) {
             return (fixture, fixture.settings)

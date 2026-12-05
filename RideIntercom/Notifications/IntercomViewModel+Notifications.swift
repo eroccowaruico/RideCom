@@ -17,8 +17,17 @@ enum CallNotificationConnectionIssue {
 
 extension IntercomViewModel {
     func makeCallNotifications() -> CallNotifications {
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if NotificationResponseFixture.isRequested {
+            return makeCallNotifications(client: NotificationResponseFixture.client())
+        }
+        #endif
+        return makeCallNotifications(client: InternetAccountClient())
+    }
+
+    private func makeCallNotifications(client: InternetAccountClient) -> CallNotifications {
         CallNotifications(
-            store: internetSettingsStore, memberID: localMemberIdentity.memberID,
+            store: internetSettingsStore, memberID: localMemberIdentity.memberID, client: client,
             isCurrentUser: { [weak self] in self?.canStartCalls == true },
             contacts: { [weak self] in self?.savedRemoteUsers ?? [] },
             permitsNotificationInternet: { [weak self] in self?.permitsNotificationInternet == true },
