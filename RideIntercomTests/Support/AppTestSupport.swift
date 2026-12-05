@@ -60,6 +60,7 @@ enum AppTestSupport {
 
     static func makeHarness(
         accountSession: AppleAccountSession? = nil,
+        callSession suppliedCallSession: (any RideIntercom.CallSession)? = nil,
         audioSessionManager: AudioSessionManager? = nil,
         groups: [IntercomGroup]? = nil,
         groupStore suppliedGroupStore: InMemoryGroupStore? = nil,
@@ -100,7 +101,7 @@ enum AppTestSupport {
             enforceCallAccess: enforceCallAccess,
             callAccessEvaluation: callAccessEvaluation,
             callAccessNow: callAccessNow,
-            callSession: callSession,
+            callSession: suppliedCallSession ?? callSession,
             groupRepository: groupRepository,
             appSettingsStore: appSettingsStore ?? InMemoryAppSettingsStore(),
             internetSettingsStore: internetSettingsStore,

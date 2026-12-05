@@ -84,6 +84,12 @@ extension GroupDeliveryWorkerTests {
 private enum WorkerFixtureFailure: Error { case unavailable, unsupportedNode }
 
 final class GroupWorkerHTTPBridge: URLProtocol, @unchecked Sendable {
+    struct ObservedJoin: Equatable, Sendable {
+        let path: String
+        let participantID: String
+    }
+
+    nonisolated static let observedJoins = Mutex<[ObservedJoin]?>(nil)
     nonisolated static let ordinaryReplyInboxReads = Mutex(0)
     nonisolated static let contactAcceptanceWrites = Mutex(0)
     nonisolated static let holdNextInvitationReceipt = Mutex<ManualAsyncGate?>(nil)
@@ -147,6 +153,7 @@ final class GroupWorkerHTTPBridge: URLProtocol, @unchecked Sendable {
                 if status == 200, value.url?.path == "/api/ordinary-group-replies/inbox" {
                     Self.ordinaryReplyInboxReads.withLock { $0 += 1 }
                 }
+                Self.observeSuccessfulJoin(value, path: original.path, status: status)
                 if dropReceiptIfRequested(for: value, status: status, data: data) { return }
                 try await cancelAfterDownloadIfRequested(for: value, data: data, origin: base)
                 guard let response = HTTPURLResponse(
@@ -158,6 +165,14 @@ final class GroupWorkerHTTPBridge: URLProtocol, @unchecked Sendable {
             } catch { client?.urlProtocol(self, didFailWithError: error) }
         }
     }
+    private static func observeSuccessfulJoin(_ request: URLRequest, path: String, status: Int) {
+        guard (200..<300).contains(status), request.httpMethod == "POST", path.hasSuffix("/join"),
+              let body = request.httpBody,
+              let fields = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let participantID = fields["participantId"] as? String else { return }
+        observedJoins.withLock { $0?.append(.init(path: path, participantID: participantID)) }
+    }
+
     private static func checkRestoreWrite(path: String, method: String?) throws {
         switch (path, method) {
         case ("/api/direct-call-restore/relay", "PUT"): restoreRelaySubmissionAttempts.withLock { $0 += 1 }

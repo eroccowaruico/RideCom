@@ -1114,3 +1114,16 @@ iPhoneのアプリや設定は変更していない。本番での招待受領�
 隔離回帰10件と署名付きMac Debugのビルドは成功。未発行・期限切れの試験グループを拒み、発行済みの試験グループではミュートして通話を開始することを確認した。試験用の経路と直前の通話先を通常設定へ保存する処理は通らない。[Mac側の参加手順](../../development/自動検証.md#macで本番の試験グループにミュートで参加する)
 
 iPhoneの既存Build 3374とランナーを読み取った。ランナーの試験定義を同じUUIDに揃えた。相手を参加させた試験、WebRTCの入室受付、双方向音声、通知到達は未確認。控えは `.validation/mac-muted-production-smoke.7vkWlL/`。
+
+### 回線復帰後にアプリから同じグループへ入室する
+
+2026-12-05。端末資格がない状態で通常サインインし、インターネットだけの発信を回線断中に待たせた。回線を戻すと、アプリは自動登録で得た資格を保存し、待機中の通話からRTCの入室処理へ進んだ。切断期限とマイクOFFを保った。
+
+ローカルWorkerが対象グループと参加者の組で入室要求を受け付けたことを確認した。Workerが返したSFUの試験用応答をRTC側が受け取るまでを同じ試験で確認した。Appleの本人確認、TURNとSFUは試験用の応答を使う。本番の入室、相手との相互認証・双方向音声、通常通知の到着は実環境の確認に残る。
+
+```sh
+scripts/validate.sh macos \
+  --only-testing 'RideIntercomTests/GroupDeliveryWorkerTests/normalSignInEnrollsAndAdmitsTheWaitingInternetCall()'
+```
+
+Macの試験1件が合格した。失敗とスキップは0件。控えは `.validation/20261205-210247-777167/`。

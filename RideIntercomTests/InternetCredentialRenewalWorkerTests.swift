@@ -2,6 +2,7 @@
 import AuthenticationServices
 import Foundation
 import RTC
+import Synchronization
 import Testing
 @testable import RideIntercom
 
@@ -74,8 +75,13 @@ extension GroupDeliveryWorkerTests {
             let client = InternetAccountClient(session: session)
             try await signInWithFixtureAppleToken(account.session, subject: member.id, client: client, origin: origin)
 
-            let harness = AppTestSupport.makeHarness(accountSession: account.session, groups: [group],
-                                                     internetSettingsStore: caller.store, localMemberID: member.id)
+            GroupWorkerHTTPBridge.observedJoins.withLock { $0 = [] }
+            defer { GroupWorkerHTTPBridge.observedJoins.withLock { $0 = nil } }
+            let engine = WorkerJoinEngine()
+            let adapter = workerJoinAdapter(memberID: member.id, session: session, engine: engine)
+            let harness = AppTestSupport.makeHarness(
+                accountSession: account.session, callSession: adapter, groups: [group],
+                internetSettingsStore: caller.store, localMemberID: member.id)
             let model = harness.viewModel
             defer { model.disconnect() }
             model.automaticInternetEnrollment.client = client
@@ -85,21 +91,23 @@ extension GroupDeliveryWorkerTests {
             let call = model.currentCallReference
             let deadline = try #require(model.callDisconnectDeadline)
             try #require(model.setCallMuted(true, for: call))
-            #expect(harness.callSession.connectCallCount == 0 && !model.hasInternetCredentials)
+            #expect(!model.hasInternetCredentials && !engine.receivedAnswer)
 
             model.groupDeliveryNetworkPathChanged(isAvailable: true)
             let enrollment = try #require(model.automaticInternetEnrollment.task)
             await enrollment.value
 
-            let credential = try #require(try caller.store.load())
+            try #require(try caller.store.load() != nil)
             #expect(try caller.store.loadIdentity(memberID: member.id) != nil)
             #expect(model.currentCallReference == call && model.callDisconnectDeadline == deadline && model.isMuted)
-            #expect(harness.callSession.connectCallCount == 1)
+            await AppTestSupport.waitUntil(timeout: .seconds(8)) { engine.receivedAnswer }
+            try #require(engine.receivedAnswer)
+            let groupSecret = try #require(group.accessSecret)
+            let room = RTCCredential.derived(groupID: group.id.uuidString, secret: groupSecret).groupHash
+            let joins = GroupWorkerHTTPBridge.observedJoins.withLock { $0 }
+            #expect(joins == [.init(path: "/api/rooms/\(room)/join", participantID: member.id)])
             await model.checkInternetService(session: session)
             #expect(model.internetCheckMessage.hasPrefix("Authorized."))
-            let path = try await publishWorkerCall(client, peerID: member.id, credential: credential)
-            let _: WorkerCallReply = try await client.send(
-                origin: origin, path: path, method: "DELETE", token: credential.accessToken)
         }
     }
 
@@ -290,6 +298,22 @@ extension GroupDeliveryWorkerTests {
         #expect(keptCredential)
     }
 
+    private func workerJoinAdapter(
+        memberID: String, session: URLSession, engine: WorkerJoinEngine
+    ) -> RideIntercomCallSessionAdapter {
+        RideIntercomCallSessionAdapter(memberID: memberID, sessionFactory: { routes, source in
+            RTC.CallSessionFactory.makeSession(.init(
+                routeConfiguration: .init(enabledRoutes: routes, preferredRoute: .webRTC),
+                webRTC: .init(
+                    cloudflareConfigurationProvider: { _ in source.current },
+                    signalingClientFactory: {
+                        CloudflareRealtimeSignalingClient(
+                            session: session, currentConfiguration: { source.current })
+                    },
+                    engineFactory: { engine })))
+        })
+    }
+
     private struct WorkerCallReply: Decodable, Sendable {
         let sessionId: String?
     }
@@ -321,6 +345,28 @@ extension GroupDeliveryWorkerTests {
             origin: origin, path: session + "/renew", body: [:], token: token)
         #expect(lease.sessionId == session.split(separator: "/").last.map(String.init))
         let _: WorkerCallReply = try await client.send(origin: origin, path: session, method: "DELETE", token: token)
+    }
+}
+/// Keeps the App adapter, RTC signaling and local Worker in the same trial.
+nonisolated private final class WorkerJoinEngine: NativeWebRTCEngine, @unchecked Sendable {
+    private let answerReceived = Mutex(false)
+    var receivedAnswer: Bool { answerReceived.withLock { $0 } }
+
+    override var isAvailable: Bool { true }
+
+    override func configureIceServers(_ servers: [WebRTCIceServer]) async -> Bool {
+        !servers.isEmpty
+    }
+
+    override func makeOffer(for peerID: PeerID) async -> WebRTCSessionDescription? {
+        let sdp = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:0\r\na=sctp-port:5000\r\n"
+        return .init(kind: .offer, sdp: sdp)
+    }
+
+    override func acceptAnswer(_ answer: WebRTCSessionDescription, from peerID: PeerID) async -> Bool {
+        guard !answer.sdp.isEmpty else { return false }
+        answerReceived.withLock { $0 = true }
+        return true
     }
 }
 #endif
