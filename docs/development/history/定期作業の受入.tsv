@@ -208,3 +208,4 @@ Xcode	2955	完了	docs/development/history/バックログの優先順位と進�
 小規模バグ	2850	完了	docs/validation/history/音声同一性と途切れの再現.md	無音の短縮を次の正常なまとまりへ持ち越さない
 資源と費用	2026120512	完了	docs/development/history/バックログの優先順位と進捗の記録.md	2026年12月5日12時のサーバー資源と費用の点検
 Archive	2860	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,860コミットの区切りで署名付きiOS Archiveを作る
+重要度	2960	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2960ビルドで本番試験の再開条件と声の分離の着手順を照合する
