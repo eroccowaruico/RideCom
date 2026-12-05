@@ -254,3 +254,4 @@ Archive	2960	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	3100	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3100ビルドで本番の未試験配置を確認する
 バックログ	3105	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3105ビルドで本番通話と実機試験の再開条件を揃える
 重要度	3110	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3110ビルドでMacの試験ランナー終了後の通話を優先する
+重要度	3120	進行中	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3120ビルドで独立起動したMacの受話を優先する
