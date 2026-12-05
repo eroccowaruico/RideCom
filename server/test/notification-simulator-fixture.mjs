@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:
 import { join, resolve } from 'node:path'
 
 const [phase, port, directory] = process.argv.slice(2)
-if (!['prepare', 'send', 'prepare-group'].includes(phase) || !/^\d{1,5}$/.test(port)
+if (!['prepare', 'prepare-app-call', 'send', 'prepare-group', 'read-app-call'].includes(phase) || !/^\d{1,5}$/.test(port)
     || Number(port) < 1 || Number(port) > 65535) {
     throw new Error('Invalid local notification fixture command')
 }
@@ -70,7 +70,7 @@ async function prepareGroupInvitation() {
 const fixturePath = join(directory, 'bootstrap.local.json')
 if (phase === 'prepare-group') {
     await prepareGroupInvitation()
-} else if (phase === 'prepare') {
+} else if (phase === 'prepare' || phase === 'prepare-app-call') {
     const receiver = await register('ui-notification-receiver', 'local-validation-apple-user')
     const sender = await register('ui-notification-sender', 'local-validation-notification-sender')
     const grant = await call('/api/notifications/grants', 'POST',
@@ -83,23 +83,33 @@ if (phase === 'prepare-group') {
         port: Number(port),
         deviceToken: randomBytes(32).toString('base64'),
     }), { mode: 0o600, flag: 'wx' })
-    writeFileSync(join(directory, 'sender.local.json'), JSON.stringify({
-        accessToken: sender.credential.accessToken,
-    }), { mode: 0o600, flag: 'wx' })
+    const senderFixture = phase === 'prepare-app-call'
+        ? { local: sender, peer: publicPeer(receiver), contactID: randomUUID(), port: Number(port), callSending: grant }
+        : { accessToken: sender.credential.accessToken }
+    writeFileSync(join(directory, 'sender.local.json'), JSON.stringify(senderFixture), { mode: 0o600, flag: 'wx' })
     console.log('Local Worker authorized two trial accounts and a notification grant.')
 } else {
     const app = JSON.parse(readFileSync(fixturePath, 'utf8'))
-    const sender = JSON.parse(readFileSync(join(directory, 'sender.local.json'), 'utf8'))
-    const requestID = randomUUID()
-    const result = await call('/api/notifications/calls', 'POST', { capability: app.grant.capability, requestID },
-        sender.accessToken)
-    if (result.status !== 'accepted' || result.requestID !== requestID) throw new Error('Local notification was not accepted')
+    let requestID
+    if (phase === 'send') {
+        const sender = JSON.parse(readFileSync(join(directory, 'sender.local.json'), 'utf8'))
+        requestID = randomUUID()
+        const result = await call('/api/notifications/calls', 'POST', { capability: app.grant.capability, requestID },
+            sender.accessToken)
+        if (result.status !== 'accepted' || result.requestID !== requestID) throw new Error('Local notification was not accepted')
+    } else {
+        const sends = readFileSync(join(directory, 'port.json.calls'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
+        if (sends.length !== 1 || sends[0].status !== 200 || typeof sends[0].requestID !== 'string') {
+            throw new Error('Expected exactly one accepted App call request')
+        }
+        requestID = sends[0].requestID.toLowerCase()
+    }
     const payload = JSON.parse(readFileSync(join(directory, 'port.json.apns'), 'utf8'))
     if (payload.requestID !== requestID || payload.recipientID !== app.receiver.credential.userID
             || payload.aps.category !== 'RIDEINTERCOM_CALL_REQUEST') {
         throw new Error('Simulated APNs did not receive the expected Worker payload')
     }
     payload.aps.alert = { title: 'RideCom cold call fixture', body: 'Local notification trial' }
-    writeFileSync(join(directory, 'payload.apns'), JSON.stringify(payload), { flag: 'wx' })
+    writeFileSync(join(directory, 'payload.apns'), JSON.stringify(payload), { mode: 0o600, flag: 'wx' })
     console.log('The local Worker accepted the call notification.')
 }

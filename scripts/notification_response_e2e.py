@@ -14,6 +14,7 @@ import tempfile
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 from threading import Event
 from types import FrameType
@@ -50,6 +51,8 @@ TESTS = {
 BUNDLE = 'com.yowamushi-inc.RideIntercom.RideIntercom'
 FIXTURE = 'server/test/notification-simulator-fixture.mjs'
 READY = 'Ready for local call notification'
+SENDER_TEST = ('RideIntercomUITests/ColdNotificationResponseUITests/'
+               'testSavedRecipientStartsCallAndSendsNotification')
 
 
 def checked_step(runner: Runner, name: str, command: list[str], timeout: int = 60) -> None:
@@ -73,7 +76,7 @@ def worker_port(process: subprocess.Popen[bytes], port_file: Path) -> str:
     raise RuntimeError('The loopback Worker did not report a valid port')
 
 
-def prepare_host(runner: Runner, device: str, work: Path) -> str:
+def prepare_host(runner: Runner, device: str) -> tuple[str, Path, Path]:
     destination = 'platform=iOS Simulator,id=' + device
     configuration = scheme_configuration(ROOT, SCHEME)
     settings = xcode_build_settings(ROOT, SCHEME, destination, configuration)
@@ -85,8 +88,9 @@ def prepare_host(runner: Runner, device: str, work: Path) -> str:
         'xcodebuild', 'build-for-testing', '-project', 'RideIntercom.xcodeproj', '-scheme', SCHEME,
         '-destination', destination, '-configuration', configuration,
     ], timeout=900)
+    plan = select_test_run(settings, SCHEME)
     if not runner.check_test_host(
-        'prepared-host', select_test_run(settings, SCHEME), settings['RIDEINTERCOM_STORAGE_NAMESPACE'],
+        'prepared-host', plan, settings['RIDEINTERCOM_STORAGE_NAMESPACE'],
         needs=['prepared-build'], expected_product=settings['FULL_PRODUCT_NAME'],
     ):
         raise RuntimeError('The generated test host failed isolation checks')
@@ -94,36 +98,56 @@ def prepare_host(runner: Runner, device: str, work: Path) -> str:
     info = plistlib.loads((app / 'Info.plist').read_bytes())
     if info.get('CFBundleIdentifier') != BUNDLE:
         raise RuntimeError('Unexpected notification test bundle identifier')
-    checked_step(runner, 'install-validation-host', ['xcrun', 'simctl', 'install', device, str(app)])
-    checked_step(runner, 'validation-container', ['xcrun', 'simctl', 'get_app_container', device, BUNDLE, 'data'])
-    container = Path((runner.out / 'validation-container.log').read_text().strip()).resolve()
+    if plan is None:
+        raise RuntimeError('The shared scheme did not generate a test definition')
+    return destination, app, plan
+
+
+def fixture_documents(runner: Runner, label: str, device: str) -> Path:
+    checked_step(runner, label + '-container', ['xcrun', 'simctl', 'get_app_container', device, BUNDLE, 'data'])
+    container = Path((runner.out / f'{label}-container.log').read_text().strip()).resolve()
     if device.casefold() not in {part.casefold() for part in container.parts}:
         raise RuntimeError('The App container is outside the dedicated Simulator')
     documents = (container / 'Documents').resolve()
     if not documents.is_relative_to(container):
         raise RuntimeError('Unexpected App Documents destination')
+    return documents
+
+
+def install_fixture(runner: Runner, label: str, device: str, app: Path, fixture: Path) -> None:
+    checked_step(runner, label + '-install', ['xcrun', 'simctl', 'install', device, str(app)])
+    documents = fixture_documents(runner, label, device)
     documents.mkdir(exist_ok=True)
     descriptor = os.open(documents / 'notification-worker-fixture.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, 'wb') as output, (work / 'bootstrap.local.json').open('rb') as source:
+    with os.fdopen(descriptor, 'wb') as output, fixture.open('rb') as source:
         shutil.copyfileobj(source, output)
+    checked_step(runner, label + '-microphone', ['xcrun', 'simctl', 'privacy', device, 'grant', 'microphone', BUNDLE])
+
+
+def prepare_receiver_environment(runner: Runner, device: str) -> None:
     for key, value in (
         ('RIDEINTERCOM_LOCAL_TESTING', '1'),
         ('RIDEINTERCOM_ACCOUNT_FIXTURE', 'signed-in'),
         ('RIDEINTERCOM_NOTIFICATION_RESPONSE_FIXTURE', '1'),
     ):
         checked_step(runner, key, ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'setenv', key, value], timeout=20)
-    checked_step(runner, 'microphone', ['xcrun', 'simctl', 'privacy', device, 'grant', 'microphone', BUNDLE])
-    return destination
 
 
-def deliver_when_ready(runner: Runner, device: str, port: str, work: Path, ended: Event) -> bool:
+def deliver_when_ready(runner: Runner, device: str, port: str, work: Path, ended: Event,
+                       sender: str | None, plan: Path) -> bool:
     log = runner.out / 'notification-ui.log'
     registrations = work / 'port.json.registrations'
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline and not ended.wait(0.2):
         if registered_device(registrations) and log.is_file() and READY in log.read_text(errors='replace'):
+            phase = 'send'
+            if sender is not None:
+                checked_step(runner, 'sender-ui', ['xcodebuild', 'test-without-building', '-xctestrun', str(plan),
+                             '-destination', 'platform=iOS Simulator,id=' + sender,
+                             '-parallel-testing-enabled', 'NO', '-only-testing:' + SENDER_TEST], timeout=75)
+                phase = 'read-app-call'
             with (runner.out / 'notification-injection.log').open('w') as output:
-                subprocess.run(['node', FIXTURE, 'send', port, str(work)], stdout=output,
+                subprocess.run(['node', FIXTURE, phase, port, str(work)], stdout=output,
                                stderr=subprocess.STDOUT, check=True, timeout=20)
                 subprocess.run(['xcrun', 'simctl', 'push', device, BUNDLE, str(work / 'payload.apns')],
                                stdout=output, stderr=subprocess.STDOUT, check=True, timeout=20)
@@ -138,14 +162,15 @@ def registered_device(path: Path) -> bool:
     return any(json.loads(line) == expected for line in path.read_text().splitlines())
 
 
-def run_test(runner: Runner, device: str, destination: str, port: str, work: Path, test: str) -> None:
+def run_test(runner: Runner, device: str, destination: str, port: str, work: Path, test: str,
+             sender: str | None, plan: Path) -> None:
     ended = Event()
     begin = time.monotonic()
     registrations = work / 'port.json.registrations'
     if registrations.exists():
         raise RuntimeError('The Worker had a notification destination before the app started')
     with ThreadPoolExecutor(max_workers=1) as pool:
-        delivery = pool.submit(deliver_when_ready, runner, device, port, work, ended)
+        delivery = pool.submit(deliver_when_ready, runner, device, port, work, ended, sender, plan)
         try:
             runner.xcode('notification-ui', destination, only=test, scheme=SCHEME, reuse_build='prepared',
                          verify_selection=True, timeout=180)
@@ -169,13 +194,30 @@ def run_test(runner: Runner, device: str, destination: str, port: str, work: Pat
     token = bootstrap['deviceToken']
     secret_values = (token, base64.b64decode(token, validate=True).hex(), bootstrap['receiver']['credential']['accessToken'])
     logs = ('worker.log', 'worker-prepare.log', 'notification-ui.log', 'notification-injection.log')
+    if sender is not None:
+        sends = [json.loads(line) for line in (work / 'port.json.calls').read_text().splitlines()]
+        sent_once = (len(sends) == 1 and sends[0]['status'] == 200
+                     and uuid.UUID(sends[0]['requestID']) == uuid.UUID(payload['requestID']))
+        runner.record('app-call-notification-once', [], 'passed' if sent_once else 'failed', int(not sent_once), begin)
+        # XCTest can replace a data container path while preserving its contents.
+        marker = 'notification-direct-call-id'
+        first = fixture_documents(runner, 'sender-after-test', sender) / marker
+        second = fixture_documents(runner, 'receiver-after-test', device) / marker
+        has_first, has_second = first.is_file(), second.is_file()
+        same = has_first and has_second and uuid.UUID(first.read_text()) == uuid.UUID(second.read_text())
+        runner.record('same-direct-call', [], 'passed' if same else 'failed', int(not same), begin,
+                      f'Sender entered: {has_first}. Receiver entered: {has_second}.')
+        sender_input = json.loads((work / 'sender.local.json').read_text())
+        secret_values += (sender_input['local']['rawKey'], sender_input['local']['credential']['accessToken'],
+                          bootstrap['receiver']['rawKey'], bootstrap['grant']['capability'])
+        logs += ('sender-ui.log',)
     log_text = '\n'.join((runner.out / name).read_text(errors='replace') for name in logs)
     clean = not any(secret in log_text for secret in secret_values)
     runner.record('notification-test-output', [], 'passed' if clean else 'failed', int(not clean), begin,
                   'The synthetic token and receiver credential must stay out of test logs')
 
 
-def run_with_worker(runner: Runner, device: str, test: str) -> None:
+def run_with_worker(runner: Runner, device: str, test: str, sender: str | None) -> None:
     with tempfile.TemporaryDirectory(prefix='notification-fixture-') as directory:
         work = Path(directory)
         with (runner.out / 'worker.log').open('wb') as log:
@@ -185,9 +227,14 @@ def run_with_worker(runner: Runner, device: str, test: str) -> None:
             owner = process_snapshot().get(worker.pid)
             try:
                 port = worker_port(worker, work / 'port.json')
-                checked_step(runner, 'worker-prepare', ['node', FIXTURE, 'prepare', port, str(work)])
-                destination = prepare_host(runner, device, work)
-                run_test(runner, device, destination, port, work, test)
+                mode = 'prepare' if sender is None else 'prepare-app-call'
+                checked_step(runner, 'worker-prepare', ['node', FIXTURE, mode, port, str(work)])
+                destination, app, plan = prepare_host(runner, device)
+                install_fixture(runner, 'receiver', device, app, work / 'bootstrap.local.json')
+                prepare_receiver_environment(runner, device)
+                if sender is not None:
+                    install_fixture(runner, 'sender', sender, app, work / 'sender.local.json')
+                run_test(runner, device, destination, port, work, test, sender, plan)
             finally:
                 started = time.monotonic()
                 stop_process_tree(worker, owner)
@@ -198,6 +245,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path)
     parser.add_argument('--entry', choices=TESTS, default='connect', help='open from Connect or tap the banner')
+    parser.add_argument('--app-sender', action='store_true', help='send from a saved contact on a second Simulator')
     options = parser.parse_args()
     out = options.out.resolve() if options.out is not None else None
     os.chdir(ROOT)
@@ -215,7 +263,7 @@ def main() -> int:
     snapshot(runner.out)
     resources = simulator_resource_root()
     try:
-        with exclusive_run(resources / 'run.lock'):
+        with exclusive_run(resources / 'run.lock'), ExitStack() as devices:
             lease = SimulatorLease(runner, resources / 'notification.json', stage='notification-device')
             pin = None
             try:
@@ -230,7 +278,22 @@ def main() -> int:
                 checked_step(runner, 'ready', ['xcrun', 'simctl', 'bootstatus', device, '-b'], timeout=180)
                 pin = SimulatorAudioPin(device)
                 pin.pin()
-                run_with_worker(runner, device, TESTS[options.entry])
+                sender = None
+                if options.app_sender:
+                    sender_lease = SimulatorLease(runner, resources / 'notification-sender.json', stage='notification-sender')
+                    devices.callback(sender_lease.cleanup, 'notification-sender-final')
+                    if not sender_lease.cleanup('notification-sender-previous'):
+                        raise RuntimeError('The previous sending Simulator could not be recovered')
+                    sender_lease.reserve('RideIntercom Notification Sender ' + uuid.uuid4().hex[:8])
+                    sender = sender_lease.create_reserved(runtime, IPHONE_DEVICE_TYPE)
+                    checked_step(runner, 'sender-boot', ['xcrun', 'simctl', 'boot', sender])
+                    checked_step(runner, 'sender-ready', ['xcrun', 'simctl', 'bootstatus', sender, '-b'], timeout=180)
+                with ExitStack() as audio:
+                    if sender is not None:
+                        sender_pin = SimulatorAudioPin(sender)
+                        audio.callback(sender_pin.restore)
+                        sender_pin.pin()
+                    run_with_worker(runner, device, TESTS[options.entry], sender)
             finally:
                 try:
                     if pin is not None:

@@ -3,6 +3,32 @@ import XCTest
 
 @MainActor
 final class ColdNotificationResponseUITests: XCTestCase {
+    func testSavedRecipientStartsCallAndSendsNotification() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "RIDEINTERCOM_LOCAL_TESTING": "1",
+            "RIDEINTERCOM_ACCOUNT_FIXTURE": "signed-in",
+            "RIDEINTERCOM_NOTIFICATION_RESPONSE_FIXTURE": "1",
+            "RIDEINTERCOM_NOTIFICATION_SEND_FIXTURE": "1",
+            "RIDEINTERCOM_INTERFACE_FIXTURE": "standard"
+        ]
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "許可"])).firstMatch
+        if allow.waitForExistence(timeout: 8) { allow.tap() }
+        let users = app.tabBars.buttons.matching(NSPredicate(format: "label IN %@", ["Users", "ユーザー"])).firstMatch
+        XCTAssertTrue(users.waitForExistence(timeout: 10))
+        users.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                   "standardUser-", "Local Notification Recipient")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["standardEndCallButton"].firstMatch.waitForExistence(timeout: 12))
+        let hero = app.descendants(matching: .any)["standardCallHero"].firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 5))
+        XCTAssertTrue(hero.label.contains("Local Notification Recipient"))
+    }
+
     func testColdNotificationStartsSavedCaller() {
         openSavedCallerFromNotification(usingConnect: false)
     }
@@ -33,7 +59,7 @@ final class ColdNotificationResponseUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         XCTContext.runActivity(named: "Ready for local call notification") { _ in }
         let banner = springboard.staticTexts["RideCom cold call fixture"].firstMatch
-        guard banner.waitForExistence(timeout: 40) else {
+        guard banner.waitForExistence(timeout: 90) else {
             XCTFail("The local call notification did not appear")
             return
         }

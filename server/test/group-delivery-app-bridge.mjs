@@ -102,6 +102,12 @@ const server = createServer(async (request, response) => {
                 requestID: request.url.split('/').at(-1), method: request.method, status: upstream.status,
             })}\n`, { mode: 0o600 });
         }
+        if (simulatorNotifications && request.method === 'POST' && request.url === '/api/notifications/calls') {
+            const { requestID } = JSON.parse(data.toString());
+            appendFileSync(`${stateFile}.calls`, `${JSON.stringify({
+                requestID, status: upstream.status,
+            })}\n`, { mode: 0o600 });
+        }
         response.writeHead(upstream.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         response.end(Buffer.from(await upstream.arrayBuffer()));
     } catch { response.writeHead(500, { 'Content-Type': 'application/json' }); response.end('{"error":"local_fixture_failed"}'); }

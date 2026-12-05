@@ -62,6 +62,7 @@ enum NotificationResponseFixture {
         let port: UInt16
         var notificationGrant: CallNotificationGrant?
         var notificationToken: Data?
+        var callSending: CallNotificationGrant?
         var groupID: UUID?
         var groupSending: CallNotificationGrant?
         var groupReceiving: CallNotificationGrant?
@@ -80,6 +81,14 @@ enum NotificationResponseFixture {
         }
         guard isRequested && !isGroupInvitationRequested else { throw URLError(.resourceUnavailable) }
         let file = URL.documentsDirectory.appending(path: "notification-worker-fixture.json")
+        if ProcessInfo.processInfo.environment["RIDEINTERCOM_NOTIFICATION_SEND_FIXTURE"] == "1" {
+            let input = try JSONDecoder().decode(Bootstrap.self, from: Data(contentsOf: file))
+            guard input.callSending != nil, input.notificationGrant == nil, input.notificationToken == nil,
+                  input.groupID == nil, input.groupSending == nil, input.groupReceiving == nil else {
+                throw URLError(.userAuthenticationRequired)
+            }
+            return input
+        }
         let input = try JSONDecoder().decode(NotificationBootstrap.self, from: Data(contentsOf: file))
         return Bootstrap(local: input.receiver, peer: input.sender, contactID: input.contactID,
                          port: input.port, notificationGrant: input.grant, notificationToken: input.deviceToken)
@@ -102,7 +111,9 @@ enum NotificationResponseFixture {
             if try groups.read() == nil {
                 let peer = SavedUser(
                     id: input.contactID,
-                    displayName: input.groupID == nil ? "Local Notification Sender" : "Local Group Peer",
+                    displayName: input.groupID == nil
+                        ? (input.callSending == nil ? "Local Notification Sender" : "Local Notification Recipient")
+                        : "Local Group Peer",
                     memberIDs: [input.peer.memberID], deviceKeys: [input.peer.memberID: input.peer.deviceKey],
                     principal: .init(issuer: "https://127.0.0.1:9", userID: input.peer.userID))
                 try groups.commit(.init(users: [peer]))
@@ -134,6 +145,7 @@ enum NotificationResponseFixture {
                 owner: .init(issuer: identity.issuer, userID: local.credential.userID),
                 peer: .init(issuer: identity.issuer, userID: input.peer.userID),
                 allowsIncoming: input.notificationGrant != nil, receiving: input.notificationGrant,
+                sending: input.callSending,
                 allowsGroupInvitations: input.groupReceiving == nil ? nil : true,
                 groupReceiving: input.groupReceiving, groupSending: input.groupSending)])
             return store
@@ -220,7 +232,11 @@ final class NotificationResponseCallSession: CallSession {
     var onEvent: ((TransportEvent) -> Void)?
     var processReceivedAudio: (@Sendable (RTC.ReceivedAudioPacket) -> AudioPacketReception)?
 
-    func connect(group: IntercomGroup) {}
+    func connect(group: IntercomGroup) {
+        guard NotificationResponseFixture.isRequested, group.kind == .direct else { return }
+        let marker = URL.documentsDirectory.appending(path: "notification-direct-call-id")
+        try? Data(group.id.uuidString.utf8).write(to: marker, options: .atomic)
+    }
     func startMedia() {}
     func stopMedia() {}
     func disconnect() {}

@@ -188,3 +188,15 @@ XCUITestの修正前の判定は、Standard画面でAdvanced用の切断ボタ�
 2026-12-06。Xcode標準保存先のiOS Archiveから、既存の `scripts/ExportOptions.plist` を使ってBuild 3497のIPAをローカルに書き出した。署名と署名者の種別を検査し、配布署名の `aps-environment` が `production`、アプリの接続先が本番Workerであることを確認した。Workerの通知が有効で、送信先が本番APNs、鍵の登録があり、通知topicがIPA内のBundle IDと一致した。控えは `.validation/production-apns-3497.9r4oJW/`。
 
 このIPAは本番通知の試験に使える署名構成である。TestFlightへの送信と端末導入は行っていない。実APNsの受付、試験端末への到着、通知の「接続」は[本番の受入](../../backlog/未実装課題.md#サンドボックスと本番で呼び出し通知を届ける)で確認する。
+
+## 送信Appの相手選択と通知の接続で同じ個別通話を選ぶ
+
+2026-12-06。iPhone Simulator 2台の合成アカウントに、互いの連絡先と片方向の呼び出し許可を用意した。受信側のAppが自分の宛先をWorkerへ登録した後、送信側のAppでユーザー一覧から相手を選んだ。ローカルWorkerが呼び出しPOSTを1件受け付け、対象宛先の通知を受信側のSimulatorへ1回注入した。「接続」を選ぶと、呼び出しを照会して保存済みの送り主との通話画面が開いた。
+
+初回は、試験の前に取得したコンテナから通話IDを読もうとして照合に失敗した。XCTestでAppを再配置すると、保存内容を保ったままデータコンテナのパスが変わることを両端で確認した。修正後は試験終了時に現在のパスを取り直した。Appが試験用セッションに渡した個別通話IDは両端で一致した。
+
+Build 3539の発信・「接続」試験と、Build 3540のバナーから開く回帰試験が合格した。Workerの通知試験は42件合格した。結果はそれぞれ `.validation/notification-response-jha_ngt4/results.tsv` と `.validation/notification-response-fzyhvbqf/results.tsv` にある。試験後はSimulatorとWorkerを回収した。[再現手順](../../development/自動検証.md#通常通知から終了中のridecomを開く)
+
+個別通話IDの照合は、両端の開始要求が同じ相手の通話を選んだことを示す。同時参加と双方向の再生、本番SFUへの入室、実APNsの配達と実機のロック中の動作は[残る受入](../未確認事項.md#通常通知の受入)で確認する。
+
+Build 3541はXcode標準の日付ディレクトリにiOS Archiveを直接作成した。AppとWidgetの署名、3つのdSYMのUUID、製品用Worker URLを照合した。Watch Appの同梱と、CallKit・PushToTalkのリンクは0件。Simulator用の通知発信フラグと通話ID記録はReleaseに含まれない。次回用Buildは3542。
