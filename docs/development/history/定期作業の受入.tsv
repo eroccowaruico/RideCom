@@ -241,3 +241,4 @@ Archive	2940	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	3040	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3040ビルドで暗号化招待から通話開始までを優先する
 Xcode	3045	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3045ビルドでXcodeの試験ランナーと共有設定を照合する
 重要度	3050	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3050ビルドで通常通知の宛先登録から応答までを優先する
+重要度	3060	進行中	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3060ビルドで通常通知を送信側のAppから確かめる
