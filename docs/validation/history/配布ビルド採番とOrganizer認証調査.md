@@ -902,3 +902,13 @@ AppとWidgetの証明書署名とAppのApp Group、Appleサインイン、標準
 ```
 
 AppとWidgetの証明書署名、App・Widget・WebRTCの実行ファイルと各dSYMのUUIDを照合した。ArchiveのAPNs署名は開発用。Watchは同梱されておらず、AppにCallKitとPushToTalkへの動的リンクはなかった。Organizerの一覧表示は未確認。書き出し、TestFlightへの送信、実機への導入は実施していない。控えは `.validation/archive-ipad-scheme.Bce0Wg/`。
+
+## 通常換算2,920コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-06 01:21 JST。共有main `ce78c5b8` から標準の `RideIntercom` schemeとReleaseの署名設定で作成した。iPhone用AppとWidgetは1.0.0、Build 3488。次回用Buildは3489。標準保存先へ直接作成した。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 1.21.xcarchive
+```
+
+AppとWidgetの署名、App・Widget・WebRTCの実行ファイルと各dSYMのUUID、通常の保存範囲を確認した。ArchiveのAPNs署名環境はdevelopment。Watchは同梱されていない。CallKitとPushToTalkへのリンクや通知回帰の試験専用コードは見つからなかった。Organizerの一覧表示は未確認。控えは `.validation/archive-periodic-2920/`。

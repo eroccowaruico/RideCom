@@ -230,3 +230,4 @@ Xcode	2995	完了	docs/development/history/バックログの優先順位と進�
 コード整理	3000	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3000ビルドのテスト全体の整理を受け入れる
 バックログ	3005	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3005ビルドで本番通話と通知の着手順を照合する
 Xcode	3015	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3015ビルドでXcodeの共有試験設定と所属を照合する
+Archive	2920	進行中	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,920コミットの区切りで署名付きiOS Archiveを作る
