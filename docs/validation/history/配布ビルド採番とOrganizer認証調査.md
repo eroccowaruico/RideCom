@@ -850,3 +850,13 @@ AppとWidgetの署名、本番の接続先、App・Widget・WebRTCの実行フ�
 ```
 
 署名、Appleサインインの資格、本番の接続先、通常の保存先、Appの実行ファイルとdSYMのUUIDの一致を確認した。事前に同じ製品ソースの共有main `1b80da23` でMacのアカウント回帰47件に合格した。代替HTTP応答で待機中と通話中の401、再登録後の200、503を照合した。Organizerの一覧表示とBuild 3391の通常起動は未確認。起動済みのBuild 3367が動作中であることを確認した。配布は行っていない。控えは `.validation/mac-service-check.kdLdn5/` と `.validation/mac-service-archive.G4jQZh/`。
+
+## 通常換算2,890コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-05 17:11 JST。共有main `4d3166d4` から、共有の `RideIntercom` schemeとReleaseの署名設定でiPhone用arm64 ArchiveをXcode標準保存先へ直接作成した。AppとWidgetは1.0.0、Build 3393。次回用はBuild 3394。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 17.11.xcarchive
+```
+
+AppとWidgetの署名、App Group、Appleサインイン、本番の接続先、App・Widget・WebRTCの実行ファイルと各dSYMのUUIDを確認した。Watchは同梱されず、CallKitとPushToTalkへの動的リンクもなかった。ArchiveのAPNs署名資格は開発用。採番、Archive検証、定期判定の回帰28件が合格した。Organizerの一覧表示は未確認。TestFlightへの送信と実機への導入は行っていない。控えは `.validation/archive-2890.ZLQKx7/`。[診断の表示で今回確認した範囲](../../development/history/バックログの優先順位と進捗の記録.md#advancedの初期表示をプラグインの枠と照合する)
