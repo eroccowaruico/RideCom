@@ -5,6 +5,37 @@ import Testing
 @testable import RideIntercom
 
 extension GroupDeliveryFlowTests {
+    @Test func invitationTapDoesNotPresentAfterDeviceCredentialIsRejected() async throws {
+        let sender = GroupDeliveryTestIdentity("notice-current-sender")
+        let recipient = GroupDeliveryTestIdentity("notice-rejected-recipient")
+        defer {
+            sender.remove()
+            recipient.remove()
+            GroupDeliveryHTTPStub.reset()
+        }
+        try sender.authorizeFixture(userID: String(repeating: "a", count: 64))
+        let recipientID = String(repeating: "b", count: 64)
+        try recipient.authorizeFixture(userID: recipientID)
+        let model = try recipient.harness(knowing: [sender]).viewModel
+        defer { model.stopGroupDeliverySync() }
+        let owner = AppCallOwner(account: model.accountSession, viewModel: model)
+        GroupDeliveryHTTPStub.reset()
+        try allowGroupDeliveryRequests(from: recipient)
+        try grantGroupInvitationPermission(on: model, recipient: sender, sender: recipient)
+        model.groupDeliveryClient = .init(session: GroupDeliveryHTTPStub.makeSession())
+        let tap = try #require(GroupInvitationTap(payload: [
+            "version": 1, "kind": "groupInvitation", "requestID": UUID().uuidString,
+            "recipientID": recipientID
+        ]))
+        let generation = model.accountAccessID
+        GroupDeliveryHTTPStub.beforeReturningInbox = { model.internetSettingsStore.rejectCurrentCredential() }
+
+        #expect(!(await owner.respondToGroupInvitation(tap)))
+        #expect(GroupDeliveryHTTPStub.requestCount == 1)
+        #expect(model.hasCurrentAccountAccess && model.accountAccessID == generation)
+        #expect(owner.groupsPresentationID == nil && owner.callPresentationID == nil)
+    }
+
     @Test func waitingForOneSenderLetsTheInboxAcceptAnotherInvitation() async throws {
         let author = GroupDeliveryTestIdentity("waiting-sender")
         let recipient = GroupDeliveryTestIdentity("waiting-recipient")
