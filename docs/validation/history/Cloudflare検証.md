@@ -1268,3 +1268,11 @@ iOS Build 3544はXcode標準の日付ディレクトリに署名付きArchiveを
 遅延の判定値はMacからSimulatorが126.44 ms、逆方向が120.91 msだった。両方とも計測余裕10 msを含む。Macからの送話が125 msの基準を超えたため、音声E2E全体は不合格。両端のXCTest各1件は合格した。
 
 初回は48 kHzの入出力候補が2つあり、試験の開始前に停止した。再試行ではLoopback Audioを専用Simulatorだけに設定し、試験後に選択を復元した。入力の一致と専用Simulatorの回収も確認した。控えは `.validation/audio-e2e-20261206-070733-699559/`。次回用Buildは3587。Macで期限付き送話する入口、本番と実機ロック中の再生は確認待ち。[試験手順](../../development/音声E2Eテスト.md#macとiphone-simulatorで保存済みグループの発話を測る)
+
+### MacとiPhone Simulatorで期限付きのWebRTC送話を測る
+
+2026-12-06。隔離したMacとiPhone Simulatorが、同じ保存済み試験グループからローカルWebRTCへ参加した。両端で別の通話参照によるミュート解除を拒否した。正しい通話ではMacから600 Hz、Simulatorから1,100 Hzを送り、相手側の実出力で開始後1〜4秒の4区間すべてに信号を確認した。開始後6〜7.5秒のピークは両方向とも0だった。各送話後に同じ通話参照、認証済みの相手1人、再ミュートと音声の準備を確認した。
+
+両端の指定XCTest各1件とスクリプト回帰48件が合格した。入力の一致、音声設定の復元と試験専用Simulatorの回収も確認した。控えは `.validation/audio-e2e-20261206-071337-859063/`。両端のXCTestを実行した状態で計測した。Mac側ランナーを終了した場合と、その後に音声を受け取れることは確認待ち。本番の通話と実機のロック中の動作は対象環境で確かめる。[期限付き送話の試験手順](../../development/音声E2Eテスト.md#低遅延微小不連続会話の自動検証)
+
+Xcode標準の日付ディレクトリにMac Release Build 3589を直接Archiveした。Appの署名とdSYMのUUIDを照合し、検証用の送話入口が含まれないことを確認した。控えは `.validation/archive-mac-timed-trial/verification.json`。次回用Buildは3590。

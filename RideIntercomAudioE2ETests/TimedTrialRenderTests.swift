@@ -1,5 +1,5 @@
-#if os(iOS)
 import AVFAudio
+import CallControl
 import Darwin
 import Foundation
 import RTC
@@ -7,6 +7,7 @@ import XCTest
 @testable import RideIntercom
 
 extension AudioE2ETests {
+    #if os(iOS)
     @MainActor
     func verifyStandaloneTrialSender(
         _ model: IntercomViewModel, probe: RenderedAudioProbe, invitation: URL, directory: URL, route: RouteKind
@@ -76,11 +77,20 @@ extension AudioE2ETests {
                                     name: "timed-trial-runner-loss")
     }
 
+    #endif
+
     @MainActor
     func verifyTimedTrial(_ pair: AudioE2EPair) async throws {
         let endpoint = pair.endpoint
         let model = endpoint.viewModel
         let call = model.currentCallReference
+        XCTAssertTrue(model.isMuted)
+        XCTAssertEqual(call.groupID, endpoint.run.groupID)
+        XCTAssertEqual(model.availableCallRoutes, [endpoint.run.soleRoute])
+        XCTAssertEqual(model.authenticatedPeerIDs, [pair.peerID])
+        let otherCall = CallReference(accountAccessID: call.accountAccessID,
+                                      connectionGeneration: call.connectionGeneration, groupID: UUID())
+        XCTAssertFalse(model.setCallMuted(false, for: otherCall))
         XCTAssertTrue(model.isMuted)
         var evidence: [String: Any] = [:]
         for sender in ["a", "b"] {
@@ -139,6 +149,7 @@ extension AudioE2ETests {
     }
 }
 
+#if os(iOS)
 private struct TrialRunnerCutoff: Decodable {
     let unmutedAt: Double
     let stoppedAt: Double

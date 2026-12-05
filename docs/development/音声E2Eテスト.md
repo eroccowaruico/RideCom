@@ -481,6 +481,15 @@ python3 scripts/audio_e2e.py --timed-trial --two-simulators --saved-group-start 
 
 この試験では合成信号を使い、App内の期限付き送話と相手側の描画を照合する。試験ランナーを終了する場合は[App側の期限の試験](自動検証.md#simulatorの試験通話で送話交代を予行する)で確認する。
 
+MacとiPhone Simulatorで同じ測定をする場合は、保存済み試験グループとローカル中継を使う。
+
+```sh
+python3 scripts/audio_e2e.py --timed-trial --saved-group-start \
+  --transport webrtc --matrix smoke --ephemeral
+```
+
+Macの期限付き送話は、隔離したDebug-Validationの音声XCTestで有効にする。対応するグループのUUIDと名前、固定ループバック中継、認証済みの試験相手1人、通話と音声の準備を照合する。合成信号は試験入力から渡す。Appがミュート解除から5秒で入力と送信を止める。送話の切替と相手側の描画を測定する間は、両端のXCTestを起動しておく。
+
 ```sh
 # 実iOS capture → VAD → TX isolation → codec → RX → hardware output、3音声×3codec
 python3 scripts/audio_e2e.py --realtime-only

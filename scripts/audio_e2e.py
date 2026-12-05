@@ -299,13 +299,15 @@ def main() -> int:
         parser.error('Choose one standalone audio test mode')
     standalone = next(iter(standalone_plans), None)
     if args.timed_trial and (
-        not args.two_simulators or not args.saved_group_start or args.configuration != 'Debug'
-        or args.transport != 'local' or args.matrix != 'smoke' or args.scenario
+        not args.saved_group_start or args.configuration != 'Debug'
+        or args.transport != ('local' if args.two_simulators else 'webrtc')
+        or args.matrix != 'smoke' or args.scenario
         or args.background or args.background_recovery or args.group_peer_isolation or standalone
         or args.cleanup_only or args.unanswered_internet or args.record_local_startup
         or args.credential_recovery or args.credential_continuation or args.registration_recovery
     ):
-        parser.error('--timed-trial requires --two-simulators --saved-group-start --transport local --matrix smoke')
+        parser.error('--timed-trial requires --saved-group-start --matrix smoke and either '
+                     '--transport webrtc (Mac and Simulator) or --two-simulators --transport local')
     if args.group_peer_isolation and (
         args.transport != 'local' or args.matrix != 'smoke' or standalone or args.cleanup_only
         or args.two_simulators or args.saved_contact_start or args.unanswered_internet

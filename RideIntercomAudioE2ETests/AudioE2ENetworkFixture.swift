@@ -175,6 +175,7 @@ struct AudioE2ECallStorage {
         run: AudioE2ENetworkRun, worker: AudioE2EWorkerConnection
     ) throws -> InternetConnectionSettingsStore {
         let fixedOrigin = run.delaysInternetRegistration || run.rejectsInitialCredential
+            || (run.deadlineTrial && run.usesInternet)
             ? try worker.settingsOrigin() : nil
         let settings = InternetConnectionSettingsStore(
             keychain: keychain, namespace: namespace, fixedWorkerOrigin: fixedOrigin)
@@ -366,9 +367,7 @@ extension AudioE2ETests {
             try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
         }
         let pair = AudioE2EPair(endpoint: endpoint, peerID: peerID, barrier: barrier)
-        #if os(iOS)
         if run.deadlineTrial { return try await verifyTimedTrial(pair) }
-        #endif
         if run.waitsForLateParticipant {
             try await verifyLateParticipant(pair, routes: routes, waiting: waiting, joiningStarted: joiningStarted)
             return

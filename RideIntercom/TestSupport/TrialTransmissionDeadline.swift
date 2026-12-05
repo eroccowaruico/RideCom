@@ -1,7 +1,10 @@
-#if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
+#if DEBUG && RIDEINTERCOM_VALIDATION && (os(iOS) || os(macOS))
 import CallControl
 import Foundation
 import Synchronization
+#if os(macOS)
+import RTC
+#endif
 #if targetEnvironment(simulator)
 import AudioCore
 #endif
@@ -16,11 +19,23 @@ enum TrialTransmissionDeadline {
     private nonisolated static let window = Mutex<Window?>(nil)
     private static var pending: Task<Void, Never>?
     private static let requestedGroup = ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE"]
-    static let isEnabled = BackgroundCallValidationObservation.isEnabled
+    #if os(macOS)
+    private static let macFixtureRole = ProcessInfo.processInfo.environment["AUDIO_E2E_ROLE"]
+    private static let isValidationHost =
+        Bundle.main.object(forInfoDictionaryKey: "StorageNamespace") as? String == "RideIntercom.Validation.Xcode"
+        && ProcessInfo.processInfo.environment["AUDIO_E2E_TIMED_TRIAL"] == "1"
+        && (macFixtureRole == "a" || macFixtureRole == "b")
+        && requestedGroup.flatMap(UUID.init(uuidString:)) != nil
+    #else
+    private static let isValidationHost = BackgroundCallValidationObservation.isEnabled
+    #endif
+    static let isEnabled = isValidationHost
         && ProcessInfo.processInfo.environment["RIDEINTERCOM_LOCAL_TESTING"] == "1"
         && requestedGroup != nil
+    #if os(iOS)
     private static let installedSendingRequested =
         ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_INSTALLED_SENDER"] == "1"
+    #endif
 
     static func permitsMuteChange(_ muted: Bool, model: IntercomViewModel, reference: CallReference) -> Bool {
         guard isEnabled else { return true }
@@ -33,9 +48,18 @@ enum TrialTransmissionDeadline {
         guard model.isMuted, let groupID = reference.groupID,
               let group = model.groups.first(where: { $0.id == groupID }), group.kind == .group,
               matchesTrial(group: group) else { return false }
+        #if os(macOS)
+        guard let requestedGroup, let origin = model.fixedInternetWorkerOrigin.flatMap(URL.init(string:)),
+              origin.scheme == "https", origin.host == "127.0.0.1", origin.port != nil,
+              model.availableCallRoutes == [.webRTC], model.isCallMediaStarted, model.isAudioReady
+        else { return false }
+        let otherRole = macFixtureRole == "a" ? "b" : "a"
+        guard model.authenticatedPeerIDs == ["e2e-\(otherRole)-\(requestedGroup.prefix(8))"] else { return false }
+        #else
         if installedSendingRequested, installedMicrophoneIdentifier(model: model, reference: reference) == nil {
             return false
         }
+        #endif
 
         let clock = ContinuousClock()
         let expires = clock.now.advanced(by: .seconds(5))
@@ -73,6 +97,7 @@ enum TrialTransmissionDeadline {
         }
     }
 
+    #if os(iOS)
     static func installedMicrophoneIdentifier(model: IntercomViewModel, reference: CallReference) -> String? {
         guard isEnabled, installedSendingRequested,
               let groupID = reference.groupID, requestedGroup.flatMap(UUID.init(uuidString:)) == groupID,
@@ -82,6 +107,7 @@ enum TrialTransmissionDeadline {
               matchesTrial(group: group) else { return nil }
         return "installedTrialMuteButton-" + groupID.uuidString
     }
+    #endif
 
     #if targetEnvironment(simulator)
     static let usesSyntheticInput = isEnabled && requestedGroup.flatMap(UUID.init(uuidString:)) != nil
