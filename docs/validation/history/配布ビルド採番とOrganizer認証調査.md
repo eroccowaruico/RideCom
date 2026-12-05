@@ -892,3 +892,13 @@ AppとWidgetの署名、App Group、Appleサインイン、本番の接続先、
 ```
 
 AppとWidgetの証明書署名とAppのApp Group、Appleサインイン、標準の保存先を確認した。ArchiveのAPNs署名資格は開発用。App・Widget・WebRTCの実行ファイルと各dSYMのUUIDが一致した。Watchは同梱されておらず、AppにCallKitとPushToTalkへの動的リンクはなかった。採番、Archive検証、定期判定の回帰29件が合格した。Organizerの一覧表示は未確認。TestFlightへの送信と実機への導入は実施していない。
+
+## iPad試験の共有schemeを分けた後にiOS Build 3441のArchiveを作る
+
+2026-12-05 20:13 JST。共有main `41ae40bb` から通常の `RideIntercom` schemeとReleaseの署名設定でiPhone用のArchiveをXcode標準保存先へ直接作成した。AppとWidgetは1.0.0、Build 3441。次回用はBuild 3442。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 20.13.xcarchive
+```
+
+AppとWidgetの証明書署名、App・Widget・WebRTCの実行ファイルと各dSYMのUUIDを照合した。ArchiveのAPNs署名は開発用。Watchは同梱されておらず、AppにCallKitとPushToTalkへの動的リンクはなかった。Organizerの一覧表示は未確認。書き出し、TestFlightへの送信、実機への導入は実施していない。控えは `.validation/archive-ipad-scheme.Bce0Wg/`。
