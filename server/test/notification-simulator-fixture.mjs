@@ -75,6 +75,7 @@ if (phase === 'prepare-group') {
     const sender = await register('ui-notification-sender', 'local-validation-notification-sender')
     const grant = await call('/api/notifications/grants', 'POST',
         { senderUserID: sender.credential.userID }, receiver.credential.accessToken)
+    const callProofChallenge = randomUUID()
     writeFileSync(fixturePath, JSON.stringify({
         receiver,
         sender: publicPeer(sender),
@@ -82,9 +83,11 @@ if (phase === 'prepare-group') {
         contactID: randomUUID(),
         port: Number(port),
         deviceToken: randomBytes(32).toString('base64'),
+        callProofChallenge,
     }), { mode: 0o600, flag: 'wx' })
     const senderFixture = phase === 'prepare-app-call'
-        ? { local: sender, peer: publicPeer(receiver), contactID: randomUUID(), port: Number(port), callSending: grant }
+        ? { local: sender, peer: publicPeer(receiver), contactID: randomUUID(), port: Number(port),
+            callSending: grant, callProofChallenge }
         : { accessToken: sender.credential.accessToken }
     writeFileSync(join(directory, 'sender.local.json'), JSON.stringify(senderFixture), { mode: 0o600, flag: 'wx' })
     console.log('Local Worker authorized two trial accounts and a notification grant.')

@@ -207,6 +207,12 @@ def run_test(runner: Runner, device: str, destination: str, port: str, work: Pat
         same = has_first and has_second and uuid.UUID(first.read_text()) == uuid.UUID(second.read_text())
         runner.record('same-direct-call', [], 'passed' if same else 'failed', int(not same), begin,
                       f'Sender entered: {has_first}. Receiver entered: {has_second}.')
+        proof_marker = 'notification-direct-call-proof'
+        first_proof, second_proof = first.parent / proof_marker, second.parent / proof_marker
+        same_credential = (same and first_proof.is_file() and second_proof.is_file()
+                           and first_proof.stat().st_size == 32 and first_proof.read_bytes() == second_proof.read_bytes())
+        runner.record('same-direct-credential', [], 'passed' if same_credential else 'failed',
+                      int(not same_credential), begin, 'Only the result of the credential comparison is retained.')
         sender_input = json.loads((work / 'sender.local.json').read_text())
         secret_values += (sender_input['local']['rawKey'], sender_input['local']['credential']['accessToken'],
                           bootstrap['receiver']['rawKey'], bootstrap['grant']['capability'])

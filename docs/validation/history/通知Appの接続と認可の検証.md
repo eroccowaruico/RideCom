@@ -202,3 +202,13 @@ Build 3539の発信・「接続」試験と、Build 3540のバナーから開く
 個別通話IDの照合は、両端の開始要求が同じ相手の通話を選んだことを示す。同時参加と双方向の再生、本番SFUへの入室、実APNsの配達と実機のロック中の動作は[残る受入](../未確認事項.md#通常通知の受入)で確認する。
 
 Build 3541はXcode標準の日付ディレクトリにiOS Archiveを直接作成した。AppとWidgetの署名、3つのdSYMのUUID、製品用Worker URLを照合した。Watch Appの同梱と、CallKit・PushToTalkのリンクは0件。Simulator用の通知発信フラグと通話ID記録はReleaseに含まれない。次回用Buildは3542。
+
+## 通知から選んだ個別通話の接続資格を両端で照合する
+
+2026-12-06。専用iPhone Simulator 2台とローカルWorkerを使った。送信側のStandardで保存済みの相手を選び、Workerの受付が1件であることを確認した。受信側は終了中に合成通知を受け、「接続」で個別通話を開いた。両端が接続処理に渡した個別通話IDは一致した。
+
+両端はその実行に限る共通の値を使い、個別通話の接続資格からHMACを計算した。照合結果は一致。資格そのものとHMACは試験ログに残さず、専用Simulatorとともに回収した。送信・受信のUI試験、通知の登録・照会、入力一致、音声設定の復元も合格した。控えは `.validation/notification-response-rik1nclm/`。
+
+この試験の接続先は接続要求を記録する試験用セッション。次は同じ送信と「接続」の操作をローカルWebRTCに通し、同じ通話での相互認証と双方向の実出力を確かめる。[試験手順](../../development/自動検証.md#通常通知から終了中のridecomを開く)
+
+iOS Release Build 3562をXcode標準の日付ディレクトリに直接Archiveした。AppとWidgetの署名、3つのdSYMのUUID、本番通話先を照合した。資格の照合処理とWatch Appは含まれない。次回用Buildは3563。

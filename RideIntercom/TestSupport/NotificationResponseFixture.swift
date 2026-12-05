@@ -1,4 +1,5 @@
 #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+import CryptoKit
 import Foundation
 import RTC
 
@@ -53,6 +54,7 @@ enum NotificationResponseFixture {
         let contactID: UUID
         let port: UInt16
         let deviceToken: Data
+        let callProofChallenge: UUID?
     }
 
     private nonisolated struct Bootstrap: Decodable, Sendable {
@@ -66,6 +68,7 @@ enum NotificationResponseFixture {
         var groupID: UUID?
         var groupSending: CallNotificationGrant?
         var groupReceiving: CallNotificationGrant?
+        var callProofChallenge: UUID?
     }
 
     private nonisolated static func bootstrap() throws -> Bootstrap {
@@ -91,13 +94,26 @@ enum NotificationResponseFixture {
         }
         let input = try JSONDecoder().decode(NotificationBootstrap.self, from: Data(contentsOf: file))
         return Bootstrap(local: input.receiver, peer: input.sender, contactID: input.contactID,
-                         port: input.port, notificationGrant: input.grant, notificationToken: input.deviceToken)
+                         port: input.port, notificationGrant: input.grant, notificationToken: input.deviceToken,
+                         callProofChallenge: input.callProofChallenge)
     }
 
     nonisolated static func loopbackPort() throws -> UInt16 {
         let port = try bootstrap().port
         guard port > 0, port != 9 else { throw URLError(.unsupportedURL) }
         return port
+    }
+
+    static func recordDirectCall(_ group: IntercomGroup) {
+        guard isRequested, group.kind == .direct, let secret = group.accessSecret, !secret.isEmpty,
+              let challenge = (try? bootstrap())?.callProofChallenge else { return }
+        let key = SymmetricKey(data: Data(secret.utf8))
+        let message = Data("notification-direct-call-v1:\(challenge.uuidString):\(group.id.uuidString)".utf8)
+        let proof = HMAC<SHA256>.authenticationCode(for: message, using: key)
+        let marker = URL.documentsDirectory.appending(path: "notification-direct-call-id")
+        try? Data(group.id.uuidString.utf8).write(to: marker, options: .atomic)
+        let proofFile = URL.documentsDirectory.appending(path: "notification-direct-call-proof")
+        try? Data(proof).write(to: proofFile, options: CallStorageProtection.writingOptions)
     }
 
     static func prepare(defaults: UserDefaults, directory: URL) {
@@ -233,9 +249,7 @@ final class NotificationResponseCallSession: CallSession {
     var processReceivedAudio: (@Sendable (RTC.ReceivedAudioPacket) -> AudioPacketReception)?
 
     func connect(group: IntercomGroup) {
-        guard NotificationResponseFixture.isRequested, group.kind == .direct else { return }
-        let marker = URL.documentsDirectory.appending(path: "notification-direct-call-id")
-        try? Data(group.id.uuidString.utf8).write(to: marker, options: .atomic)
+        NotificationResponseFixture.recordDirectCall(group)
     }
     func startMedia() {}
     func stopMedia() {}
