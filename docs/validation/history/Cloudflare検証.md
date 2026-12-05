@@ -1106,3 +1106,11 @@ iPhoneでは端末の既存Appとランナーだけを使う試験定義で資�
 Macの隔離回帰14件が合格した。公開失敗の後、発行し直さずに同じ招待を公開できた。既存ファイルの上書き防止と拡張ACLの拒否も確認した。実試験の準備後にMacを再起動し、本番の資格付き照会で `authorized` を確認した。[Macで試験グループを用意する手順](../../development/自動検証.md#macで本番試験用のグループと招待を作る)
 
 iPhoneのアプリや設定は変更していない。本番での招待受領、入室、双方向再生と通知は未確認。控えは `.validation/mac-live-trial-invite.aXRlAh/`。
+
+### Mac単独で試験グループへのミュート開始と切断を確かめる
+
+2026-12-05。共有main `fd711c5d` の参加処理を含む署名済みMac Debug Build 3429で、本番資格から試験用の署名付き招待を新しく作った。Appを起動してから1.02秒で `ridecom.productionTrial.startedMuted`、91.03秒で `ridecom.productionTrial.ended` を観測した。Macを本番の資格確認モードへ戻し、照会が `authorized` になることを確認した。
+
+隔離回帰10件と署名付きMac Debugのビルドは成功。未発行・期限切れの試験グループを拒み、発行済みの試験グループではミュートして通話を開始することを確認した。試験用の経路と直前の通話先を通常設定へ保存する処理は通らない。[Mac側の参加手順](../../development/自動検証.md#macで本番の試験グループにミュートで参加する)
+
+iPhoneの既存Build 3374とランナーを読み取った。ランナーの試験定義を同じUUIDに揃えた。相手を参加させた試験、WebRTCの入室受付、双方向音声、通知到達は未確認。控えは `.validation/mac-muted-production-smoke.7vkWlL/`。
