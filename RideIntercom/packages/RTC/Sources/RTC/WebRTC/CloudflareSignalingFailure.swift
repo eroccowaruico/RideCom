@@ -1,6 +1,15 @@
 import Foundation
 
 extension CloudflareRealtimeSignalingClient {
+    public enum SessionCreateFailureReason: String, Decodable, Sendable {
+        case authorizationRejected = "authorization_rejected"
+        case resourceUnavailable = "resource_unavailable"
+        case httpError = "http_error"
+        case timeout
+        case noResponse = "no_response"
+        case unexpectedResponse = "unexpected_response"
+    }
+
     enum JoinFailureStage: String, Decodable {
         case createSession = "create_session"
         case persistMember = "persist_member"
@@ -11,7 +20,7 @@ extension CloudflareRealtimeSignalingClient {
     enum Failure: Error, LocalizedError {
         case invalidConfiguration, invalidResponse, accountInUse, deviceCredentialRejected
         case peerSnapshotChanged, servicePaused, rateLimited(retryAfter: Int), http(Int)
-        case joinRejected(JoinFailureStage)
+        case joinRejected(JoinFailureStage, cause: SessionCreateFailureReason?)
 
         init(httpStatus: Int) {
             self = httpStatus == 401 ? .deviceCredentialRejected : .http(httpStatus)
@@ -49,7 +58,8 @@ extension CloudflareRealtimeSignalingClient {
             case .deviceCredentialRejected: "Device credential rejected"
             case .rateLimited: "Cloudflare Worker rejected request (HTTP 429)"
             case .http(let code): "Cloudflare Worker rejected request (HTTP \(code))"
-            case .joinRejected(let stage): "HTTP 502 · \(stage.rawValue)"
+            case .joinRejected(let stage, let cause):
+                "HTTP 502 · \(stage.rawValue)" + (cause.map { " · \($0.rawValue)" } ?? "")
             }
         }
     }

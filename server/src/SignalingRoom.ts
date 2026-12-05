@@ -1,5 +1,5 @@
 import { TurnCredentials, stun } from './TurnCredentials'
-import { type Env, type Member, dataDescription, isRecord, json, limit, readJSON, sfu, sfuConfigured } from './types'
+import { type Env, type Member, SfuFailure, dataDescription, isRecord, json, limit, readJSON, sfu, sfuConfigured } from './types'
 interface RequestedChannel {
     location: 'local' | 'remote'
     dataChannelName: string
@@ -172,7 +172,7 @@ export class SignalingRoom implements DurableObject {
             let stage = 'create_session'
             try {
                 const created = await sfu(this.env, '/sessions/new')
-                if (typeof created.sessionId !== 'string') throw new Error('upstream')
+                if (typeof created.sessionId !== 'string' || !created.sessionId) throw new SfuFailure('unexpected_response')
                 member = { id: b.participantId, owner, sessionId: created.sessionId,
                     sfuAppID: this.env.CLOUDFLARE_SFU_APP_ID, expiresAt, channels: [], subscriptions: [] }
                 // Persist before publishing; a lost upstream response must still be cleaned up.
@@ -191,11 +191,12 @@ export class SignalingRoom implements DurableObject {
                 await this.state.storage.put(`member:${member.sessionId}`, member)
                 return json({ ...this.lease(member), sessionDescription: result.sessionDescription,
                     channels: [{ id: result.dataChannel.id, isPublisher: false, delivery: 'reliable' }] })
-            } catch {
+            } catch (error) {
                 if (member) { member.expiresAt = 0; await this.state.storage.put(`member:${member.sessionId}`, member); await this.state.storage.setAlarm(Date.now() + 1000) }
                 // A created session keeps its slot until cleanup confirms its media is gone.
                 if (!member) await this.usage('release', { id: leaseID })
-                return json({ error: 'SFU operation failed', stage }, 502)
+                const cause = stage === 'create_session' && error instanceof SfuFailure ? error.reason : undefined
+                return json({ error: 'SFU operation failed', stage, cause }, 502)
             }
         }
         const match = url.pathname.match(/\/sessions\/([^/]+)(?:\/(\w+))?$/)

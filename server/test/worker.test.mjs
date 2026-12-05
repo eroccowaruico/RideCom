@@ -500,8 +500,29 @@ test('kill switch fails closed and upstream failure does not publish a participa
     try {
         const response = await join('failed', 'e'.repeat(64));
         assert.equal(response.status, 502);
-        assert.deepEqual(await response.json(), { error: 'SFU operation failed', stage: 'create_session' });
+        assert.deepEqual(await response.json(), { error: 'SFU operation failed', stage: 'create_session', cause: 'http_error' });
     } finally { provider.upstreamFails = false; }
+});
+
+test('join distinguishes the SFU session response from an elapsed response deadline', async () => {
+    const instance = await makeRuntime();
+    const failures = [
+        [() => Response.json({ error: 'provider-only detail' }, { status: 401 }), 'authorization_rejected'],
+        [() => Response.json({}, { status: 404 }), 'resource_unavailable'],
+        [() => Response.json({}, { status: 201 }), 'unexpected_response'],
+        [async () => {
+            await new Promise(resolve => setTimeout(resolve, 8250));
+            return Response.json({ sessionId: 'session-after-deadline' }, { status: 201 });
+        }, 'timeout']
+    ];
+    try {
+        for (const [index, [reply, cause]] of failures.entries()) {
+            provider.onCreateSession = reply;
+            const response = await join(`creation-failure-${index}`, String(index).repeat(64), instance);
+            assert.equal(response.status, 502);
+            assert.deepEqual(await response.json(), { error: 'SFU operation failed', stage: 'create_session', cause });
+        }
+    } finally { delete provider.onCreateSession; await instance.dispose(); }
 });
 
 test('room capacity and duplicate membership are enforced', async () => {

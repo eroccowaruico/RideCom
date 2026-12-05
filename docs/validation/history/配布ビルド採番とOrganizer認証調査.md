@@ -923,3 +923,13 @@ AppとWidgetの署名、App・Widget・WebRTCの実行ファイルと各dSYMのU
 ```
 
 AppとWidgetの署名、両方が1.0.0のBuild 3492であることを確認した。App・Widget・WebRTCのdSYMは実行ファイルと一致した。同梱Watch Appは0件。確認対象のバイナリにCallKitとPushToTalkのリンクはなかった。次回用Buildは3493。Organizerの画面確認とTestFlightへの送信は行っていない。控えは `.validation/rtc-join-stage-archive.pqIRu8/`。
+
+## SFUセッション作成の失敗分類を含むiOS Build 3497を作る
+
+2026-12-06。共有の `RideIntercom` スキームで、署名済みiOS Release ArchiveをXcode標準の保存先へ直接作成した。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 2.25.xcarchive
+```
+
+AppとWidgetは1.0.0のBuild 3497で、どちらも署名を検証した。App・Widget・WebRTCのdSYMは実行ファイルのUUIDと一致した。Watchは同梱していない。確認した3バイナリにCallKitとPushToTalkのリンクはなかった。Organizerの画面確認とTestFlightへの送信は行っていない。次回用Buildは3498。控えは `.validation/sfu-create-archive.2cc288/`。

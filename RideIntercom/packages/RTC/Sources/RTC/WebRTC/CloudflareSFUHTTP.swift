@@ -39,6 +39,7 @@ extension CloudflareRealtimeSignalingClient {
 
     private struct Rejection: Decodable { let code: String }
     private struct JoinRejection: Decodable { let stage: JoinFailureStage }
+    private struct SessionCreateRejection: Decodable { let cause: SessionCreateFailureReason }
 
     func receiveMessage(from socket: URLSessionWebSocketTask) async throws -> URLSessionWebSocketTask.Message {
         do { return try await socket.receive() } catch {
@@ -138,7 +139,10 @@ extension CloudflareRealtimeSignalingClient {
         guard body.count <= 32768 else { return .init(httpStatus: response.statusCode) }
         if response.statusCode == 502, path?.hasSuffix("/join") == true,
            let rejection = try? JSONDecoder().decode(JoinRejection.self, from: body) {
-            return .joinRejected(rejection.stage)
+            let cause = rejection.stage == .createSession
+                ? (try? JSONDecoder().decode(SessionCreateRejection.self, from: body))?.cause
+                : nil
+            return .joinRejected(rejection.stage, cause: cause)
         }
         let code = (try? JSONDecoder().decode(Rejection.self, from: body))?.code
         switch (response.statusCode, code) {

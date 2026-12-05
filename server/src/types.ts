@@ -77,17 +77,33 @@ export function dataDescription(value: unknown, type: 'offer' | 'answer'): value
 export function sfuConfigured(env: Env): boolean {
     return Boolean(env.CLOUDFLARE_SFU_APP_ID && env.CLOUDFLARE_SFU_APP_SECRET)
 }
+export class SfuFailure extends Error {
+    constructor(readonly reason: 'authorization_rejected' | 'resource_unavailable' | 'http_error'
+        | 'timeout' | 'no_response' | 'unexpected_response', message = 'upstream') {
+        super(message)
+    }
+}
+
 export async function sfu(env: Env, path: string, body?: unknown, method = 'POST'): Promise<Record<string, unknown>> {
     if (!sfuConfigured(env)) throw new Error('sfu-configuration')
-    const response = await fetch(`https://rtc.live.cloudflare.com/v1/apps/${encodeURIComponent(env.CLOUDFLARE_SFU_APP_ID)}${path}`, {
-        method, headers: { Authorization: `Bearer ${env.CLOUDFLARE_SFU_APP_SECRET}`, 'Content-Type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(8000)
+    const signal = AbortSignal.timeout(8000)
+    let response: Response
+    try {
+        response = await fetch(`https://rtc.live.cloudflare.com/v1/apps/${encodeURIComponent(env.CLOUDFLARE_SFU_APP_ID)}${path}`, {
+            method, headers: { Authorization: `Bearer ${env.CLOUDFLARE_SFU_APP_SECRET}`, 'Content-Type': 'application/json' },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal
+        })
+    } catch {
+        throw new SfuFailure(signal.aborted ? 'timeout' : 'no_response')
+    }
+    if (response.status === 404 || response.status === 410) throw new SfuFailure('resource_unavailable', 'session-gone')
+    if (response.status === 401 || response.status === 403) throw new SfuFailure('authorization_rejected')
+    if (!response.ok) throw new SfuFailure('http_error')
+    const data: unknown = await response.json().catch(() => {
+        throw new SfuFailure('unexpected_response')
     })
-    if (response.status === 404 || response.status === 410) throw new Error('session-gone')
-    if (!response.ok) throw new Error('upstream')
-    const data: unknown = await response.json()
-    if (!isRecord(data) || data.errorCode) throw new Error('upstream')
+    if (!isRecord(data) || data.errorCode) throw new SfuFailure('unexpected_response')
     if (data.tracks != null && (!Array.isArray(data.tracks)
-        || !data.tracks.every((track: unknown) => isRecord(track) && !track.errorCode))) throw new Error('upstream')
+        || !data.tracks.every((track: unknown) => isRecord(track) && !track.errorCode))) throw new SfuFailure('unexpected_response')
     return data
 }

@@ -96,6 +96,13 @@ enum MacProductionTrialCall {
         guard reference.groupID != nil, model.currentCallReference == reference else { return nil }
         if model.availableCallRoutes.contains(.webRTC) { return "transportConnected" }
         guard case .retrying(let reason, _) = model.internetTransportFailure else { return nil }
+        let sessionCreatePrefix = "Call join · HTTP 502 · create_session · "
+        if reason.hasPrefix(sessionCreatePrefix),
+           let cause = CloudflareRealtimeSignalingClient.SessionCreateFailureReason(
+               rawValue: String(reason.dropFirst(sessionCreatePrefix.count))
+           ) {
+            return "join502.createSession.\(cause.rawValue)"
+        }
         switch reason {
         case "Call join · HTTP 502 · create_session": return "join502.createSession"
         case "Call join · HTTP 502 · persist_member": return "join502.persistMember"

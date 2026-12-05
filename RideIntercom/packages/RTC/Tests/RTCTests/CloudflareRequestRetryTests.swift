@@ -74,6 +74,16 @@ struct CloudflareRequestRetryTests {
         #expect(LostConnectionProtocol.requests.count == 1)
     }
 
+    @Test(arguments: ["timeout", "authorization_rejected", "provider-only detail"])
+    func createSessionRejectsUnrecognizedCauseWithoutLosingItsStage(cause: String) async {
+        LostConnectionProtocol.configure(failures: 0, status: 502,
+            body: "{\"stage\":\"create_session\",\"cause\":\"\(cause)\"}")
+        do { _ = try await fetch(retry: false); Issue.record("Expected join failure") } catch {
+            let suffix = cause == "provider-only detail" ? "" : " · \(cause)"
+            #expect(error.localizedDescription == "HTTP 502 · create_session" + suffix)
+        }
+    }
+
     @Test func persistentConnectionLossStopsAfterThreeAttempts() async {
         LostConnectionProtocol.configure(failures: 100)
         do { _ = try await fetch(); Issue.record("Expected connection loss") } catch {

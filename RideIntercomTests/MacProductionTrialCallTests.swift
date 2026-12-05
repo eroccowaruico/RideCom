@@ -46,6 +46,9 @@ struct MacProductionTrialCallTests {
         #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == nil)
         let expected = [
             "Call join · HTTP 502 · create_session": "join502.createSession",
+            "Call join · HTTP 502 · create_session · authorization_rejected":
+                "join502.createSession.authorization_rejected",
+            "Call join · HTTP 502 · create_session · timeout": "join502.createSession.timeout",
             "Call join · HTTP 502 · persist_member": "join502.persistMember",
             "Call join · HTTP 502 · establish_data_channel": "join502.establishDataChannel",
             "Call join · HTTP 502 · persist_channels": "join502.persistChannels",
@@ -57,6 +60,8 @@ struct MacProductionTrialCallTests {
             #expect(MacProductionTrialCall.networkResult(in: model, for: idle) == nil)
         }
         model.internetTransportFailure = .retrying("Call join · HTTP 502 · response-detail")
+        #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == nil)
+        model.internetTransportFailure = .retrying("Call join · HTTP 502 · create_session · response-detail")
         #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == nil)
         model.callNetworkObservations.routeAvailability = .init(routes: [.webRTC], changedAt: [:])
         #expect(MacProductionTrialCall.networkResult(in: model, for: trial) == "transportConnected")

@@ -227,6 +227,17 @@ Appleとのコード交換・取消の契約は[Token validation](https://develo
 
 入室で利用枠を予約した後、SFUセッションの作成からチャンネル保存までに例外が出た場合は、従来の502応答に固定の `stage` を付ける。値はセッション作成の `create_session`、参加者の保存と期限設定の `persist_member`、DataChannel確立の `establish_data_channel`、チャンネル保存の `persist_channels`。要求URL、識別子、資格、SDP、例外本文は含めない。セッション作成前の失敗では利用枠を解放する。作成後は回収まで利用枠を保持する。これらの処理で例外が出た場合は、共通の502応答を返す。
 
+SFUセッションの作成で失敗したときの `cause` は次の固定値に限る。ほかの工程や分類できない失敗では従来の応答を使う。資格、SFUの応答本文、例外本文は返さない。
+
+| `cause` | SFUへの要求結果 |
+| --- | --- |
+| `authorization_rejected` | HTTP 401または403 |
+| `resource_unavailable` | HTTP 404または410 |
+| `http_error` | その他の非成功HTTP応答 |
+| `timeout` | 期限までにHTTP応答を得られなかった |
+| `no_response` | 期限超過以外の理由でHTTP応答を得られなかった |
+| `unexpected_response` | 成功HTTP応答の内容からセッションを確認できなかった |
+
 公開招待URLは維持。中継用wire contractは変更し、全参加者のアプリをこの通信形式に対応するバージョンへ更新する。これはWebRTC SFU用のWorker APIであり、旧 `/api/sessions`・部屋全体のoffer/ICE中継は廃止する。
 
 ### 通話APIの頻度制限

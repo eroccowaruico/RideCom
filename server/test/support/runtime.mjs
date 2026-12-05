@@ -251,7 +251,10 @@ export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys 
             ] }, { status: 201 });
             if (url.pathname.endsWith('/revoke') && provider.onRevoke) await provider.onRevoke();
             if (url.pathname.endsWith('/revoke')) return provider.revokeFails ? Response.json({}, { status: 503 }) : new Response(null, { status: 204 });
-            if (url.pathname.endsWith('/sessions/new')) return Response.json({ sessionId: `sfu-${++provider.serial}` }, { status: 201 });
+            if (url.pathname.endsWith('/sessions/new')) {
+                if (provider.onCreateSession) return provider.onCreateSession();
+                return Response.json({ sessionId: `sfu-${++provider.serial}` }, { status: 201 });
+            }
             if (url.pathname.endsWith('/datachannels/establish')) {
                 if (provider.onEstablish) await provider.onEstablish();
                 if (provider.establishFails || rejectEstablishment?.(body)) {
