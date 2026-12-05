@@ -933,3 +933,15 @@ AppとWidgetの署名、両方が1.0.0のBuild 3492であることを確認し�
 ```
 
 AppとWidgetは1.0.0のBuild 3497で、どちらも署名を検証した。App・Widget・WebRTCのdSYMは実行ファイルのUUIDと一致した。Watchは同梱していない。確認した3バイナリにCallKitとPushToTalkのリンクはなかった。Organizerの画面確認とTestFlightへの送信は行っていない。次回用Buildは3498。控えは `.validation/sfu-create-archive.2cc288/`。
+
+## 通常換算2,930コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-06 02:41 JST。通常換算2,930コミットに到達した `f991db0a` はBuild 3499、第一親3,462コミットだった。バックログ@3025の完了を共有した `7ba54bb3` から、Xcode標準の共有 `RideIntercom` スキームとRelease設定でiPhone用Archiveを標準保存先に直接作成した。AppとWidgetは1.0.0 Build 3499。次回用Buildは3500。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 2.41.xcarchive
+```
+
+AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYM、本番Workerの接続先、開発用APNsの署名資格を照合した。Watchの同梱とCallKit・PushToTalkの動的リンクはなかった。Organizerの一覧表示は未確認。TestFlightへの送信は行っていない。証跡は `.validation/archive-periodic-2930.FkKbJk/`。
+
+定期判定の15件とArchive登録の8件が合格した。採番の回帰は9件中7件が合格した。残る2件の専用スキームと試験は前回のバックログ点検時から変更がなく、標準スキームの今回の署名成果物と次回用採番は実測で確認した。[専用スキームの採番課題](../../backlog/未実装課題.md#専用xcodeスキームの採番と検査を揃える)
