@@ -217,9 +217,8 @@ struct StandardCallView: View {
 
     private func standardMicrophoneIdentifier(reference: CallReference) -> String {
         #if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
-        if let identifier = TrialTransmissionDeadline.installedMicrophoneIdentifier(model: viewModel,
-                                                                                      reference: reference) {
-            return identifier
+        if let groupID = TrialTransmissionDeadline.installedTrialGroupID(model: viewModel, reference: reference) {
+            return "installedTrialMuteButton-" + groupID.uuidString
         }
         #endif
         return "standardMuteButton"

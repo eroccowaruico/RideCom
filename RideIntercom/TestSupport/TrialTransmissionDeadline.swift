@@ -19,13 +19,14 @@ enum TrialTransmissionDeadline {
     private nonisolated static let window = Mutex<Window?>(nil)
     private static var pending: Task<Void, Never>?
     private static let requestedGroup = ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE"]
+    private static let requestedGroupID = requestedGroup.flatMap(UUID.init(uuidString:))
     #if os(macOS)
     private static let macFixtureRole = ProcessInfo.processInfo.environment["AUDIO_E2E_ROLE"]
     private static let isValidationHost =
         Bundle.main.object(forInfoDictionaryKey: "StorageNamespace") as? String == "RideIntercom.Validation.Xcode"
         && ProcessInfo.processInfo.environment["AUDIO_E2E_TIMED_TRIAL"] == "1"
         && (macFixtureRole == "a" || macFixtureRole == "b")
-        && requestedGroup.flatMap(UUID.init(uuidString:)) != nil
+        && requestedGroupID != nil
     #else
     private static let isValidationHost = BackgroundCallValidationObservation.isEnabled
     #endif
@@ -45,9 +46,7 @@ enum TrialTransmissionDeadline {
             pending = nil
             return true
         }
-        guard model.isMuted, let groupID = reference.groupID,
-              let group = model.groups.first(where: { $0.id == groupID }), group.kind == .group,
-              matchesTrial(group: group) else { return false }
+        guard model.isMuted, matchingGroupID(model: model, reference: reference) != nil else { return false }
         #if os(macOS)
         guard let requestedGroup, let origin = model.fixedInternetWorkerOrigin.flatMap(URL.init(string:)),
               origin.scheme == "https", origin.host == "127.0.0.1", origin.port != nil,
@@ -56,7 +55,7 @@ enum TrialTransmissionDeadline {
         let otherRole = macFixtureRole == "a" ? "b" : "a"
         guard model.authenticatedPeerIDs == ["e2e-\(otherRole)-\(requestedGroup.prefix(8))"] else { return false }
         #else
-        if installedSendingRequested, installedMicrophoneIdentifier(model: model, reference: reference) == nil {
+        if installedSendingRequested, !installedSenderIsReady(model: model, reference: reference) {
             return false
         }
         #endif
@@ -79,12 +78,15 @@ enum TrialTransmissionDeadline {
         return true
     }
 
-    private static func matchesTrial(group: IntercomGroup) -> Bool {
+    private static func matchingGroupID(model: IntercomViewModel, reference: CallReference) -> UUID? {
+        guard let groupID = reference.groupID,
+              let group = model.groups.first(where: { $0.id == groupID }), group.kind == .group else { return nil }
         #if targetEnvironment(simulator)
-        if requestedGroup == "1" { return group.name == "Transmit deadline rehearsal" }
+        if requestedGroup == "1", group.name == "Transmit deadline rehearsal" { return groupID }
         #endif
-        return requestedGroup.flatMap(UUID.init(uuidString:)) == group.id
-            && group.name == "RideCom Trial " + group.id.uuidString.prefix(8)
+        guard requestedGroupID == groupID, group.name == "RideCom Trial " + groupID.uuidString.prefix(8)
+        else { return nil }
+        return groupID
     }
 
     static func audioPermission(for reference: CallReference) -> (@Sendable () -> Bool)? {
@@ -98,19 +100,20 @@ enum TrialTransmissionDeadline {
     }
 
     #if os(iOS)
-    static func installedMicrophoneIdentifier(model: IntercomViewModel, reference: CallReference) -> String? {
-        guard isEnabled, installedSendingRequested,
-              let groupID = reference.groupID, requestedGroup.flatMap(UUID.init(uuidString:)) == groupID,
-              model.matchesCurrentCall(reference), model.isCallMediaStarted, model.isAudioReady,
-              model.authenticatedPeerIDs.count == 1,
-              let group = model.groups.first(where: { $0.id == groupID }), group.kind == .group,
-              matchesTrial(group: group) else { return nil }
-        return "installedTrialMuteButton-" + groupID.uuidString
+    private static func installedSenderIsReady(model: IntercomViewModel, reference: CallReference) -> Bool {
+        requestedGroupID != nil && requestedGroupID == reference.groupID && model.matchesCurrentCall(reference)
+            && model.isCallMediaStarted && model.isAudioReady && model.authenticatedPeerIDs.count == 1
+    }
+
+    static func installedTrialGroupID(model: IntercomViewModel, reference: CallReference) -> UUID? {
+        guard isEnabled, installedSendingRequested, installedSenderIsReady(model: model, reference: reference)
+        else { return nil }
+        return matchingGroupID(model: model, reference: reference)
     }
     #endif
 
     #if targetEnvironment(simulator)
-    static let usesSyntheticInput = isEnabled && requestedGroup.flatMap(UUID.init(uuidString:)) != nil
+    static let usesSyntheticInput = isEnabled && requestedGroupID != nil
         && ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_SYNTHETIC_INPUT"] == "1"
 
     private static let loopbackPort: UInt16? = {
