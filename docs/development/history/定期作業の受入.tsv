@@ -258,3 +258,4 @@ Archive	2960	完了	docs/validation/history/配布ビルド採番とOrganizer認
 Xcode	3125	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3125ビルドで独立起動の試験ファイルとXcodeの所属を照合する
 コード整理	3120	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3120ビルドのコード全体の整理を受け入れる
 重要度	3130	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3130ビルドで本番SFUの接続復旧を優先する
+Archive	2970	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,970コミットの区切りで署名付きiOS Archiveを作る
