@@ -1,17 +1,27 @@
 import AVFAudio
 import AudioCore
+import CallControl
 import Foundation
 import Logging
 import SessionManager
+#if DEBUG && RIDEINTERCOM_VALIDATION
+import Synchronization
+#endif
 
 extension IntercomViewModel {
     func bindAudioEvents(finiteRecordingDuration: TimeInterval? = nil) {
         audioGeneration = UUID()
         let generation = audioGeneration
         inputFrameDelivery?.finish()
+        let permitsSource: (@Sendable () -> Bool)?
+        #if DEBUG && RIDEINTERCOM_VALIDATION
+        permitsSource = finiteRecordingDuration == nil ? validationAudioInputPermission() : nil
+        #else
+        permitsSource = nil
+        #endif
         let delivery = AudioFrameDelivery(
             initiallyActive: false, coalescesObservations: finiteRecordingDuration == nil,
-            finiteRecordingDuration: finiteRecordingDuration
+            finiteRecordingDuration: finiteRecordingDuration, permitsSource: permitsSource
         ) { [weak self] frame in
             guard let self, self.audioGeneration == generation else { return }
             self.handleMicrophoneFrame(frame)
@@ -186,6 +196,48 @@ extension IntercomViewModel {
         return true
     }
 }
+
+#if DEBUG && RIDEINTERCOM_VALIDATION
+nonisolated final class ValidationTrialInput: Sendable {
+    let reference: CallReference
+    private let deadline: ContinuousClock.Instant
+    private let now: @Sendable () -> ContinuousClock.Instant
+    private let cancelled = Atomic(false)
+
+    init(reference: CallReference, deadline: ContinuousClock.Instant,
+         now: @escaping @Sendable () -> ContinuousClock.Instant) {
+        self.reference = reference
+        self.deadline = deadline
+        self.now = now
+    }
+
+    func permitsAudio() -> Bool { !cancelled.load(ordering: .acquiring) && now() < deadline }
+    func cancel() { cancelled.store(true, ordering: .releasing) }
+}
+
+extension IntercomViewModel {
+    func armValidationTrialInput(
+        for reference: CallReference, until deadline: ContinuousClock.Instant,
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
+    ) -> Bool {
+        let start = now()
+        guard audioPipeline.validationTrialInput == nil, !internetSettingsStore.permitsServiceAccess,
+              reference.groupID != nil, matchesCurrentCall(reference), isAudioReady, isCallMediaStarted,
+              deadline > start, deadline <= start + .seconds(20) else { return false }
+
+        audioPipeline.validationTrialInput = .init(reference: reference, deadline: deadline, now: now)
+        bindAudioEvents()
+        inputFrameDelivery?.activate()
+        return true
+    }
+
+    private func validationAudioInputPermission() -> (@Sendable () -> Bool)? {
+        guard let trial = audioPipeline.validationTrialInput else { return nil }
+        let matchesTrial = currentCallReference == trial.reference
+        return { matchesTrial && trial.permitsAudio() }
+    }
+}
+#endif
 
 private extension SessionManager.AudioSessionOperationResult {
     var isContinuable: Bool {

@@ -303,7 +303,7 @@ extension IntercomViewModel {
         callAccessState = CallAccessState()
         lastCallAccessSaveAttempt = nil
         let disconnectingGroupID = activeGroupID
-        connectionGeneration = UUID()
+        advanceConnectionGeneration()
         callSession.onEvent = nil
         cancelAudioCheck()
         stopAudioPipeline()
@@ -325,8 +325,15 @@ extension IntercomViewModel {
         reconcileAutomaticInternetEnrollment()
     }
 
-    func bindConnectionEvents() {
+    func advanceConnectionGeneration() {
+        #if DEBUG && RIDEINTERCOM_VALIDATION
+        audioPipeline.validationTrialInput?.cancel()
+        #endif
         connectionGeneration = UUID()
+    }
+
+    func bindConnectionEvents() {
+        advanceConnectionGeneration()
         let generation = connectionGeneration
         callSession.processReceivedAudio = { [pipeline = audioPipeline] received in
             do {

@@ -29,6 +29,9 @@ final class AppAudioPipeline {
 
     private let makeEngine: () -> AVAudioEngine
     let usesHardwareClock: Bool
+    #if DEBUG && RIDEINTERCOM_VALIDATION
+    var validationTrialInput: ValidationTrialInput?
+    #endif
     private nonisolated let requestsOutputFrames = Atomic<Bool>(false)
     var rendersToHardware: Bool { usesHardwareClock && hardwareOutputEnabled }
     private var generation = UUID()

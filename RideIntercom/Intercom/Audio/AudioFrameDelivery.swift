@@ -10,15 +10,16 @@ final class AudioFrameDelivery {
     private nonisolated let continuation: AsyncStream<(PCMFrame, ContinuousClock.Instant)>.Continuation
     private let task: Task<Void, Never>
     private nonisolated let metrics: AudioDeliveryMetrics
-    nonisolated var isActive: Bool { metrics.state.load(ordering: .acquiring) == 1 }
+    nonisolated var isActive: Bool { metrics.isActive }
     nonisolated var droppedFrameCount: Int { metrics.dropped.load(ordering: .relaxed) }
 
     init(initiallyActive: Bool = true, coalescesObservations: Bool = false,
-         finiteRecordingDuration: TimeInterval? = nil, receive: @escaping @MainActor (PCMFrame) -> Void) {
+         finiteRecordingDuration: TimeInterval? = nil, permitsSource: (@Sendable () -> Bool)? = nil,
+         receive: @escaping @MainActor (PCMFrame) -> Void) {
         precondition(finiteRecordingDuration.map { $0.isFinite && $0 > 0 && $0 <= 6 } ?? true)
         precondition(finiteRecordingDuration == nil || !coalescesObservations)
         metrics = AudioDeliveryMetrics(initiallyActive: initiallyActive, coalescesObservations: coalescesObservations,
-                                       finiteRecordingDuration: finiteRecordingDuration)
+                                       finiteRecordingDuration: finiteRecordingDuration, permitsSource: permitsSource)
         // The finite producer's sample budget, not the stream default, bounds retained audio
         // to the recording or playback budget.
         let policy: AsyncStream<(PCMFrame, ContinuousClock.Instant)>.Continuation.BufferingPolicy =
@@ -29,7 +30,7 @@ final class AudioFrameDelivery {
         let metrics = metrics
         task = Task {
             for await (frame, queuedAt) in stream.stream {
-                guard !Task.isCancelled, metrics.state.load(ordering: .acquiring) == 1 else { return }
+                guard !Task.isCancelled, metrics.isActive else { return }
                 if metrics.isFiniteRecording || coalescesObservations
                     || queuedAt.duration(to: .now) < .milliseconds(100) {
                     receive(frame)
@@ -70,12 +71,19 @@ private nonisolated final class AudioDeliveryMetrics: Sendable {
     let nextObservation = Atomic<UInt64>(0)
     let isFiniteRecording: Bool
     private let finite: Mutex<FiniteBudget>
+    private let permitsSource: (@Sendable () -> Bool)?
 
-    init(initiallyActive: Bool, coalescesObservations: Bool, finiteRecordingDuration: TimeInterval?) {
+    var isActive: Bool {
+        state.load(ordering: .acquiring) == 1 && permitsSource?() != false
+    }
+
+    init(initiallyActive: Bool, coalescesObservations: Bool, finiteRecordingDuration: TimeInterval?,
+         permitsSource: (@Sendable () -> Bool)?) {
         state = Atomic(initiallyActive ? 1 : 0)
         self.coalescesObservations = coalescesObservations
         isFiniteRecording = finiteRecordingDuration != nil
         finite = Mutex(FiniteBudget(duration: finiteRecordingDuration ?? 0))
+        self.permitsSource = permitsSource
     }
 
     func yieldFinite(

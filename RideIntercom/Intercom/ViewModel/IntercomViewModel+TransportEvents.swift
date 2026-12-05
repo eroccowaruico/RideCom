@@ -238,7 +238,7 @@ extension IntercomViewModel {
     }
 
     private func finishTransportConnection() {
-        connectionGeneration = UUID()
+        advanceConnectionGeneration()
         automaticInternetEnrollment.startedCall = nil
         callSession.onEvent = nil
         callDisconnectDeadline = nil

@@ -79,7 +79,7 @@ extension IntercomViewModel {
         if accountCallWaitingForEnrollment?.id == id { return true }
         selectedGroup = nil
         groupErrorMessage = nil
-        connectionGeneration = UUID()
+        advanceConnectionGeneration()
         callDisconnectDeadline = callAccessNow().addingTimeInterval(callDisconnectInterval.seconds)
         automaticInternetEnrollment.waitingCall = .init(
             destination: destination, reference: currentCallReference, startsNearby: false,
