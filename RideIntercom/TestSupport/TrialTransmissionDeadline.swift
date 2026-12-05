@@ -1,27 +1,37 @@
-#if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+#if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
 import CallControl
 import Foundation
+import Synchronization
 
 @MainActor
 enum TrialTransmissionDeadline {
+    private struct Window: Sendable {
+        let reference: CallReference
+        let expires: ContinuousClock.Instant
+    }
+
+    private nonisolated static let window = Mutex<Window?>(nil)
     private static var pending: Task<Void, Never>?
+    private static let requestedGroup = ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE"]
+    static let isEnabled = BackgroundCallValidationObservation.isEnabled
+        && ProcessInfo.processInfo.environment["RIDEINTERCOM_LOCAL_TESTING"] == "1"
+        && requestedGroup != nil
 
     static func permitsMuteChange(_ muted: Bool, model: IntercomViewModel, reference: CallReference) -> Bool {
-        let environment = ProcessInfo.processInfo.environment
-        guard BackgroundCallValidationObservation.isEnabled, environment["RIDEINTERCOM_LOCAL_TESTING"] == "1",
-              environment["RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE"] == "1" else { return true }
+        guard isEnabled else { return true }
         if muted {
+            window.withLock { $0 = nil }
             pending?.cancel()
             pending = nil
             return true
         }
         guard model.isMuted, let groupID = reference.groupID,
-              model.groups.contains(where: {
-                  $0.id == groupID && $0.kind == .group && $0.name == "Transmit deadline rehearsal"
-              }) else { return false }
+              let group = model.groups.first(where: { $0.id == groupID }), group.kind == .group,
+              matchesTrial(group: group) else { return false }
 
         let clock = ContinuousClock()
         let expires = clock.now.advanced(by: .seconds(5))
+        window.withLock { $0 = Window(reference: reference, expires: expires) }
         pending?.cancel()
         pending = Task { @MainActor [weak model] in
             do { try await clock.sleep(until: expires) } catch { return }
@@ -29,6 +39,24 @@ enum TrialTransmissionDeadline {
             model.setCallMuted(true, for: reference)
         }
         return true
+    }
+
+    private static func matchesTrial(group: IntercomGroup) -> Bool {
+        #if targetEnvironment(simulator)
+        if requestedGroup == "1" { return group.name == "Transmit deadline rehearsal" }
+        #endif
+        return requestedGroup.flatMap(UUID.init(uuidString:)) == group.id
+            && group.name == "RideCom Trial " + group.id.uuidString.prefix(8)
+    }
+
+    static func audioPermission(for reference: CallReference) -> (@Sendable () -> Bool)? {
+        guard isEnabled else { return nil }
+        return {
+            window.withLock { current in
+                guard let current, current.reference == reference else { return false }
+                return ContinuousClock.now < current.expires
+            }
+        }
     }
 }
 #endif

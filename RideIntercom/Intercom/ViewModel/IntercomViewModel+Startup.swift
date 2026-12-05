@@ -122,6 +122,9 @@ extension IntercomViewModel {
     }
 
     func restoreStartupState(_ startup: Startup) {
+        #if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
+        if TrialTransmissionDeadline.isEnabled { isMuted = true }
+        #endif
         let appSettings = startup.appSettings
         self.menuBarEnabled = appSettings.menuBarEnabled
         self.liveActivityEnabled = appSettings.liveActivityEnabled

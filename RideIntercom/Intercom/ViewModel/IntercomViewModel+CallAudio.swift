@@ -232,6 +232,13 @@ extension IntercomViewModel {
     }
 
     private func validationAudioInputPermission() -> (@Sendable () -> Bool)? {
+        #if os(iOS)
+        if let permitsTimedTrial = TrialTransmissionDeadline.audioPermission(for: currentCallReference) {
+            guard let trial = audioPipeline.validationTrialInput else { return permitsTimedTrial }
+            let matchesTrial = currentCallReference == trial.reference
+            return { matchesTrial && trial.permitsAudio() && permitsTimedTrial() }
+        }
+        #endif
         guard let trial = audioPipeline.validationTrialInput else { return nil }
         let matchesTrial = currentCallReference == trial.reference
         return { matchesTrial && trial.permitsAudio() }
