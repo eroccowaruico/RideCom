@@ -272,6 +272,7 @@ export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys 
                     tracks: body.tracks.map((t, i) => ({ ...t, mid: String(i + (t.location === 'remote' ? 1 : 0)) })) });
             }
             if (url.pathname.endsWith('/renegotiate') || url.pathname.endsWith('/tracks/close')) return Response.json({});
+            if (request.method === 'GET' && provider.onSessionStatus) return provider.onSessionStatus();
             return Response.json({ tracks: [{ mid: '0' }, { mid: '1' }] });
         }
     };

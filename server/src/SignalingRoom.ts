@@ -174,8 +174,8 @@ export class SignalingRoom implements DurableObject {
                 const created = await sfu(this.env, '/sessions/new')
                 if (typeof created.sessionId !== 'string' || !created.sessionId) throw new SfuFailure('unexpected_response')
                 member = { id: b.participantId, owner, sessionId: created.sessionId,
-                    sfuAppID: this.env.CLOUDFLARE_SFU_APP_ID, expiresAt, channels: [], subscriptions: [] }
-                // Persist before publishing; a lost upstream response must still be cleaned up.
+                    sfuAppID: this.env.CLOUDFLARE_SFU_APP_ID, expiresAt, channels: [], subscriptions: [], allocationPending: true }
+                // Persist before establishment; an empty status cannot resolve a lost answer.
                 stage = 'persist_member'
                 await this.state.storage.put(`member:${member.sessionId}`, member)
                 await this.scheduleExpiry()
@@ -188,11 +188,19 @@ export class SignalingRoom implements DurableObject {
                     || !hasChannelID(result.dataChannel)) throw new Error('upstream')
                 stage = 'persist_channels'
                 member.channels = [result.dataChannel.id]
+                member.allocationPending = false
                 await this.state.storage.put(`member:${member.sessionId}`, member)
                 return json({ ...this.lease(member), sessionDescription: result.sessionDescription,
                     channels: [{ id: result.dataChannel.id, isPublisher: false, delivery: 'reliable' }] })
             } catch (error) {
-                if (member) { member.expiresAt = 0; await this.state.storage.put(`member:${member.sessionId}`, member); await this.state.storage.setAlarm(Date.now() + 1000) }
+                if (member) {
+                    const rejected = error instanceof SfuFailure && (error.reason === 'authorization_rejected'
+                        || error.reason === 'resource_unavailable' || error.reason === 'http_error')
+                    if (stage === 'persist_member' || rejected) member.allocationPending = false
+                    member.expiresAt = 0
+                    await this.state.storage.put(`member:${member.sessionId}`, member)
+                    await this.state.storage.setAlarm(Date.now() + 1000)
+                }
                 // A created session keeps its slot until cleanup confirms its media is gone.
                 if (!member) await this.usage('release', { id: leaseID })
                 const cause = stage === 'create_session' && error instanceof SfuFailure ? error.reason : undefined
