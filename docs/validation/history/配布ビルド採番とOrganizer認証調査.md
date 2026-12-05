@@ -944,7 +944,7 @@ AppとWidgetは1.0.0のBuild 3497で、どちらも署名を検証した。App�
 
 AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYM、本番Workerの接続先、開発用APNsの署名資格を照合した。Watchの同梱とCallKit・PushToTalkの動的リンクはなかった。Organizerの一覧表示は未確認。TestFlightへの送信は行っていない。証跡は `.validation/archive-periodic-2930.FkKbJk/`。
 
-定期判定の15件とArchive登録の8件が合格した。採番の回帰は9件中7件が合格した。残る2件の専用スキームと試験は前回のバックログ点検時から変更がなく、標準スキームの今回の署名成果物と次回用採番は実測で確認した。[専用スキームの採番課題](../../backlog/未実装課題.md#専用xcodeスキームの採番と検査を揃える)
+定期判定の15件とArchive登録の8件が合格した。採番の回帰は9件中7件が合格した。残る2件の専用スキームと試験は前回のバックログ点検時から変更がなく、標準スキームの今回の署名成果物と次回用採番は実測で確認した。[専用スキームの修正結果](#iphone音声と通知の試験スキームで採番を復旧する)
 
 共有コミット `2e00d7a4` の記録を読み戻し、標準保存先の成果物と照合した。署名検証を根拠にArchive@2930を完了とする。
 
@@ -957,3 +957,9 @@ AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYM、本番
 ```
 
 AppとWidgetの署名、App・Widget・WebRTCに対応する3件のdSYMと、本番Workerの接続先を照合した。ArchiveのAPNs署名資格は開発用。Watchの同梱とCallKit・PushToTalkの動的リンクは確認されなかった。語頭の増幅候補は一時差分を外してからビルドした。Organizerの一覧表示は未確認。TestFlightへの送信は行っていない。証跡は `.validation/archive-after-isolation-probe.wUgj4F/`。[候補の比較結果](音声同一性と途切れの再現.md#送信分離90の後で弱い音だけを増幅して語頭を比べる)
+
+## iPhone音声と通知の試験スキームで採番を復旧する
+
+2026-12-06。共有main `9f0b17fd` の採番回帰は9件中7件が合格した。iPhone音声と通知の試験を起動するスキームにBuild後の採番がなかった。両方とも近距離の音声試験で使う集約ターゲットを選ぶ。両スキームに `agvtool next-version` の後処理を戻し、ランナーを起動する設定はその前後で一致した。
+
+Xcode標準の `xcodebuild build` で、音声スキームは次回用の共通値を3503から3504、通知スキームは3504から3505へ進めた。どちらもBuild成功。採番の回帰9件、音声ランナー48件、自動検証の回帰63件が合格した。これらのBuildでは実機への導入や試験ランナーの起動は行っていない。控えは `.validation/scheme-numbering-repair.zarEWV/`。[現行の採番手順](../../development/開発環境.md#xcode標準のバージョン管理とarchive)
