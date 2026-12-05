@@ -331,7 +331,9 @@ export class SignalingRoom implements DurableObject {
             // A timed-out allocation can complete after a status read. Keep its
             // cleanup record until the provider confirms the session is gone.
             if (member.allocationPending) throw new Error('pending-allocation')
-        } catch (e) { if (!(e instanceof Error && e.message === 'session-gone')) throw e }
+        } catch (error) {
+            if (!(error instanceof SfuFailure && error.reason === 'resource_unavailable')) throw error
+        }
         if (ice) await this.turn.remove(ice)
         await this.state.storage.delete(`member:${member.sessionId}`)
         await this.usage('release', { id: `${this.state.id}:${member.id}` })
