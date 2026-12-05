@@ -135,9 +135,25 @@ extension GroupDeliveryWorkerTests {
         defer { reopened.viewModel.stopGroupDeliverySync(); reopened.viewModel.disconnect() }
         let receiver = reopened.viewModel
         try await verifyDeliveryAfterRestart(count: count, run: run, first: first, reopened: reopened)
+        try verifySavedGroupCall(first.groupID, receiver: receiver)
         let followUp = try await verifyConflictingInvitation(run: run, receiver: receiver)
         let redelivery = try await redeliverGroup(followUp, run: run, receiver: receiver, initial: first.groups)
         try await verifyAdditionalRecipients(run: run, first: first, redelivery: redelivery)
+    }
+
+    private func verifySavedGroupCall(_ groupID: UUID, receiver: IntercomViewModel) throws {
+        let idle = receiver.currentCallReference
+        try #require(receiver.setCallMuted(true, for: idle))
+        let outcome = receiver.requestCallStart(to: .group(groupID), accountAccessID: idle.accountAccessID,
+                                                allowSwitchingCall: false, allowsMicrophonePrompt: false)
+        guard case .started(let call) = outcome else {
+            Issue.record("Saved group call failed: \(receiver.groupErrorMessage ?? "no group error")")
+            return
+        }
+        #expect(call.groupID == groupID)
+        #expect(receiver.currentCallReference == call)
+        #expect(receiver.isMuted)
+        #expect(receiver.endCall(call))
     }
 
     private func verifyDeliveryAfterRestart(
