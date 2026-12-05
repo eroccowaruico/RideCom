@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import plistlib
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
+from contextlib import ExitStack
 from pathlib import Path
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+if TYPE_CHECKING:
+    from scripts.validate import Runner
 
 
 def xcode_test_result(log: Path, build_dir: Path) -> Path:
@@ -130,6 +138,44 @@ def select_test_run(settings: dict[str, str], scheme: str) -> Path | None:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
     return None
+
+
+def simulator_ui_test_plan(source: Path, prefix: str, environment: Mapping[str, str], stack: ExitStack) -> Path:
+    """Write an owned xctestrun next to the source so Xcode path tokens still resolve."""
+    data = plistlib.loads(source.read_bytes())
+    targets = [target for config in data['TestConfigurations'] for target in config['TestTargets']
+               if target['BlueprintName'] == 'RideIntercomUITests']
+    if len(targets) != 1:
+        raise ValueError('Expected one RideIntercom UI test target in the selected test plan')
+    targets[0].setdefault('EnvironmentVariables', {}).update(environment)
+    plan = source.parent / (prefix + '-' + uuid4().hex + '.xctestrun')
+    payload = plistlib.dumps(data)
+    descriptor = os.open(plan, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    stack.callback(plan.unlink, missing_ok=True)
+    with os.fdopen(descriptor, 'wb') as output:
+        output.write(payload)
+    return plan
+
+
+def prepare_simulator_ui_test(runner: Runner, root: Path, device: str, prefix: str,
+                              environment: Mapping[str, str], stack: ExitStack) -> tuple[Path, Path]:
+    scheme = 'RideIntercom'
+    destination = 'platform=iOS Simulator,id=' + device
+    settings = xcode_build_settings(root, scheme, destination, scheme_configuration(root, scheme))
+    namespace = settings['RIDEINTERCOM_STORAGE_NAMESPACE']
+    if settings['PLATFORM_NAME'] != 'iphonesimulator' or not namespace.startswith('RideIntercom.Validation.'):
+        raise RuntimeError('Expected an isolated Simulator test host')
+    if not runner.run('build', ['xcodebuild', 'build-for-testing', '-project', 'RideIntercom.xcodeproj',
+                                '-scheme', scheme, '-destination', destination], timeout=600):
+        raise RuntimeError('build failed')
+    source = select_test_run(settings, scheme)
+    if source is None:
+        raise RuntimeError('The shared scheme did not generate a test definition')
+    plan = simulator_ui_test_plan(source, prefix, environment, stack)
+    app = Path(settings['TARGET_BUILD_DIR']) / settings['FULL_PRODUCT_NAME']
+    if not runner.check_test_host('host-preflight', plan, namespace, expected_product=app.name):
+        raise RuntimeError('The generated host failed isolation checks')
+    return plan, app
 
 
 def main() -> int:

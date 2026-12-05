@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import plistlib
 import shutil
 import signal
 import subprocess
@@ -39,13 +38,8 @@ from scripts.validate import (
     snapshot,
     verify_node,
 )
-from scripts.xcode_paths import (
-    scheme_configuration,
-    select_test_run,
-    xcode_build_settings,
-)
+from scripts.xcode_paths import prepare_simulator_ui_test
 
-SCHEME = 'RideIntercom'
 TEST = 'RideIntercomUITests/BackgroundCallLifecycleUITests/testStartSavedTrialGroupMuted'
 
 
@@ -76,28 +70,8 @@ def install_fixture(runner: Runner, device: str, label: str, fixture: Path, app:
 
 
 def prepare_receiver_test(runner: Runner, receiver: str, group_id: UUID, stack: ExitStack) -> tuple[Path, Path]:
-    destination = 'platform=iOS Simulator,id=' + receiver
-    configuration = scheme_configuration(ROOT, SCHEME)
-    settings = xcode_build_settings(ROOT, SCHEME, destination, configuration)
-    namespace = settings['RIDEINTERCOM_STORAGE_NAMESPACE']
-    if settings['PLATFORM_NAME'] != 'iphonesimulator' or not namespace.startswith('RideIntercom.Validation.'):
-        raise RuntimeError('Expected an isolated Simulator test host')
-    checked_step(runner, 'build', ['xcodebuild', 'build-for-testing', '-project', 'RideIntercom.xcodeproj',
-                                  '-scheme', SCHEME, '-destination', destination], timeout=600)
-    source = select_test_run(settings, SCHEME)
-    if source is None:
-        raise RuntimeError('The shared scheme did not generate a test definition')
-    data = plistlib.loads(source.read_bytes())
-    target = next(t for config in data['TestConfigurations'] for t in config['TestTargets']
-                  if t['BlueprintName'] == 'RideIntercomUITests')
-    target.setdefault('EnvironmentVariables', {})['RIDEINTERCOM_SIMULATOR_RECEIVE_GROUP_ID'] = str(group_id)
-    plan = source.parent / ('group-invitation-' + uuid4().hex + '.xctestrun')
-    with plan.open('xb') as output:
-        plistlib.dump(data, output)
-    stack.callback(plan.unlink, missing_ok=True)
-    if not runner.check_test_host('host-preflight', plan, namespace):
-        raise RuntimeError('The test host failed validation isolation checks')
-    return plan, Path(settings['TARGET_BUILD_DIR']) / settings['FULL_PRODUCT_NAME']
+    return prepare_simulator_ui_test(runner, ROOT, receiver, 'group-invitation',
+                                     {'RIDEINTERCOM_SIMULATOR_RECEIVE_GROUP_ID': str(group_id)}, stack)
 
 
 def launch_sender(runner: Runner, sender: str) -> None:

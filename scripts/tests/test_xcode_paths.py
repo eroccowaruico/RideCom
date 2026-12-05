@@ -3,6 +3,7 @@ import json
 import plistlib
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -11,6 +12,34 @@ from scripts import validate, xcode_paths
 
 
 class XcodeProductPathTests(unittest.TestCase):
+    def test_simulator_ui_plan_is_private_and_only_changes_ui_target(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            source = Path(root) / 'Xcode.xctestrun'
+            app_tests = {'BlueprintName': 'RideIntercomTests', 'EnvironmentVariables': {'App': 'original'}}
+            ui_tests = {'BlueprintName': 'RideIntercomUITests', 'UITargetAppPath': '__TESTROOT__/RideIntercom.app',
+                        'EnvironmentVariables': {'Existing': 'value'}}
+            original = {'TestConfigurations': [{'TestTargets': [app_tests, ui_tests]}]}
+            source.write_bytes(plistlib.dumps(original))
+            with ExitStack() as stack:
+                plan = xcode_paths.simulator_ui_test_plan(source, 'trial', {'Trial': 'fixture'}, stack)
+                self.assertEqual(plan.parent, source.parent)
+                self.assertEqual(plan.stat().st_mode & 0o777, 0o600)
+                tests = plistlib.loads(plan.read_bytes())['TestConfigurations'][0]['TestTargets']
+                self.assertEqual(tests, [app_tests, ui_tests | {'EnvironmentVariables': {
+                    'Existing': 'value', 'Trial': 'fixture'}}])
+                self.assertEqual(plistlib.loads(source.read_bytes()), original)
+            self.assertFalse(plan.exists())
+
+    def test_simulator_ui_plan_requires_one_ui_target(self) -> None:
+        with tempfile.TemporaryDirectory() as root, ExitStack() as stack:
+            source = Path(root) / 'Xcode.xctestrun'
+            ui_tests = {'BlueprintName': 'RideIntercomUITests'}
+            for targets in ([], [ui_tests, ui_tests]):
+                source.write_bytes(plistlib.dumps({'TestConfigurations': [{'TestTargets': targets}]}))
+                with self.assertRaisesRegex(ValueError, 'Expected one'):
+                    xcode_paths.simulator_ui_test_plan(source, 'trial', {}, stack)
+            self.assertEqual(list(Path(root).glob('trial-*.xctestrun')), [])
+
     def settings(self, root: str, product: str, platform: str) -> dict[str, str]:
         products = Path(root).resolve() / 'Products'
         return {'BUILD_DIR': str(products), 'TARGET_BUILD_DIR': str(products / ('Debug-Validation-' + platform)),

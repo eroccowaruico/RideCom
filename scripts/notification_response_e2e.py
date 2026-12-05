@@ -43,6 +43,7 @@ from scripts.validate import (
 from scripts.xcode_paths import (
     scheme_configuration,
     select_test_run,
+    simulator_ui_test_plan,
     xcode_build_settings,
 )
 
@@ -267,18 +268,10 @@ def start_media_worker(runner: Runner, cleanup: ExitStack, work: Path) -> None:
 
 
 def media_plan(source: Path, cleanup: ExitStack, *, sending: bool) -> Path:
-    plan = source.parent / ('notification-media-ui-' + uuid.uuid4().hex + '.xctestrun')
-    data = plistlib.loads(source.read_bytes())
-    target = next(target for config in data['TestConfigurations'] for target in config['TestTargets']
-                  if target['BlueprintName'] == 'RideIntercomUITests')
-    env = target.setdefault('EnvironmentVariables', {})
-    env['RIDEINTERCOM_NOTIFICATION_MEDIA_UI'] = '1'
+    env = {'RIDEINTERCOM_NOTIFICATION_MEDIA_UI': '1'}
     if sending:
         env['RIDEINTERCOM_NOTIFICATION_MEDIA_SENDER'] = '1'
-    with plan.open('xb') as output:
-        plistlib.dump(data, output)
-    cleanup.callback(plan.unlink, missing_ok=True)
-    return plan
+    return simulator_ui_test_plan(source, 'notification-media-ui', env, cleanup)
 
 
 def verify_media(runner: Runner, role: str, device: str) -> None:

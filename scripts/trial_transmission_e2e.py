@@ -42,13 +42,8 @@ from scripts.test_lifecycle import (
     stop_process_tree,
 )
 from scripts.validate import ROOT, Runner, record_unchanged_inputs, snapshot
-from scripts.xcode_paths import (
-    scheme_configuration,
-    select_test_run,
-    xcode_build_settings,
-)
+from scripts.xcode_paths import prepare_simulator_ui_test, simulator_ui_test_plan
 
-SCHEME = 'RideIntercom'
 TEST = 'RideIntercomUITests/BackgroundCallLifecycleUITests/testTransmitInIsolatedTrialGroup'
 T = TypeVar('T')
 
@@ -82,32 +77,12 @@ def wait_for(read: Callable[[], T | None], timeout: float, message: str) -> T:
 
 def prepare_test(runner: Runner, device: str, stack: ExitStack, group: str | None = None,
                  *, installed_sender: bool = False) -> Path:
-    destination = 'platform=iOS Simulator,id=' + device
-    settings = xcode_build_settings(ROOT, SCHEME, destination, scheme_configuration(ROOT, SCHEME))
-    namespace = settings['RIDEINTERCOM_STORAGE_NAMESPACE']
-    if settings['PLATFORM_NAME'] != 'iphonesimulator' or not namespace.startswith('RideIntercom.Validation.'):
-        raise RuntimeError('The test requires an isolated Simulator host')
-    checked_step(runner, 'build', ['xcodebuild', 'build-for-testing', '-project', 'RideIntercom.xcodeproj',
-                                  '-scheme', SCHEME, '-destination', destination], timeout=600)
-    source = select_test_run(settings, SCHEME)
-    if source is None:
-        raise RuntimeError('The shared scheme did not generate a test definition')
-    data = plistlib.loads(source.read_bytes())
-    target = next(t for config in data['TestConfigurations'] for t in config['TestTargets']
-                  if t['BlueprintName'] == 'RideIntercomUITests')
-    target.setdefault('EnvironmentVariables', {})['RIDEINTERCOM_TRIAL_RUNNER_LOSS'] = '1'
+    environment = {'RIDEINTERCOM_TRIAL_RUNNER_LOSS': '1'}
     if group is not None:
-        target['EnvironmentVariables']['RIDEINTERCOM_TRIAL_RUNNER_GROUP'] = group
+        environment['RIDEINTERCOM_TRIAL_RUNNER_GROUP'] = group
     if installed_sender:
-        target['EnvironmentVariables'].update(RIDEINTERCOM_INSTALLED_TRIAL_TRANSMIT='1',
-                                              RIDEINTERCOM_INSTALLED_TRIAL_ID=str(group))
-    plan = source.parent / ('trial-runner-loss-' + uuid4().hex + '.xctestrun')
-    with plan.open('xb') as output:
-        plistlib.dump(data, output)
-    stack.callback(plan.unlink, missing_ok=True)
-    if not runner.check_test_host('host-preflight', plan, namespace):
-        raise RuntimeError('The generated host failed isolation checks')
-    app = Path(settings['TARGET_BUILD_DIR']) / settings['FULL_PRODUCT_NAME']
+        environment.update(RIDEINTERCOM_INSTALLED_TRIAL_TRANSMIT='1', RIDEINTERCOM_INSTALLED_TRIAL_ID=str(group))
+    plan, app = prepare_simulator_ui_test(runner, ROOT, device, 'trial-runner-loss', environment, stack)
     checked_step(runner, 'install', ['xcrun', 'simctl', 'install', device, str(app)])
     checked_step(runner, 'microphone', ['xcrun', 'simctl', 'privacy', device, 'grant', 'microphone', BUNDLE])
     return plan
@@ -128,14 +103,8 @@ def verify_installed_refusal(runner: Runner, device: str, plan: Path, stack: Exi
     if not samples or not samples[-1]['muted']:
         raise RuntimeError('The isolated sender must already be muted for the refusal trial')
     before = samples[-1]
-    data = plistlib.loads(plan.read_bytes())
-    target = next(target for config in data['TestConfigurations'] for target in config['TestTargets']
-                  if target['BlueprintName'] == 'RideIntercomUITests')
-    target['EnvironmentVariables']['RIDEINTERCOM_INSTALLED_TRIAL_ID'] = str(uuid4())
-    refusal_plan = plan.with_name('trial-sender-refusal-' + uuid4().hex + '.xctestrun')
-    with refusal_plan.open('xb') as output:
-        plistlib.dump(data, output)
-    stack.callback(refusal_plan.unlink, missing_ok=True)
+    refusal_plan = simulator_ui_test_plan(plan, 'trial-sender-refusal',
+                                         {'RIDEINTERCOM_INSTALLED_TRIAL_ID': str(uuid4())}, stack)
     started = time.monotonic()
     with (runner.out / 'installed-refusal.log').open('wb') as output:
         result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(refusal_plan),
