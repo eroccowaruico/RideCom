@@ -1224,3 +1224,11 @@ iPhoneからWorkerへの通信は既存の試験の仕組みを使う。次の�
 Appを終了してから、呼び出しによる通常通知を1件注入した。通知が到着した時点でAppが終了中のままであることを確認した。「接続」を押すとAppが起動した。Workerが同じ通知IDへの照会にHTTP 200を返し、Appに送り主の個人通話画面が開いた。バナーを押す経路も別の実行で同じ結果になった。合成トークンと受信側の端末資格は試験ログに残っていなかった。
 
 `--entry connect` と `--entry banner` が各1件合格した。共有する試験部品を使った暗号化グループ招待も、受信からミュートでの通話開始まで合格した。控えは `.validation/notification-response-fhsznhid/`、`.validation/notification-response-pglnkad0/`、`.validation/simulator-group-delivery-q8q7rfye/`。実APNsによるトークン発行と配達、実機ロック中の通知と本番通話は未確認。[試験の再現手順](../../development/自動検証.md#通常通知から終了中のridecomを開く)
+
+### 本番Workerの再配置後もSFUセッション作成が認証で拒否された
+
+2026-12-06 05:04〜05:06 JST。02:29の認証拒否の後に本番Workerが再配置されたため、既存の署名付きMac Debug Build 3496で、ミュートした単独入室を1回実行した。試験中と終了後の管理APIでは、本番トラフィックの100%が05:03 JSTに配置されたWorkerへ向いていた。このWorkerが参照するSFU Appを同じCloudflareアカウント内に確認し、SFU App Secretのバインディングがあることも確認した。
+
+Macはミュートで開始した後、再び `join502.createSession.authorization_rejected` を返した。SFUのセッション作成APIからのHTTP 401または403を示す。WebRTC接続には進まなかった。試験の自動終了を観測し、Macの資格照会モードを復帰させた。次に対応するSFU AppのSecretを本番Workerへ設定し、同じ単独入室を再試験する。
+
+ホストの受け渡し用招待ファイルは試験前に削除した。Appのコンテナ内にある今回の招待キャッシュは、macOSがホストからのアクセスを拒否したため回収できなかった。招待の有効期間は発行から10分。持ち出した招待や資格値は結果に含めていない。
