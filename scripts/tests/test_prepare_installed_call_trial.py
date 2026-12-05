@@ -75,6 +75,26 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), original)
 
     @patch('scripts.prepare_installed_call_trial.subprocess.run')
+    def test_internet_status_uses_only_the_installed_app_selector(self, run: Mock) -> None:
+        self.test_bundle.mkdir(parents=True)
+        self.write_source()
+        responses = self.provisioning_responses(datetime(2099, 1, 1), ['synthetic-hardware-udid'])[:-1]
+        responses[2] = subprocess.CompletedProcess(
+            [], 0, b'@objc RideIntercomUITests.BackgroundCallLifecycleUITests.'
+            b'testCheckInstalledInternetService() throws -> ()\n', b'',
+        )
+        run.side_effect = responses
+        installed_trial.prepare(self.source, self.destination, None)
+        plan = plistlib.loads(self.destination.read_bytes())
+        target, = plan['TestConfigurations'][0]['TestTargets']
+        self.assertIs(target['UseDestinationArtifacts'], True)
+        self.assertEqual(target['OnlyTestIdentifiers'], [installed_trial.STATUS_SELECTOR])
+        self.assertEqual(target['EnvironmentVariables'], {'RIDEINTERCOM_CHECK_INSTALLED_INTERNET_STATUS': '1'})
+        self.assertNotIn('UITargetAppEnvironmentVariables', target)
+        self.assertNotIn('UITargetAppCommandLineArguments', target)
+        self.assertEqual(target['SystemAttachmentLifetime'], 'keepNever')
+
+    @patch('scripts.prepare_installed_call_trial.subprocess.run')
     def test_refuses_plan_when_the_runner_or_test_bundle_is_missing(self, run: Mock) -> None:
         self.write_source()
         for runner_exists in (False, True):

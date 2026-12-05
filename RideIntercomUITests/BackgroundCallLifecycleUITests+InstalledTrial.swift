@@ -3,6 +3,56 @@ import XCTest
 
 extension BackgroundCallLifecycleUITests {
     @MainActor
+    @objc func testCheckInstalledInternetService() throws {
+        let app = XCUIApplication()
+        #if targetEnvironment(simulator)
+        defer { app.terminate() }
+        app.launchEnvironment = [
+            "RIDEINTERCOM_LOCAL_TESTING": "1",
+            "RIDEINTERCOM_ACCOUNT_FIXTURE": "signed-in",
+            "RIDEINTERCOM_INTERFACE_FIXTURE": "advanced",
+            "RIDEINTERCOM_INTERNET_ACCOUNT_FIXTURE": "credential-recovery"
+        ]
+        app.launch()
+        #else
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["RIDEINTERCOM_CHECK_INSTALLED_INTERNET_STATUS"] == "1",
+                          "No Internet service check was scheduled for this device run")
+        app.activate()
+        #endif
+
+        let diagnostics = app.tabBars.buttons["Diagnostics"].firstMatch
+        XCTAssertTrue(diagnostics.waitForExistence(timeout: 10), "Advanced Diagnostics must be available")
+        XCTAssertFalse(app.buttons["disconnectButton"].firstMatch.exists
+            || app.buttons["callAccessoryOpenButton"].firstMatch.exists, "A call is already active")
+        app.openDiagnosticsTab()
+        let picker = app.descendants(matching: .any)["diagnosticsPagePicker"].firstMatch
+        let applied = picker.buttons["Applied"].firstMatch
+        if !applied.exists { picker.tap() }
+        let page = applied.exists ? applied : app.buttons["Applied"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 3))
+        page.tap()
+
+        let check = app.buttons["checkInternetService"].firstMatch
+        let status = app.staticTexts["internetServiceCheckStatus"].firstMatch
+        for _ in 0..<8 where !check.isHittable { app.swipeUp() }
+        XCTAssertTrue(check.isHittable && status.exists, "The service check is unavailable")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: check)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "No usable device credential")
+        XCTAssertFalse(status.label.hasPrefix("Authorized."), "A previous result is still displayed")
+        check.tap()
+        let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format:
+            "label BEGINSWITH %@ OR label BEGINSWITH %@", "Authorized.", "Service check failed:"), object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: 20), .completed,
+                       "The service did not authorize the saved device or return a service error")
+        #if targetEnvironment(simulator)
+        XCTAssertTrue(status.label.hasPrefix("Service check failed:"), "The isolated loopback must be unavailable")
+        #else
+        XCTAssertTrue(status.label.hasPrefix("Authorized."), "Internet service authorization failed")
+        FileHandle.standardOutput.write(Data("RIDE_INSTALLED_INTERNET_AUTHORIZED\n".utf8))
+        #endif
+    }
+
+    @MainActor
     @objc func testStartInvitedTrialGroupMuted() throws {
         try startInvitedTrialGroupMuted()
     }
