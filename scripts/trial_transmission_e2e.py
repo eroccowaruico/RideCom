@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import multiprocessing
 import os
 import plistlib
 import signal
@@ -23,9 +22,7 @@ from scripts.audio_e2e import (
     DUPLEX_TEST,
     build_audio_host,
     configure_test_run,
-    request_mac_transmission,
     scenarios,
-    verify_mac_controller_loss,
 )
 from scripts.diagnostics_audio_e2e import check_endpoint, start_endpoint
 from scripts.diagnostics_audio_e2e import wait_for as wait_for_test_log
@@ -38,8 +35,10 @@ from scripts.test_lifecycle import (
     SimulatorLease,
     exclusive_run,
     latest_runtime,
+    mac_send_controller,
     process_snapshot,
     simulator_resource_root,
+    stop_mac_send_controller_if_due,
     stop_process_tree,
 )
 from scripts.validate import ROOT, Runner, record_unchanged_inputs, snapshot
@@ -275,17 +274,9 @@ def verify_independent_mac(runner: Runner, settings: dict[str, str], stack: Exit
     # Authentication can precede the first stable render window. Keep both
     # endpoints muted while their newly connected media graphs settle.
     time.sleep(1)
-    controller = multiprocessing.get_context('spawn').Process(target=request_mac_transmission, args=(directory,))
-    controller.start()
-    try:
-        def stop_controller() -> bool | None:
-            verify_mac_controller_loss(directory, controller)
-            return (directory / 'stopped').exists() or None
-        wait_for(stop_controller, 7, 'Mac send controller was not stopped')
-    finally:
-        if controller.is_alive():
-            controller.kill()
-        controller.join(timeout=2)
+    with mac_send_controller(directory) as controller:
+        wait_for(lambda: stop_mac_send_controller_if_due(directory, controller) or None,
+                 7, 'Mac send controller was not stopped')
     after_stop = time.time()
     unmuted_at = float((directory / 'started-wall').read_text())
     if not 1.35 <= after_stop - unmuted_at <= 2.75 or app.poll() is not None:

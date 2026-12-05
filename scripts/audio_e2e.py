@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import multiprocessing
 import os
 import plistlib
 import signal
@@ -17,8 +16,8 @@ import tempfile
 import time
 import uuid
 from collections.abc import Mapping, Sequence
+from contextlib import ExitStack
 from datetime import datetime
-from multiprocessing.process import BaseProcess
 from pathlib import Path
 from types import FrameType
 
@@ -37,8 +36,10 @@ from scripts.test_lifecycle import (
     SimulatorLease,
     exclusive_run,
     latest_runtime,
+    mac_send_controller,
     process_snapshot,
     simulator_resource_root,
+    stop_mac_send_controller_if_due,
 )
 from scripts.validate import (
     ROOT,
@@ -210,42 +211,10 @@ def record_duplex_latency(runner: Runner, rows: Sequence[Mapping[str, object]],
         runner.record('duplex-latency', [], 'failed', 1, started, str(error))
 
 
-def request_mac_transmission(directory: Path) -> None:
-    """Own the test's send request in a process separate from the App hosts."""
-    deadline = time.monotonic() + 90
-    while time.monotonic() < deadline:
-        if (directory / 'ready').exists():
-            (directory / 'send').touch(exist_ok=False)
-            # The driver must still be alive during the active send window.
-            time.sleep(15)
-            return
-        time.sleep(0.02)
-    raise TimeoutError('Mac host did not become ready for its test transmission')
-
-
-def verify_mac_controller_loss(directory: Path, controller: BaseProcess) -> None:
-    try:
-        started = float((directory / 'started').read_text())
-    except FileNotFoundError:
-        return
-    if controller.exitcode is not None:
-        raise RuntimeError('The send controller exited before the commanded termination')
-    if time.monotonic() < started + 1.65:
-        return
-    controller.kill()
-    controller.join(timeout=2)
-    stopped = time.monotonic()
-    if controller.exitcode != -signal.SIGKILL or not started + 1.35 <= stopped <= started + 2.75:
-        raise RuntimeError('The send controller did not die during the required transmission window')
-    pending = directory / 'stopped.tmp'
-    pending.write_text(str(stopped))
-    pending.replace(directory / 'stopped')
-
-
 def run_pair(runner: Runner, commands: Sequence[Sequence[str | list[str]]], timeout: float,
              *, wait_for_first_native_setup: bool = True, mac_control: Path | None = None) -> None:
     processes = []
-    controller = None
+    stopped_during_send = False
     started = time.monotonic()
     try:
         for name, command in commands:
@@ -269,22 +238,16 @@ def run_pair(runner: Runner, commands: Sequence[Sequence[str | list[str]]], time
                     if time.monotonic() - started > min(timeout, 30):
                         raise TimeoutError('Audio endpoint native initialization exceeded its deadline')
                     time.sleep(0.05)
-        if mac_control is not None:
-            controller = multiprocessing.get_context('spawn').Process(
-                target=request_mac_transmission, args=(mac_control,), name='RideCom trial send controller')
-            controller.start()
-        while any(p.poll() is None for _, _, p, _ in processes):
-            if time.monotonic() - started > timeout:
-                raise TimeoutError('Audio endpoints exceeded their deadline')
-            if controller is not None and mac_control is not None and not (mac_control / 'stopped').exists():
-                verify_mac_controller_loss(mac_control, controller)
-            time.sleep(0.2)
+        with ExitStack() as stack:
+            controller = stack.enter_context(mac_send_controller(mac_control)) if mac_control is not None else None
+            while any(p.poll() is None for _, _, p, _ in processes):
+                if time.monotonic() - started > timeout:
+                    raise TimeoutError('Audio endpoints exceeded their deadline')
+                if controller is not None and mac_control is not None and not stopped_during_send:
+                    stopped_during_send = stop_mac_send_controller_if_due(mac_control, controller)
+                time.sleep(0.2)
     finally:
-        if controller is not None and mac_control is not None:
-            if controller.is_alive():
-                controller.kill()
-                controller.join(timeout=2)
-            stopped_during_send = (mac_control / 'stopped').is_file()
+        if mac_control is not None:
             runner.record('mac-send-controller-loss', [], 'passed' if stopped_during_send else 'failed',
                           0 if stopped_during_send else 1, started)
         for name, command, process, original in processes:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import multiprocessing
 import os
 import re
 import signal
@@ -12,10 +13,58 @@ import uuid
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from typing import Literal, Protocol, TypedDict, overload
 
 IPHONE_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro'
+
+
+def _request_mac_transmission(directory: Path) -> None:
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        if (directory / 'ready').exists():
+            (directory / 'send').touch(exist_ok=False)
+            # The controller must still be alive during the active send window.
+            time.sleep(15)
+            return
+        time.sleep(0.02)
+    raise TimeoutError('Mac host did not become ready for its test transmission')
+
+
+@contextmanager
+def mac_send_controller(directory: Path) -> Generator[BaseProcess, None, None]:
+    controller = multiprocessing.get_context('spawn').Process(
+        target=_request_mac_transmission, args=(directory,), name='RideCom trial send controller')
+    controller.start()
+    try:
+        yield controller
+    finally:
+        if controller.is_alive():
+            controller.kill()
+        controller.join(timeout=2)
+        if controller.exitcode is None:
+            raise RuntimeError('Could not reap the Mac send controller')
+
+
+def stop_mac_send_controller_if_due(directory: Path, controller: BaseProcess) -> bool:
+    try:
+        started = float((directory / 'started').read_text())
+    except FileNotFoundError:
+        return False
+    if controller.exitcode is not None:
+        raise RuntimeError('The send controller exited before the commanded termination')
+    if time.monotonic() < started + 1.65:
+        return False
+    controller.kill()
+    controller.join(timeout=2)
+    stopped = time.monotonic()
+    if controller.exitcode != -signal.SIGKILL or not started + 1.35 <= stopped <= started + 2.75:
+        raise RuntimeError('The send controller did not die during the required transmission window')
+    pending = directory / 'stopped.tmp'
+    pending.write_text(str(stopped))
+    pending.replace(directory / 'stopped')
+    return True
 
 
 class SimulatorDeviceType(TypedDict):
