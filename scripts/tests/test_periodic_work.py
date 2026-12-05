@@ -75,6 +75,26 @@ class PeriodicWorkTests(unittest.TestCase):
         self.assertNotIn("コード整理@3120", self.check(3119, 100))
         self.assertIn("コード整理@3120", self.check(3120, 100))
 
+    def test_rebalanced_cadence_preserves_previous_rounds_and_staggers_new_ones(self) -> None:
+        for name, before, last, first, following in (
+            ("重要度", 3010, 3020, 3040, 3060),
+            ("バックログ", 2985, 3005, 3030, 3070),
+            ("Xcode", 2995, 3015, 3050, 3090),
+            ("コードと文書", 2825, 2875, 2925, 2985),
+            ("小規模バグ", 2880, 2910, 2945, 2975),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(gate.next_milestone(name, before), last)
+                self.assertEqual(gate.next_milestone(name, last), first)
+                self.assertEqual(gate.next_milestone(name, first - 1), first)
+                self.assertEqual(gate.next_milestone(name, first), following)
+
+        keys = self.check(3050, 2945).keys()
+        self.assertTrue({"重要度@3020", "重要度@3040", "バックログ@3005", "バックログ@3030",
+                         "Xcode@2995", "Xcode@3015", "Xcode@3050", "コードと文書@2925",
+                         "小規模バグ@2910", "小規模バグ@2945", "Archive@2940"} <= keys)
+        self.assertFalse({"重要度@3030", "バックログ@3025", "Xcode@3035", "小規模バグ@2940"} & keys)
+
     def test_forecast_on_boundary_uses_same_next_round_as_gate(self) -> None:
         now = self.now.replace(hour=23, minute=59)
         lines = gate.upcoming(2440, 2560, now, (5, 10))

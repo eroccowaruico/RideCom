@@ -25,13 +25,16 @@ CUTOVER_BUILD = 2427
 CUTOVER_COMMITS = 2528
 FIRST_SMALL_BUG_ROUND = 2730
 LAST_100_COMMIT_AUDIT = 2900
-LAST_60_BUILD_CODE_REVIEW = 3000
 # Earlier priority rounds keep their original evidence format.
 FIRST_INDEPENDENT_PRIORITY_ROUND = 2960
 FIRST_PRIORITY_SWITCH_RECORD = 2980
 FIRST_DAILY_RESOURCE_CHECK = datetime(2026, 12, 6, tzinfo=JST)
-CADENCE = {"重要度": (10, 0), "バックログ": (20, 5), "Xcode": (20, 15), "コード整理": (120, 0),
-           "コードと文書": (50, 25), "小規模バグ": (30, 0), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
+FIRST_SHIFTED_SMALL_BUG_ROUND = 2945
+# Keep each previous interval, phase and last scheduled round readable in the ledger.
+PREVIOUS_CADENCE = {"重要度": (10, 0, 3020), "バックログ": (20, 5, 3005), "Xcode": (20, 15, 3015),
+                    "コード整理": (60, 0, 3000), "コードと文書": (50, 25, 2875), "小規模バグ": (30, 0, 2910)}
+CADENCE = {"重要度": (20, 0), "バックログ": (40, 30), "Xcode": (40, 10), "コード整理": (120, 0),
+           "コードと文書": (60, 45), "小規模バグ": (30, 5), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
 
 
 def git(*args: str) -> str:
@@ -79,8 +82,11 @@ def resource_check_interval(moment: datetime) -> int:
 def next_milestone(name: str, current: int) -> int:
     if name == "小規模バグ" and current < FIRST_SMALL_BUG_ROUND:
         return FIRST_SMALL_BUG_ROUND
-    if name == "コード整理" and current < LAST_60_BUILD_CODE_REVIEW:
-        return next_point(current, 60, 0)
+    previous = PREVIOUS_CADENCE.get(name)
+    if previous and current < previous[2]:
+        return next_point(current, previous[0], previous[1])
+    if name == "小規模バグ" and current < FIRST_SHIFTED_SMALL_BUG_ROUND:
+        return FIRST_SHIFTED_SMALL_BUG_ROUND
     # Keep the previously scheduled Archive rounds through ordinary commit 2670.
     if name == "Archive" and current < 2670:
         return next_point(current, 40, 30)
