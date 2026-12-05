@@ -1254,3 +1254,9 @@ iOS Build 3544はXcode標準の日付ディレクトリに署名付きArchiveを
 起動後1.11秒でミュート開始、8.59秒で `join502.createSession.authorization_rejected`、91.12秒で自動終了を観測した。WebRTC接続は成立しなかった。試験招待のキャッシュを回収し、Macの資格照会を復帰させた。控えは `.validation/mac-sfu-recheck-3567/live-summary.json`。
 
 終了後の照会では、認証拒否の観測時刻より後の06:28:57 JSTに作成された配置が本番トラフィックの100%を処理していた。この配置での結果は未確認。両配置のSFU App参照は一致し、どちらにもSFU App Secretの登録があった。本番Workerが参照するSFU AppとSecretの対応、および反映された配置を照合できた時点で、Macの単独入室から再開する。
+
+### 06:48の本番配置でSFU認証の再開条件を確かめる
+
+2026-12-06 06:49〜06:50 JST。06:48:51 JSTに作成された配置が本番トラフィックの100%を処理していることを照会し、署名済みMac Debug Build 3543でミュートした単独入室を1回試した。起動後1.09秒にミュート開始、8.18秒に `join502.createSession.authorization_rejected`、91.11秒に自動終了を観測した。入室とWebRTC接続は成立しなかった。
+
+試験招待のキャッシュを回収し、Macの資格照会を復帰させた。控えは `.validation/mac-sfu-recheck-3578/live-summary.json`。終了後には、拒否を観測した時刻より後の06:50:44 JSTに作成された配置が本番を処理していた。両配置はSFU Appの参照とSecretの登録を確認した。このあと同じ条件の単独入室を繰り返すのは、対象のSFU Appに対応するSecretを稼働配置で照合できた時点とする。
