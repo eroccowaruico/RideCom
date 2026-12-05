@@ -1000,3 +1000,5 @@ AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの
 ```
 
 AppとWidgetの署名、App・Widget・WebRTCの各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を照合した。Watch Appの同梱、CallKitとPushToTalkの動的リンク、ループバックWebRTCと期限付き送話の試験経路は0件。定期判定、採番、Archive登録の回帰32件が合格した。Organizerの一覧表示は未確認。控えは `.validation/periodic-archive-2960/verification.json`。同時に到来した重要度@3100は着手待ちとする。
+
+共有コミット `65992dfa` の記録と標準保存先の署名済み成果物を照合し、Archive@2960を完了とした。
