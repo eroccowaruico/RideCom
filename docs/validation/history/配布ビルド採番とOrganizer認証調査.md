@@ -988,3 +988,5 @@ AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの
 ```
 
 AppとWidgetの署名、App・Widget・WebRTCと各dSYMのUUID、本番Workerの接続先、開発用APNsの署名資格を照合した。Watch Appの同梱、CallKit・PushToTalkの動的リンク、試験送話の期限を設定する入口は0件。定期判定、Archive登録、採番の回帰32件が合格した。Organizerの一覧表示は未確認。
+
+共有コミット `865234ac` の記録を読み戻し、標準保存先の署名済み成果物と照合した。この結果でArchive@2950を完了とする。
