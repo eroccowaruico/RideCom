@@ -29,6 +29,11 @@ struct MacProductionTrialInvitationTests {
         #expect(try reloaded.credential(for: id)?.secret == token.groupSecret)
         #expect(reloaded.issuedOrdinaryGroupInvitations(now: now) == [try #require(token.directInvitation?.context)])
         #expect(reloaded.groupDeliveries.isEmpty)
+        let destination = Pipe()
+        try MacProductionTrialInvitation.export(id: id, directory: output, signer: testIdentitySigner("local"),
+            repository: reloaded, destination: destination.fileHandleForWriting)
+        try destination.fileHandleForWriting.close()
+        #expect(destination.fileHandleForReading.readDataToEndOfFile() == Data(contents.utf8))
 
         #expect(throws: (any Error).self) {
             try prepare(id, in: secondOutput, fixture: fixture, authority: authority, now: now)

@@ -12,8 +12,8 @@ enum MacProductionTrialInvitation {
     private static let pendingName = ".invitation.pending"
     private static let lifetime: TimeInterval = 10 * 60
 
-    private enum Failure: Error {
-        case accountUnavailable, identityUnavailable, existingGroup, outputUnavailable
+    private enum Failure: String, Error {
+        case accountUnavailable, memberUnavailable, identityUnavailable, existingGroup, outputUnavailable
         case outputPending
     }
     struct Sender {
@@ -25,27 +25,39 @@ enum MacProductionTrialInvitation {
     static func runIfRequested() {
         let arguments = CommandLine.arguments
         guard arguments.contains(option) else { return }
+        var pipeMetadata = stat()
         guard arguments.count == 4, arguments[1] == option, let id = UUID(uuidString: arguments[2]),
-              arguments[3].hasPrefix("/"), let bundleID = Bundle.main.bundleIdentifier,
+              let descriptor = Int32(arguments[3]), descriptor >= 3, fstat(descriptor, &pipeMetadata) == 0,
+              pipeMetadata.st_mode & S_IFMT == S_IFIFO, fcntl(descriptor, F_GETFL) & O_ACCMODE == O_WRONLY,
+              let bundleID = Bundle.main.bundleIdentifier,
               !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
                 .contains(where: { $0.processIdentifier != getpid() }) else {
             print("ridecom.trialInvitation.refused")
             exit(2)
         }
+        guard fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK) == 0 else {
+            print("ridecom.trialInvitation.refused")
+            exit(2)
+        }
         do {
-            try prepare(id: id, directory: URL(fileURLWithPath: arguments[3], isDirectory: true))
+            signal(SIGPIPE, SIG_IGN)
+            let destination = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            try prepareAndExport(id: id, destination: destination)
             print("ridecom.trialInvitation.prepared")
             exit(0)
         } catch Failure.outputPending {
             print("ridecom.trialInvitation.outputPending")
             exit(1)
+        } catch let error as Failure {
+            print("ridecom.trialInvitation.refused " + error.rawValue)
+            exit(1)
         } catch {
-            print("ridecom.trialInvitation.refused")
+            print("ridecom.trialInvitation.refused storageOrSigning")
             exit(1)
         }
     }
 
-    private static func prepare(id: UUID, directory: URL) throws {
+    private static func prepareAndExport(id: UUID, destination: FileHandle) throws {
         let account = AppleAccountSession.makeForCurrentProcess()
         guard !account.storageUnavailable, !account.deletion.blocksSignIn, let userID = account.userID else {
             throw Failure.accountUnavailable
@@ -55,23 +67,48 @@ enum MacProductionTrialInvitation {
         guard let defaults = UserDefaults(suiteName: namespace) else { throw Failure.accountUnavailable }
         let settings = InternetConnectionSettingsStore(
             namespace: namespace, fixedWorkerOrigin: InternetConnectionSettingsStore.productionOrigin)
-        guard let member = UserDefaultsLocalMemberIdentityStore(defaults: defaults).loadExisting(),
-              member.hasChosenName, let identity = try settings.loadIdentity(memberID: member.memberID),
+        guard let member = UserDefaultsLocalMemberIdentityStore(defaults: defaults).loadExisting() else {
+            throw Failure.memberUnavailable
+        }
+        guard let identity = try? settings.loadIdentity(memberID: member.memberID),
               identity.issuer == InternetConnectionSettingsStore.productionOrigin.absoluteString else {
             throw Failure.identityUnavailable
         }
-        let signer = try settings.invitationSigner(memberID: member.memberID, expectedPublicKey: identity.deviceKey)
-        guard signer.identity?.envelope == identity.envelope else { throw Failure.identityUnavailable }
+        let savedSigner = try? settings.invitationSigner(
+            memberID: member.memberID, expectedPublicKey: identity.deviceKey)
+        guard let signer = savedSigner,
+              signer.identity?.envelope == identity.envelope else { throw Failure.identityUnavailable }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let groups = support.appendingPathComponent(namespace, isDirectory: true)
             .appendingPathComponent("Groups", isDirectory: true)
         let repository = GroupRepository(store: FileGroupStore(directory: groups),
                                          credentials: KeychainGroupCredentialStore(namespace: namespace))
         let authority = DirectInvitationAuthority(keychain: SystemKeychainSecretStore(), namespace: namespace)
-        try prepare(id: id, directory: directory, sender: .init(member: member, signer: signer), authority: authority,
-                    repository: repository)
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let directory = cache.appendingPathComponent("RideComTrialInvitation-" + id.uuidString, isDirectory: true)
+        guard mkdir(directory.path, 0o700) == 0 || errno == EEXIST else { throw Failure.outputUnavailable }
+        if !FileManager.default.fileExists(atPath: directory.appendingPathComponent(outputName).path) {
+            try prepare(id: id, directory: directory, sender: .init(member: member, signer: signer),
+                        authority: authority, repository: repository)
+        }
+        try export(id: id, directory: directory, signer: signer, repository: repository, destination: destination)
     }
     #endif
+
+    static func export(
+        id: UUID, directory: URL, signer: DeviceIdentitySigner, repository: GroupRepository, destination: FileHandle
+    ) throws {
+        let folder = try lockOutputDirectory(directory)
+        defer { close(folder) }
+        let bytes = try readInviteFile(in: folder, name: outputName)
+        let token = try decode(bytes)
+        _ = try repository.load(localMemberID: signer.memberID)
+        guard let snapshot = repository.writableSnapshot else { throw Failure.existingGroup }
+        try repository.withCurrentSnapshot(snapshot) {
+            try validate(token, id: id, signer: signer, repository: repository, snapshot: snapshot)
+            try destination.write(contentsOf: bytes)
+        }
+    }
 
     static func prepare(
         id: UUID, directory: URL, sender: Sender,
@@ -79,16 +116,13 @@ enum MacProductionTrialInvitation {
         now: TimeInterval = Date().timeIntervalSince1970,
         publish: (Int32) -> Bool = { linkat($0, ".invitation.pending", $0, "invitation.url", 0) == 0 }
     ) throws {
-        let folder = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard folder >= 0 else { throw Failure.outputUnavailable }
+        let folder = try lockOutputDirectory(directory)
         defer { close(folder) }
         let member = sender.member
         let signer = sender.signer
 
         var metadata = stat()
-        guard fstat(folder, &metadata) == 0, metadata.st_uid == geteuid(), metadata.st_mode & 0o777 == 0o700,
-              hasNoExtendedACL(folder), flock(folder, LOCK_EX | LOCK_NB) == 0,
-              fstatat(folder, outputName, &metadata, AT_SYMLINK_NOFOLLOW) == -1, errno == ENOENT else {
+        guard fstatat(folder, outputName, &metadata, AT_SYMLINK_NOFOLLOW) == -1, errno == ENOENT else {
             throw Failure.outputUnavailable
         }
         let groups = try repository.load(localMemberID: member.memberID)
@@ -131,24 +165,46 @@ enum MacProductionTrialInvitation {
         in folder: Int32, id: UUID, signer: DeviceIdentitySigner, repository: GroupRepository,
         publish: (Int32) -> Bool
     ) throws {
-        let descriptor = openat(folder, pendingName, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { throw Failure.existingGroup }
-        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        var metadata = stat()
-        guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG,
-              metadata.st_uid == geteuid(), metadata.st_mode & 0o777 == 0o600,
-              hasNoExtendedACL(descriptor), (1...8192).contains(metadata.st_size),
-              let bytes = try file.read(upToCount: 8193), bytes.count <= 8192,
-              let value = String(data: bytes, encoding: .utf8), let url = URL(string: value) else {
-            throw Failure.outputUnavailable
-        }
-        let token = try GroupInviteTokenCodec.decodeJoinURL(url)
+        let token = try decode(readInviteFile(in: folder, name: pendingName))
         guard let snapshot = repository.writableSnapshot else { throw Failure.existingGroup }
         try repository.withCurrentSnapshot(snapshot) {
             try validate(token, id: id, signer: signer, repository: repository, snapshot: snapshot)
             guard publish(folder) else { throw Failure.outputPending }
         }
         unlinkat(folder, pendingName, 0)
+    }
+
+    private static func lockOutputDirectory(_ directory: URL) throws -> Int32 {
+        let folder = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard folder >= 0 else { throw Failure.outputUnavailable }
+        var metadata = stat()
+        guard fstat(folder, &metadata) == 0, metadata.st_uid == geteuid(), metadata.st_mode & 0o777 == 0o700,
+              hasNoExtendedACL(folder), flock(folder, LOCK_EX | LOCK_NB) == 0 else {
+            close(folder)
+            throw Failure.outputUnavailable
+        }
+        return folder
+    }
+
+    private static func readInviteFile(in folder: Int32, name: String) throws -> Data {
+        let descriptor = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw Failure.existingGroup }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var metadata = stat()
+        guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG,
+              metadata.st_uid == geteuid(), metadata.st_mode & 0o777 == 0o600,
+              hasNoExtendedACL(descriptor), (1...8192).contains(metadata.st_size),
+              let bytes = try file.read(upToCount: 8193), bytes.count <= 8192 else {
+            throw Failure.outputUnavailable
+        }
+        return bytes
+    }
+
+    private static func decode(_ bytes: Data) throws -> GroupInviteToken {
+        guard let value = String(data: bytes, encoding: .utf8), let url = URL(string: value) else {
+            throw Failure.outputUnavailable
+        }
+        return try GroupInviteTokenCodec.decodeJoinURL(url)
     }
 
     private static func validate(
