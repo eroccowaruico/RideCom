@@ -37,10 +37,6 @@ from scripts.validate import (
 )
 
 
-class Continuity(TypedDict):
-    referenceOffsetSeconds: float
-
-
 class MeasurementResult(TypedDict, total=False):
     captureToRenderLatencySeconds: float
     captureToRenderLatencyWithAllowanceSeconds: float
@@ -52,10 +48,8 @@ class Measurement(MeasurementResult):
     scenario: str
     expectedSilence: bool
     continuityPassed: bool
-    firstCaptureHostTime: float
-    firstOutputHostTime: float
-    localFixtureDurationSeconds: float
-    continuity: Continuity
+    latencyCaptureHostTime: float | None
+    latencyRenderHostTime: float | None
 
 
 class AudioE2ELifecycleTests(unittest.TestCase):
@@ -544,13 +538,11 @@ class AudioE2ELifecycleTests(unittest.TestCase):
         self.assertTrue(all(case['seconds'] >= 20 for case in cases))
         self.assertEqual([case['transmitIsolation'] for case in cases], [True, False, False])
 
-    def test_duplex_latency_pairs_remote_capture_and_uses_one_global_alignment(self) -> None:
+    def test_duplex_latency_pairs_remote_capture_and_uses_one_shot_timestamps(self) -> None:
         rows: list[Measurement] = [{'role': 'a', 'transport': 'local', 'scenario': 'speech', 'expectedSilence': False, 'continuityPassed': True,
-                     'firstCaptureHostTime': 100, 'firstOutputHostTime': 102.1, 'localFixtureDurationSeconds': 8,
-                     'continuity': {'referenceOffsetSeconds': 1}},
+                     'latencyCaptureHostTime': 100, 'latencyRenderHostTime': 101.1},
                 {'role': 'b', 'transport': 'local', 'scenario': 'speech', 'expectedSilence': False, 'continuityPassed': True,
-                     'firstCaptureHostTime': 101, 'firstOutputHostTime': 109.08, 'localFixtureDurationSeconds': 10,
-                     'continuity': {'referenceOffsetSeconds': 1}}]
+                     'latencyCaptureHostTime': 101, 'latencyRenderHostTime': 100.08}]
         values = duplex_latencies(rows)
         self.assertAlmostEqual(values[0], 0.1)
         self.assertAlmostEqual(values[1], 0.08)
@@ -559,8 +551,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             assessed = row['captureToRenderLatencyWithAllowanceSeconds']
             assert isinstance(assessed, float)
             self.assertAlmostEqual(assessed, expected)
-        rows[0]['firstOutputHostTime'] += 0.2
-        rows[1]['firstOutputHostTime'] += 0.01
+        rows[0]['latencyRenderHostTime'] += 0.2
+        rows[1]['latencyRenderHostTime'] += 0.01
         message = r'310\.00 ms including 10 ms alignment allowance \(300\.00 ms measured\) exceeds 125 ms'
         with self.assertRaisesRegex(ValueError, message):
             duplex_latencies(rows)
@@ -573,6 +565,9 @@ class AudioE2ELifecycleTests(unittest.TestCase):
         assert isinstance(second_measurement, float)
         self.assertAlmostEqual(second_measurement, 0.09,
                                msg='Keep every measurement even when the first endpoint fails')
+        rows[0]['latencyRenderHostTime'] = 111.1
+        with self.assertRaisesRegex(ValueError, r'10100\.00 ms measured'):
+            duplex_latencies(rows)
         with self.assertRaises(ValueError):
             duplex_latencies(rows[:1])
 
@@ -588,8 +583,7 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                       for role in ('a', 'b')]
         speech_rows = [
             {'scenario': speech['id'], 'role': role, 'transport': 'local', 'expectedSilence': False,
-             'continuityPassed': True, 'firstCaptureHostTime': 100.0, 'firstOutputHostTime': 101.08,
-             'localFixtureDurationSeconds': 8.0, 'continuity': {'referenceOffsetSeconds': 1.0}}
+             'continuityPassed': True, 'latencyCaptureHostTime': 100.0, 'latencyRenderHostTime': 100.08}
             for role in ('a', 'b')
         ]
         samples = [
@@ -608,22 +602,21 @@ class AudioE2ELifecycleTests(unittest.TestCase):
     def test_duplex_latency_requires_measured_timestamps(self) -> None:
         cases = scenarios('smoke', 6)
         samples = [
-            (0, 0, 0, 'failed'),
-            (-1, 1, 2, 'failed'),
-            (1, -1, -2, 'failed'),
-            (True, True, 0, 'failed'),
-            (1, 1, False, 'failed'),
-            (1, float('inf'), 0, 'failed'),
-            (1, float('nan'), 0, 'failed'),
-            (100, 100.114, 0, 'passed'),
-            (100, 100.116, 0, 'failed'),
+            (0, 0, 'failed'),
+            (-1, 1, 'failed'),
+            (1, -1, 'failed'),
+            (True, True, 'failed'),
+            (1, None, 'failed'),
+            (1, float('inf'), 'failed'),
+            (1, float('nan'), 'failed'),
+            (100, 100.114, 'passed'),
+            (100, 100.116, 'failed'),
         ]
-        for index, (capture, output, offset, status) in enumerate(samples):
-            with self.subTest(capture=capture, output=output, offset=offset):
+        for index, (capture, output, status) in enumerate(samples):
+            with self.subTest(capture=capture, output=output):
                 rows: list[Measurement] = [
                     {'scenario': cases[0]['id'], 'role': role, 'transport': 'local', 'expectedSilence': False,
-                     'continuityPassed': True, 'firstCaptureHostTime': capture, 'firstOutputHostTime': output,
-                     'localFixtureDurationSeconds': 8, 'continuity': {'referenceOffsetSeconds': offset}}
+                     'continuityPassed': True, 'latencyCaptureHostTime': capture, 'latencyRenderHostTime': output}
                     for role in ('a', 'b')
                 ]
                 runner = Runner(self.root / f'timing-{index}')

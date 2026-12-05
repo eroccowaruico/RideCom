@@ -112,7 +112,7 @@ final class RenderedAudioProbe: @unchecked Sendable {
         )
     }
 
-    struct TimedRecording {
+    struct TimedRecording: Sendable {
         let audio: Recording
         let blocks: [RenderClockBlock]?
         let firstHostTime: Double?

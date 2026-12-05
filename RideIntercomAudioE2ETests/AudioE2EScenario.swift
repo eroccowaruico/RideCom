@@ -183,6 +183,7 @@ struct AudioE2ENetworkRun {
     let speechPair: String?
     let isolationNoise: IsolationNoiseFixture?
     let recordsLocalStartup: Bool
+    let measuresDuplexLatency: Bool
 
     var mixed: Bool { transport == "mixed" }
     var measuresIsolationNoise: Bool { isolationNoise != nil }
@@ -256,6 +257,7 @@ struct AudioE2ENetworkRun {
         speechPair = env["AUDIO_E2E_SPEECH_PAIR"]
         isolationNoise = env["AUDIO_E2E_ISOLATION_NOISE"].flatMap(IsolationNoiseFixture.init(rawValue:))
         recordsLocalStartup = env["AUDIO_E2E_RECORD_LOCAL_STARTUP"] == "1"
+        measuresDuplexLatency = env["AUDIO_E2E_DUPLEX_LATENCY"] == "1"
     }
 
     func verifyConfiguration() {

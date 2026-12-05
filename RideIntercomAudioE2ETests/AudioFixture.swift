@@ -111,7 +111,11 @@ final class AudioE2EBarrier {
 struct CaptureTimedFixture {
     let samples: [Float]
     private var origin: Double?
-    init(samples: [Float]) { self.samples = samples }
+    let repeats: Bool
+    init(samples: [Float], repeats: Bool = true) {
+        self.samples = samples
+        self.repeats = repeats
+    }
     mutating func render(capturedAt: Double, format: AudioFormat, frameCount: Int, restart: Bool = false) -> [Float] {
         if restart { origin = capturedAt }
         let start = origin ?? capturedAt
@@ -122,10 +126,18 @@ struct CaptureTimedFixture {
         var block: [Float] = []
         block.reserveCapacity(frameCount * format.channelCount)
         for frame in 0..<frameCount {
-            var position = (beginning + Double(frame) * step).truncatingRemainder(dividingBy: Double(samples.count))
-            if position < 0 { position += Double(samples.count) }
+            var position = beginning + Double(frame) * step
+            if repeats {
+                position = position.truncatingRemainder(dividingBy: Double(samples.count))
+                if position < 0 { position += Double(samples.count) }
+            }
+            guard position >= 0, position < Double(samples.count) else {
+                block.append(contentsOf: repeatElement(0, count: format.channelCount))
+                continue
+            }
             let index = Int(position), fraction = Float(position - Double(Int(position)))
-            let value = samples[index] * (1 - fraction) + samples[(index + 1) % samples.count] * fraction
+            let next = index + 1 < samples.count ? samples[index + 1] : (repeats ? samples[0] : 0)
+            let value = samples[index] * (1 - fraction) + next * fraction
             block.append(contentsOf: repeatElement(value, count: format.channelCount))
         }
         return block
@@ -134,7 +146,7 @@ struct CaptureTimedFixture {
 
 /// Test-only microphone boundary. Everything downstream uses the shipping path.
 final class SpeechFileInput: AudioInputStreamBackend {
-    private enum FrameDelivery { case speech, restartSpeech, silence, disabled }
+    private enum FrameDelivery { case speech, restartSpeech, silence, disabled, latency }
 
     struct DeliveryTiming: Encodable {
         let capture: Double
@@ -147,6 +159,8 @@ final class SpeechFileInput: AudioInputStreamBackend {
     let samples: [Float]
     private let timingLock = NSLock()
     private var frameDelivery = FrameDelivery.speech
+    private var latencyFixture: CaptureTimedFixture?
+    private var latencyOrigin: Double?
     private var firstCapture: Double?
     private var inputDelivery: (startedAt: Double, frames: [DeliveryTiming])?
     private var captureAges: [Double] = []
@@ -181,6 +195,30 @@ final class SpeechFileInput: AudioInputStreamBackend {
 
     func restartSpeech() {
         timingLock.withLock { frameDelivery = .restartSpeech }
+    }
+
+    func startLatencyFixture(_ samples: [Float]) {
+        timingLock.withLock {
+            latencyFixture = CaptureTimedFixture(samples: samples, repeats: false)
+            latencyOrigin = nil
+            frameDelivery = .latency
+        }
+    }
+
+    func finishLatencyFixture() -> Double? {
+        timingLock.withLock {
+            frameDelivery = .speech
+            latencyFixture = nil
+            return latencyOrigin
+        }
+    }
+
+    private func latencyBlock(capturedAt: Double, format: AudioFormat, frameCount: Int) -> [Float] {
+        timingLock.withLock {
+            if latencyOrigin == nil, latencyFixture != nil { latencyOrigin = capturedAt }
+            return latencyFixture?.render(capturedAt: capturedAt, format: format, frameCount: frameCount)
+                ?? Array(repeating: 0, count: frameCount * format.channelCount)
+        }
     }
 
     func observeInputDelivery() {
@@ -269,6 +307,23 @@ final class SpeechFileInput: AudioInputStreamBackend {
         #endif
     }
 
+    private func renderBlock(
+        _ delivery: FrameDelivery, fixture: inout CaptureTimedFixture, capturedAt: Double, format: AudioFormat,
+        frameCount: Int
+    ) -> [Float]? {
+        switch delivery {
+        case .disabled:
+            return nil
+        case .silence:
+            return Array(repeating: 0, count: frameCount * format.channelCount)
+        case .latency:
+            return latencyBlock(capturedAt: capturedAt, format: format, frameCount: frameCount)
+        case .speech, .restartSpeech:
+            return fixture.render(capturedAt: capturedAt, format: format, frameCount: frameCount,
+                                  restart: delivery == .restartSpeech)
+        }
+    }
+
     func startCapture(
         configuration: AudioInputStreamConfiguration, onFrame: @escaping (PCMFrame) -> Void
     ) throws -> AudioFormat {
@@ -282,10 +337,8 @@ final class SpeechFileInput: AudioInputStreamBackend {
             guard let self else { return }
             let (delivery, callback) = recordCaptureTime(frame.capturedAt,
                 duration: Double(frame.frameCount) / frame.format.sampleRate)
-            guard delivery != .disabled else { return }
-            let block = delivery == .silence ? Array(repeating: Float(0), count: frame.samples.count)
-                : fixture.render(capturedAt: frame.capturedAt, format: frame.format, frameCount: frame.frameCount,
-                                 restart: delivery == .restartSpeech)
+            guard let block = renderBlock(delivery, fixture: &fixture, capturedAt: frame.capturedAt,
+                                          format: frame.format, frameCount: frame.frameCount) else { return }
             deliver(PCMFrame(sequenceNumber: frame.sequenceNumber, format: frame.format,
                              capturedAt: frame.capturedAt, samples: block), callback: callback, onFrame: onFrame)
         }
@@ -304,10 +357,8 @@ final class SpeechFileInput: AudioInputStreamBackend {
                 let captureTime = captureEpoch + Double(sequence) * 0.01
                 defer { sequence += 1 }
                 let (delivery, callback) = recordCaptureTime(captureTime, duration: 0.01)
-                guard delivery != .disabled else { continue }
-                let block = delivery == .silence ? Array(repeating: Float(0), count: 480)
-                    : fixture.render(capturedAt: captureTime, format: .init(), frameCount: 480,
-                                     restart: delivery == .restartSpeech)
+                guard let block = renderBlock(delivery, fixture: &fixture, capturedAt: captureTime,
+                                              format: .init(), frameCount: 480) else { continue }
                 deliver(PCMFrame(sequenceNumber: sequence, format: .init(), capturedAt: captureTime, samples: block),
                         callback: callback, onFrame: onFrame)
             }

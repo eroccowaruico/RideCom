@@ -63,9 +63,9 @@ extension AudioE2ETests {
         let callReference = pair.endpoint.viewModel.currentCallReference
         let callDeadline = pair.endpoint.viewModel.callDisconnectDeadline
         var continuityFailures: [String] = []
-        for scenario in pair.endpoint.run.scenarios {
+        for (index, scenario) in pair.endpoint.run.scenarios.enumerated() {
             try await prepareNetworkScenario(scenario, pair: pair)
-            let failures = try await measureNetworkScenario(scenario, pair: pair, trace: trace)
+            let failures = try await measureNetworkScenario(scenario, index: index, pair: pair, trace: trace)
             continuityFailures.append(contentsOf: failures)
             try await pair.barrier.meet("measured-" + scenario.id)
         }
@@ -110,7 +110,7 @@ extension AudioE2ETests {
 
     @MainActor
     private func measureNetworkScenario(
-        _ scenario: AudioE2EScenario, pair: AudioE2EPair, trace: NetworkAudioTrace
+        _ scenario: AudioE2EScenario, index: Int, pair: AudioE2EPair, trace: NetworkAudioTrace
     ) async throws -> [String] {
         let endpoint = pair.endpoint
         let window = try await captureNetworkAudio(scenario, endpoint: endpoint, trace: trace)
@@ -132,12 +132,19 @@ extension AudioE2ETests {
             failures.append("\(scenario.id): short reply identity failed: \(replies)")
         }
         XCTAssertLessThanOrEqual(analysis.peak, 1.001, "Limiter must bound the actual output")
-        try attachNetworkMeasurement(scenario, endpoint: endpoint, window: window, analysis: analysis, counts: counts)
-        try await attachNetworkRecordings(scenario, endpoint: endpoint, window: window, analysis: analysis)
         if let failure = verifyNetworkOutput(scenario, window: window, analysis: analysis, counts: counts,
                                              status: endpoint.status) {
             failures.append(failure)
         }
+        let latency = if endpoint.run.measuresDuplexLatency && !scenario.expectsSilence {
+            try await measureDuplexLatency(index: index, scenario: scenario, pair: pair)
+        } else {
+            AudioLatencyObservation(capture: nil, render: nil, recording: nil)
+        }
+        try attachNetworkMeasurement(scenario, endpoint: endpoint, window: window, analysis: analysis,
+                                     timing: (counts, latency))
+        try await attachNetworkRecordings(scenario, endpoint: endpoint, window: window, analysis: analysis,
+                                          latencyRecording: latency.recording)
         return failures
     }
 
@@ -201,8 +208,9 @@ extension AudioE2ETests {
     @MainActor
     private func attachNetworkMeasurement(
         _ scenario: AudioE2EScenario, endpoint: AudioE2EEndpoint, window: NetworkAudioWindow,
-        analysis: NetworkAudioAnalysis, counts: NetworkAudioCounts
+        analysis: NetworkAudioAnalysis, timing: (NetworkAudioCounts, AudioLatencyObservation)
     ) throws {
+        let (counts, latency) = timing
         let viewModel = endpoint.viewModel
         let role = endpoint.run.role
         let transport = endpoint.run.transport
@@ -219,6 +227,8 @@ extension AudioE2ETests {
             "localFixtureDurationSeconds": Double(input.samples.count) / 48_000,
             "continuity": try JSONSerialization.jsonObject(with: JSONEncoder().encode(analysis.continuity)),
             "continuityPassed": analysis.continuityPassed,
+            "latencyCaptureHostTime": latency.capture as Any? ?? NSNull(),
+            "latencyRenderHostTime": latency.render as Any? ?? NSNull(),
             "acknowledgements": try audioE2EOptionalJSON(analysis.replies),
             "outputPlaybackResets": counts.playbackResets,
             "firstCaptureHostTime": window.firstCapture as Any? ?? NSNull(),
@@ -251,7 +261,8 @@ extension AudioE2ETests {
     @MainActor
     private func attachNetworkRecordings(
         _ scenario: AudioE2EScenario, endpoint: AudioE2EEndpoint,
-        window: NetworkAudioWindow, analysis: NetworkAudioAnalysis
+        window: NetworkAudioWindow, analysis: NetworkAudioAnalysis,
+        latencyRecording: RenderedAudioProbe.Recording?
     ) async throws {
         let directory = endpoint.directory
         let role = endpoint.run.role
@@ -265,6 +276,7 @@ extension AudioE2ETests {
         let mixedRecording = analysis.mixedRecording
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var recordings = [("speech", rendered)]
+        if let latencyRecording { recordings.append(("latency-speech", latencyRecording)) }
         if !scenario.expectsSilence && (!continuityPassed || waitsForInternet || endpoint.run.measuresIsolationNoise) {
             recordings.append(("decoded", decodedRecording))
             recordings.append(("mixed", mixedRecording))

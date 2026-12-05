@@ -42,19 +42,20 @@ struct SpeechContinuity: Codable, Sendable {
         guard !reference.isEmpty, !output.isEmpty, referenceRate > 0, outputRate > 0,
               reference.allSatisfy(\.isFinite), output.allSatisfy(\.isFinite) else { return empty }
         let referenceDuration = Double(reference.count) / referenceRate
-        let prefixSeconds = startsAtBeginning ? ceil(referenceDuration) : 0
+        let prefix = startsAtBeginning ? ceil(referenceDuration) : 0
         let duration = Double(output.count) / outputRate + referenceDuration + 0.1
         let count = Int(duration * referenceRate)
         // A newly started fixture has no preceding cycle. Model the wait
         // before its first sample without cropping any received audio.
-        let repeated = Array(repeating: Float(0), count: Int(prefixSeconds * referenceRate))
+        let repeated = Array(repeating: Float(0), count: Int(prefix * referenceRate))
             + (0..<count).map { reference[$0 % reference.count] }
         let ref = RenderedAudioProbe.features(repeated, rate: referenceRate)
         let out = RenderedAudioProbe.features(output, rate: outputRate)
         guard out.count >= 20, ref.count >= out.count else { return empty }
-        let candidates = min(ref.count - out.count + 1, Int(max(prefixSeconds, referenceDuration) * 100) + 1)
-        let (offset, best) = spectralAlignment(ref, output: out, candidates: candidates)
-        let latest = startsAtBeginning ? min(offset * 10 + 15, Int(prefixSeconds * 1000)) : offset * 10 + 15
+        let candidates = min(ref.count - out.count + 1, Int(max(prefix, referenceDuration) * 100) + 1)
+        let scores = spectralAlignmentScores(ref, output: out, candidates: candidates)
+        let offset = scores.indices.max { scores[$0] < scores[$1] } ?? 0
+        let latest = startsAtBeginning ? min(offset * 10 + 15, Int(prefix * 1000)) : offset * 10 + 15
         let fineOffset = refineOffset(max(0, offset * 10 - 15)...latest, reference: repeated,
                                       referenceRate: referenceRate, output: output, outputRate: outputRate)
         let sampleOffset = Int(Double(fineOffset) * referenceRate / 1000)
@@ -77,7 +78,7 @@ struct SpeechContinuity: Codable, Sendable {
         let matchedRatio = windows.isEmpty ? 0
             : Double(windows.filter { $0.correlation >= 0.65 }.count) / Double(windows.count)
         return Self(
-            alignmentCorrelation: best, referenceOffsetSeconds: Double(fineOffset) / 1000 - prefixSeconds,
+            alignmentCorrelation: max(0, scores[offset]), referenceOffsetSeconds: Double(fineOffset) / 1000 - prefix,
             matchedWindowRatio: matchedRatio,
             missingActiveRatio: activeCount == 0 ? 1 : Double(missingCount) / Double(activeCount),
             longestMissingSeconds: Double(longest) / 100, activeSeconds: Double(activeCount) / 100,
@@ -90,9 +91,9 @@ struct SpeechContinuity: Codable, Sendable {
         )
     }
 
-    private static func spectralAlignment(
+    static func spectralAlignmentScores(
         _ reference: [[Float]], output: [[Float]], candidates: Int
-    ) -> (Int, Float) {
+    ) -> [Float] {
         var correlations = [Float](repeating: 0, count: candidates)
         for band in 0..<16 {
             var products = correlations.map { _ in Float(0) }
@@ -105,13 +106,10 @@ struct SpeechContinuity: Codable, Sendable {
             energy[index + 1] = energy[index] + reference[index].reduce(0) { $0 + $1 * $1 }
         }
         let outputEnergy = output.reduce(Float(0)) { $0 + $1.reduce(0) { $0 + $1 * $1 } }
-        var offset = 0, best: Float = 0
-        for index in correlations.indices {
+        return correlations.indices.map { index in
             let denominator = sqrt(max(0, (energy[index + output.count] - energy[index]) * outputEnergy))
-            let score = denominator > 0.01 ? correlations[index] / denominator : 0
-            if score > best { offset = index; best = score }
+            return denominator > 0.01 ? correlations[index] / denominator : 0
         }
-        return (offset, best)
     }
 
     // 10 ms RMS bins distinguish reference pauses from newly missing speech.
@@ -136,7 +134,7 @@ struct SpeechContinuity: Codable, Sendable {
     // Refine the ONE global offset using a 1 ms energy envelope. A native
     // codec's fractional 10 ms delay must not mislabel the edge of a short
     // syllable as missing. No local alignment or time warping is introduced.
-    private static func refineOffset(
+    static func refineOffset(
         _ offsets: ClosedRange<Int>, reference: [Float], referenceRate: Double, output: [Float], outputRate: Double
     ) -> Int {
         let fineReference = rms(reference, rate: referenceRate, binsPerSecond: 1000)
@@ -175,6 +173,19 @@ struct SpeechContinuity: Codable, Sendable {
             }
         }
         return (activeCount, missingBins)
+    }
+
+    static func containsCompleteUtterance(
+        reference: [Float], output: [Float], outputRate: Double, firstOutputSample: Int
+    ) -> Bool {
+        let expected = rms(reference, rate: 48_000)
+        let heard = rms(output, rate: outputRate, firstSample: firstOutputSample)
+        guard heard.count >= expected.count else { return false }
+        let active = activeBins(expected, count: expected.count)
+        let (count, missing) = missingSpeech(referenceRMS: expected, outputRMS: heard, active: active)
+        guard let first = active.firstIndex(of: true), let last = active.lastIndex(of: true) else { return false }
+        return count > 0 && missing.reduce(0) { $0 + $1.count } <= count / 100
+            && missing.allSatisfy { $0.count <= 2 && !$0.contains(first) && !$0.contains(last) }
     }
 
     private static func matchedWindows(

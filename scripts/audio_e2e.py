@@ -138,12 +138,7 @@ def measurements(folder: Path, expected_ids: Sequence[str], role: str, transport
 
 
 def duplex_latencies(rows: Sequence[Mapping[str, object]]) -> list[float]:
-    """Mac and its Simulator share the monotonic host clock, unlike two phones.
-
-    Resolve the known repeating fixture phase ONCE per recording. The bounded
-    production queues are much shorter than a fixture period; a per-window fit
-    would conceal changes in playback delay and is deliberately not used.
-    """
+    """Compare a one-shot stimulus on the two endpoints' shared monotonic clock."""
     values, failures = [], []
     for row in rows:
         if row['expectedSilence']:
@@ -157,24 +152,15 @@ def duplex_latencies(rows: Sequence[Mapping[str, object]]) -> list[float]:
             failures.append('Latency requires both measured endpoints')
             continue
         sender = remote[0]
-        period = sender['localFixtureDurationSeconds']
-        output_time = row['firstOutputHostTime']
-        capture_time = sender['firstCaptureHostTime']
-        continuity = row['continuity']
-        if not isinstance(continuity, dict):
-            raise TypeError('Invalid continuity measurement')
-        offset = continuity['referenceOffsetSeconds']
-        if not isinstance(period, (int, float)) or not isinstance(output_time, (int, float)) or not isinstance(capture_time, (int, float)) or not isinstance(offset, (int, float)):
-            raise TypeError('Invalid capture/render timing')
-        if (any(isinstance(value, bool) for value in (period, output_time, capture_time, offset))
-                or not (output_time > 0 and capture_time > 0)):
-            failures.append('Invalid capture/render timing')
+        output_time = row['latencyRenderHostTime']
+        capture_time = sender['latencyCaptureHostTime']
+        endpoint = f"{row['transport']} {row['scenario']} {row['role']}"
+        if (not isinstance(output_time, (int, float)) or not isinstance(capture_time, (int, float))
+                or any(isinstance(value, bool) or not math.isfinite(value) or value <= 0
+                       for value in (output_time, capture_time))):
+            failures.append(f'{endpoint}: missing or invalid one-shot capture/render timing')
             continue
-        delay = output_time - capture_time - offset
-        if not math.isfinite(period) or period < 2 or not math.isfinite(delay):
-            failures.append('Invalid capture/render timing')
-            continue
-        delay -= round(delay / period) * period
+        delay = output_time - capture_time
         if not isinstance(row, dict):
             raise TypeError('Measurement row must be mutable')
         row['captureToRenderLatencySeconds'] = delay
@@ -183,7 +169,6 @@ def duplex_latencies(rows: Sequence[Mapping[str, object]]) -> list[float]:
         allowance = 0.01
         comparison = delay + allowance
         row['captureToRenderLatencyWithAllowanceSeconds'] = comparison
-        endpoint = f"{row['transport']} {row['scenario']} {row['role']}"
         if delay < -allowance:
             failures.append(f"{endpoint}: invalid negative measured latency of {delay * 1000:.2f} ms")
         elif comparison > 0.125:
@@ -510,6 +495,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             'AudioE2ETests/testContinuityRejectsGapsRepeatsAndMissingSpeech',
             'AudioE2ETests/testContinuityMeasuresTheSameGapFromDifferentRecordingStarts',
             'AudioE2ETests/testContinuityIgnoresSilenceBeforeRestartButDetectsLostOpening',
+            'AudioE2ETests/testOneShotLatencyRejectsAmbiguousAndIncompleteSpeech',
             'AudioE2ETests/testMicroGapOverlapAndClickAreRejected',
             'AudioE2ETests/testConversationOracleRejectsMissingAcknowledgements',
             'AudioE2ETests/testSystemSessionAcceptsCallProfiles']
@@ -575,6 +561,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             environment = {'AUDIO_E2E_RUN': run_id, 'AUDIO_E2E_TRANSPORT': transport,
                 'AUDIO_E2E_SPEECH_PAIR': args.speech_pair,
                 'AUDIO_E2E_WORKER_URL': f'http://127.0.0.1:{port}', 'AUDIO_E2E_SCENARIOS': json.dumps(cases)}
+            if not recovery_wait and not args.group_peer_isolation and transport != 'mixed':
+                environment['AUDIO_E2E_DUPLEX_LATENCY'] = '1'
             if isolation_noise:
                 environment['AUDIO_E2E_ISOLATION_NOISE'] = '1' if isolation_noise == 'tones' else isolation_noise
             if args.saved_group_start or args.group_peer_isolation:
@@ -616,6 +604,9 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 commands.append(('test-' + name, ['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
                     '-destination', destination, '-parallel-testing-enabled', 'NO']))
             timeout = 120 + sum(case['seconds'] + 20 for case in cases)
+            if environment.get('AUDIO_E2E_DUPLEX_LATENCY') == '1':
+                timeout += 10 * sum(not (case['localMute'] or case['outputMute'] or case['masterVolume'] == 0
+                                         or case['peerVolume'] == 0) for case in cases)
             if recovery_wait:
                 # The quiet interval and two speech samples follow the initial speech sample.
                 timeout += recovery_wait + 90 + 2 * cases[0]['seconds']
