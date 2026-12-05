@@ -1186,3 +1186,11 @@ RTC側は入室のHTTP 502から既知の4工程を読み取る。未知の値�
 架空の宛先を使い、通常の通知先登録と許可発行を通した。自動トレース無効相当のMiniflareでは、同じ呼び出しを再送しても代替APNsへの送信は1件だった。同時の重複送信も1件。自動トレース有効時は登録と呼び出しがHTTP 503になり送信は0件で、宛先の解除は成功した。該当する4件が合格し、試験ログに架空の宛先の値はなかった。実Cloudflareのログ、実APNsの受付、着信と「接続」は未確認。控えは `.validation/sandbox-direct-notification.XLQtef/`。
 
 固定Previewではトレースを100%で有効にしている。Cloudflareの自動トレースは外向き `fetch` のURLパスを記録し得る。クエリを伏せる設定の対象はクエリ文字列に限られ、APNsの宛先はURLパスに残る。試験期間だけ固定Previewの自動トレースを止めるか、依頼者が判断する。試験時は配置の実効値と合成宛先での観測を照合してから、試験端末への送信に進む。[Cloudflareの記録項目](https://developers.cloudflare.com/observability/traces/spans-and-attributes/)・[トレースの設定](https://developers.cloudflare.com/workers/observability/traces/)
+
+### iPhone試験ランナーのURL起動で招待が記録される経路を確かめる
+
+2026-12-06。共有main `506931f8` の試験ランナーをiPhone 17 ProのiOS 27.2 Simulatorで動かした。Build 3505のDebug-Validationを使った。先に、過去の合成招待の試験3回から、XCTestのURL起動操作が完全なURLを出力したことを確認した。
+
+今回の試験では、専用の一時ファイルに架空の招待を入れた。無効な文字列も正しい架空の招待も、読み取りの後にファイルから消えることを確認した。その後、ランナーのUIKitからURLを開いた。起動には失敗し、OSの失敗ログとXcodeの試験出力から完全な架空URLを1件ずつ検出した。XCTestの操作記録にはURLがなかった。失敗したテストは1件で、試験通話は始まらなかった。試験終了後に一時差分を外し、専用Simulatorを削除した。次回用Buildは3506。証跡は `.validation/installed-trial-private-open.y5AzI2/`。
+
+XCTestのURL起動とランナーからのUIKit起動は、鍵を含む試験招待の受け渡しには使わない。次に、既存の処理で登録済みの試験相手に暗号化したグループ招待を送り、受信箱からグループを保存した後、ランナーが該当するグループを選んでミュートできるかを手元で確かめる。本番の招待、実機の起動と双方向音声は未確認。[登録済み相手へのグループ招待](../../spec/App/通信仕様.md#グループ自動配送の実行契約)
