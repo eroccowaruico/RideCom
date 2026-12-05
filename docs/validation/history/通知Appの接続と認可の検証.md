@@ -182,3 +182,9 @@ Macの共有schemeで `GroupDeliveryFlowTests` を実行した。修正前は追
 OSのバナーを開くと、RideComが同じ通知IDでWorkerへ照会し、HTTP 200で送り主を取得した。通話セッションの開始と、Standardの通話画面に試験用の送り主名が出ることを確認した。通知はWorkerが組み立てたデータを使い、Simulatorで見つけるために表示文だけ置き換えた。通話の通信部は試験用セッションを使った。
 
 XCUITestの修正前の判定は、Standard画面でAdvanced用の切断ボタンを探したため失敗した。Standardの切断ボタンと通話相手名を同じ画面で判定するよう直し、1件が合格した。失敗とスキップは0件。音声機器を復元し、専用Simulatorを回収した。試験用差分と実行控えは `.validation/product-notification-positive/` に保存した。合格時の控えは同所の `run.afqdW4/`。実APNsの配達、相手との双方向音声、実機ロック中の応答は未確認。
+
+## Build 3497の配布署名を本番の通知設定と照合する
+
+2026-12-06。Xcode標準保存先のiOS Archiveから、既存の `scripts/ExportOptions.plist` を使ってBuild 3497のIPAをローカルに書き出した。署名と署名者の種別を検査し、配布署名の `aps-environment` が `production`、アプリの接続先が本番Workerであることを確認した。Workerの通知が有効で、送信先が本番APNs、鍵の登録があり、通知topicがIPA内のBundle IDと一致した。控えは `.validation/production-apns-3497.9r4oJW/`。
+
+このIPAは本番通知の試験に使える署名構成である。TestFlightへの送信と端末導入は行っていない。実APNsの受付、試験端末への到着、通知の「接続」は[本番の受入](../../backlog/未実装課題.md#サンドボックスと本番で呼び出し通知を届ける)で確認する。
