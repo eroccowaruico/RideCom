@@ -9,6 +9,7 @@ nonisolated final class AudioPacketDelivery: @unchecked Sendable {
         let packet: RTCAudioPacket
         let queuedAt: ContinuousClock.Instant
         let duration: TimeInterval
+        let isSourceActive: @Sendable () -> Bool
     }
     private let lock = NSLock()
     private var accepting = false
@@ -19,7 +20,7 @@ nonisolated final class AudioPacketDelivery: @unchecked Sendable {
     private var dropped = 0
     var droppedPacketCount: Int { lock.withLock { dropped } }
 
-    func enqueue(_ packet: RTCAudioPacket, whileSourceIsActive: @Sendable () -> Bool) {
+    func enqueue(_ packet: RTCAudioPacket, whileSourceIsActive: @escaping @Sendable () -> Bool) {
         let samplesDuration = Double(packet.sampleCount ?? 0)
             / Double(packet.format.channelCount) / packet.format.sampleRate
         let duration = samplesDuration.isFinite && samplesDuration > 0 ? samplesDuration : 0.02
@@ -32,7 +33,8 @@ nonisolated final class AudioPacketDelivery: @unchecked Sendable {
             }
             var packet = packet
             packet.captureToSendQueue = ProcessInfo.processInfo.systemUptime - packet.capturedAt
-            pending.append(Entry(packet: packet, queuedAt: .now, duration: duration))
+            pending.append(Entry(packet: packet, queuedAt: .now, duration: duration,
+                                 isSourceActive: whileSourceIsActive))
             pendingDuration += duration
             startWorker()
         }
@@ -74,7 +76,7 @@ nonisolated final class AudioPacketDelivery: @unchecked Sendable {
                 while !pending.isEmpty {
                     let entry = pending.removeFirst()
                     pendingDuration = max(0, pendingDuration - entry.duration)
-                    if entry.queuedAt.duration(to: .now) < .milliseconds(100) {
+                    if entry.queuedAt.duration(to: .now) < .milliseconds(100), entry.isSourceActive() {
                         return (session, entry.packet)
                     }
                     dropped += 1

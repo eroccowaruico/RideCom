@@ -98,6 +98,28 @@ struct TransportAdapterTests {
         adapter.disconnect()
     }
 
+    @Test func queuedAudioFromAFinishedSourceIsNotSent() async {
+        let rtc = FakeRTCCallSession()
+        let gate = ManualAsyncGate()
+        rtc.audioGate = gate
+        let adapter = RideIntercomCallSessionAdapter(rtcSession: rtc)
+        defer { adapter.disconnect() }
+        adapter.startMedia()
+        let source = AudioFrameDelivery { _ in }
+        let send = adapter.makeAudioPacketSink(whileSourceIsActive: { source.isActive })
+        let currentSend = adapter.makeAudioPacketSink(whileSourceIsActive: { true })
+
+        send(.init(sequenceNumber: 0, codec: .pcm16, payload: Data([0, 0])))
+        await gate.waitForEntry()
+        send(.init(sequenceNumber: 1, codec: .pcm16, payload: Data([0, 0])))
+        source.finish()
+        currentSend(.init(sequenceNumber: 2, codec: .pcm16, payload: Data([0, 0])))
+        await gate.release()
+
+        await AppTestSupport.waitUntil { rtc.sentAudioSequences.last == 2 }
+        #expect(rtc.sentAudioSequences == [0, 2])
+    }
+
     private func audioArrivesWhileUIIsOccupied(_ rtc: FakeRTCCallSession) -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(30)
         while ContinuousClock.now < deadline {
