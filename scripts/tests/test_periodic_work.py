@@ -66,6 +66,15 @@ class PeriodicWorkTests(unittest.TestCase):
                           "重要度@3010", "Xcode@3015"])
         self.assertEqual(gate.unshared_build_milestones(3410, 3412, 418), [])
 
+    def test_code_review_preserves_existing_rounds_then_uses_120_builds(self) -> None:
+        self.assertEqual(gate.next_milestone("コード整理", 2940), 3000)
+        self.assertEqual(gate.next_milestone("コード整理", 3000), 3120)
+        self.assertEqual(gate.next_milestone("コード整理", 3120), 3240)
+        self.assertIn("コード整理@3000", self.check(3119, 100))
+        self.assertNotIn("コード整理@3060", self.check(3119, 100))
+        self.assertNotIn("コード整理@3120", self.check(3119, 100))
+        self.assertIn("コード整理@3120", self.check(3120, 100))
+
     def test_forecast_on_boundary_uses_same_next_round_as_gate(self) -> None:
         now = self.now.replace(hour=23, minute=59)
         lines = gate.upcoming(2440, 2560, now, (5, 10))
