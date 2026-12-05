@@ -23,7 +23,9 @@ extension AudioE2ETests {
             return AudioE2EWorkerConnection(url: nil, fixture: nil, room: room)
         }
         let url = try XCTUnwrap(URL(string: try XCTUnwrap(options.workerURL)))
-        guard options.role == "a" else { return AudioE2EWorkerConnection(url: url, fixture: nil, room: room) }
+        guard options.role == "a" || options.observesStandaloneTrialSender else {
+            return AudioE2EWorkerConnection(url: url, fixture: nil, room: room)
+        }
         let fixture = try AudioE2EWorker(
             port: UInt16(try XCTUnwrap(url.port)), run: options.identifier, room: room,
             checksInternetRecovery: options.checksInternetRecovery,

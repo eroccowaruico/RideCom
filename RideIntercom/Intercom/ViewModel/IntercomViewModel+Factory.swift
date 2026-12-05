@@ -25,6 +25,7 @@ extension IntercomViewModel {
         #if DEBUG && RIDEINTERCOM_VALIDATION
         #if targetEnvironment(simulator)
         NotificationResponseFixture.prepare(defaults: defaults, directory: directory)
+        TrialTransmissionDeadline.prepareLoopbackIdentity(defaults: defaults)
         #endif
         // UI fixtures start signed in with a name, except the test that checks the name prompt.
         let environment = ProcessInfo.processInfo.environment
@@ -71,7 +72,9 @@ extension IntercomViewModel {
         (callSession as? InternetCredentialRecoveryFixture)?.bind(self)
         #endif
         #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
-        if NotificationResponseFixture.usesLoopbackWorker { setRTCTransportRoutes([.webRTC]) }
+        if NotificationResponseFixture.usesLoopbackWorker || TrialTransmissionDeadline.loopbackMemberID != nil {
+            setRTCTransportRoutes([.webRTC])
+        }
         NotificationResponseFixture.runGroupInvitation(in: self)
         #endif
         monitorGroupDeliveryPath()
@@ -89,6 +92,7 @@ extension IntercomViewModel {
         namespace: String, userID: String, localIdentity: UserDefaultsLocalMemberIdentityStore
     ) -> (CallSession?, InternetConnectionSettingsStore) {
         #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if let trial = TrialTransmissionDeadline.loopbackInfrastructure(namespace: namespace) { return trial }
         if NotificationResponseFixture.usesLoopbackWorker,
            let store = NotificationResponseFixture.makeStore(
             namespace: namespace, userID: userID, memberID: localIdentity.loadOrCreate().memberID) {

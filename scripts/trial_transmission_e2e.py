@@ -6,6 +6,7 @@ import json
 import os
 import plistlib
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,8 @@ class CallSample(TypedDict):
     testRunnerPresent: bool
     recordedAt: float
     uptime: float
+    availableRoutes: list[str]
+    authenticatedPeers: int
 
 
 def instance(sample: CallSample) -> tuple[str, int, str]:
@@ -114,7 +117,7 @@ def app_temporary_directory(device: str) -> Path:
 
 
 def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStack,
-                        paired: tuple[str, Path] | None = None) -> None:
+                        paired: tuple[str, Path] | None = None, webrtc_port: int | None = None) -> None:
     temporary = app_temporary_directory(device)
     observation = temporary / 'background-call-standard-open.json'
     env = os.environ | {
@@ -129,6 +132,8 @@ def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStac
         env['SIMCTL_CHILD_RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE'] = group
         env['SIMCTL_CHILD_RIDEINTERCOM_TRIAL_SYNTHETIC_INPUT'] = '1'
         env['SIMCTL_CHILD_RIDEINTERCOM_BACKGROUND_GROUP_INVITATION'] = (control / 'receiver-invitation.url').read_text()
+    if webrtc_port is not None:
+        env['SIMCTL_CHILD_RIDEINTERCOM_TRIAL_WEBRTC_PORT'] = str(webrtc_port)
     if not runner.run('app-launch', ['xcrun', 'simctl', 'launch', device, BUNDLE,
                       '-AppleLanguages', '(en)', '-AppleLocale', 'en_US'], env=env, timeout=30):
         raise RuntimeError('Could not launch the independent App')
@@ -190,18 +195,32 @@ def observe_runner_loss(runner: Runner, device: str, plan: Path, stack: ExitStac
     (runner.out / 'proof.json').write_text(json.dumps(proof, indent=2) + '\n')
     if not same or not after['audioReady'] or not after['muted'] or observed_delay is None or observed_delay > 6.5:
         raise RuntimeError('The original call did not mute within the observation interval')
+    if webrtc_port is not None:
+        authenticated = all(row['availableRoutes'] == ['webRTC'] and row['authenticatedPeers'] == 1
+                            for row in (before, after))
+        runner.record('sender-webrtc-only', [], 'passed' if authenticated else 'failed',
+                      int(not authenticated), time.monotonic(),
+                      f"Authenticated peers before/after: {before['authenticatedPeers']}/{after['authenticatedPeers']}.")
     if 'RIDE_INSTALLED_TRIAL_TRANSMISSION_FINISHED' in log.read_text(errors='replace').splitlines():
         raise RuntimeError('XCTest finished the mute operation itself')
     runner.record('independent-mute-deadline', [], 'passed', 0, time.monotonic())
+    if paired is not None:
+        (control / 'sender-observed').touch()
 
 
-def verify_paired_render(runner: Runner, sender: str, receiver: str, stack: ExitStack) -> None:
+def verify_paired_render(runner: Runner, sender: str, receiver: str, stack: ExitStack, transport: str) -> None:
     group = str(uuid4())
     destination = 'platform=iOS Simulator,id=' + receiver
     settings, source = build_audio_host(runner, 'ios', destination, 'Debug')
-    environment = {'AUDIO_E2E_RUN': group, 'AUDIO_E2E_ROLE': 'b', 'AUDIO_E2E_TRANSPORT': 'local',
+    environment = {'AUDIO_E2E_RUN': group, 'AUDIO_E2E_ROLE': 'b', 'AUDIO_E2E_TRANSPORT': transport,
                    'AUDIO_E2E_STANDALONE_RECEIVER': '1', 'AUDIO_E2E_STANDALONE_TRIAL_SENDER': '1',
                    'AUDIO_E2E_SCENARIOS': json.dumps(scenarios('smoke', 8))}
+    port = None
+    if transport == 'webrtc':
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as reservation:
+            reservation.bind(('127.0.0.1', 0))
+            port = reservation.getsockname()[1]
+        environment['AUDIO_E2E_WORKER_URL'] = f'http://127.0.0.1:{port}'
     receiver_plan = configure_test_run(source, 'trial-runner-receive-' + group, 'ios',
                                        settings['RIDEINTERCOM_STORAGE_NAMESPACE'], environment)
     stack.callback(receiver_plan.unlink, missing_ok=True)
@@ -216,7 +235,7 @@ def verify_paired_render(runner: Runner, sender: str, receiver: str, stack: Exit
     wait_for_test_log(runner.out / 'receiver.log', 'AUDIO_E2E_NATIVE_READY', process)
     control = app_temporary_directory(receiver) / f'RideIntercom.AudioE2E.{group}.b'
     wait_for(lambda: (control / 'receiver-invitation.url').exists() or None, 60, 'The peer never prepared its invite')
-    observe_runner_loss(runner, sender, sender_plan, stack, (group, control))
+    observe_runner_loss(runner, sender, sender_plan, stack, (group, control), port)
     check_endpoint(runner, 'receiver', process, Path(settings['BUILD_DIR']), selector)
 
 
@@ -224,7 +243,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--paired-render', action='store_true',
                         help='Also verify the remote native render before and after the sender runner stops.')
+    parser.add_argument('--transport', choices=['local', 'webrtc'], default='local')
     options = parser.parse_args()
+    if options.transport == 'webrtc' and not options.paired_render:
+        parser.error('--transport webrtc requires --paired-render')
     os.chdir(ROOT)
     os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
     validation = ROOT / '.validation'
@@ -252,7 +274,7 @@ def main() -> int:
                 receiver_audio = SimulatorAudioPin(receiver)
                 stack.callback(receiver_audio.restore)
                 receiver_audio.pin()
-                verify_paired_render(runner, device, receiver, stack)
+                verify_paired_render(runner, device, receiver, stack, options.transport)
             else:
                 plan = prepare_test(runner, device, stack)
                 observe_runner_loss(runner, device, plan, stack)

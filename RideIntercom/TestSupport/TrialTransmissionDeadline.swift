@@ -72,6 +72,38 @@ enum TrialTransmissionDeadline {
     static let usesSyntheticInput = isEnabled && requestedGroup.flatMap(UUID.init(uuidString:)) != nil
         && ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_SYNTHETIC_INPUT"] == "1"
 
+    private static let loopbackPort: UInt16? = {
+        guard usesSyntheticInput,
+              let value = ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_WEBRTC_PORT"],
+              let port = UInt16(value), port > 0 else { return nil }
+        return port
+    }()
+
+    static var loopbackMemberID: String? {
+        guard loopbackPort != nil, let requestedGroup else { return nil }
+        return "e2e-a-" + requestedGroup.prefix(8)
+    }
+
+    static func prepareLoopbackIdentity(defaults: UserDefaults) {
+        if let memberID = loopbackMemberID { defaults.set(memberID, forKey: "RideIntercom.localMemberID") }
+    }
+
+    static func loopbackInfrastructure(namespace: String) -> (CallSession, InternetConnectionSettingsStore)? {
+        guard namespace.hasPrefix("RideIntercom.Validation."), let memberID = loopbackMemberID,
+              let port = loopbackPort, let requestedGroup,
+              let origin = URL(string: "https://127.0.0.1:\(port)"),
+              let session = LoopbackWebRTCCallFixture.session(memberID: memberID, port: port, token: requestedGroup)
+        else { return nil }
+        let store = InternetConnectionSettingsStore(keychain: SystemKeychainSecretStore(), namespace: namespace,
+                                                    fixedWorkerOrigin: origin)
+        do {
+            try store.save(url: origin.absoluteString, token: requestedGroup)
+            return (session, store)
+        } catch {
+            preconditionFailure("Could not prepare the validation WebRTC account")
+        }
+    }
+
     nonisolated static func syntheticInput(replacing frame: PCMFrame, frequency: Double) -> PCMFrame {
         var signal = frame
         let phase = frame.capturedAt.truncatingRemainder(dividingBy: 1)

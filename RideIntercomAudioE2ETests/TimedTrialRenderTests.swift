@@ -9,7 +9,7 @@ import XCTest
 extension AudioE2ETests {
     @MainActor
     func verifyStandaloneTrialSender(
-        _ model: IntercomViewModel, probe: RenderedAudioProbe, invitation: URL, directory: URL
+        _ model: IntercomViewModel, probe: RenderedAudioProbe, invitation: URL, directory: URL, route: RouteKind
     ) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -20,7 +20,7 @@ extension AudioE2ETests {
         XCTAssertTrue(model.setCallMuted(true, for: call))
         try await waitUntil(seconds: 100, description: "Authenticated standalone trial sender",
                             status: { model.routeLabel }, condition: {
-            model.availableCallRoutes == [.multipeer] && model.authenticatedPeerIDs.count == 1
+            model.availableCallRoutes == [route] && model.authenticatedPeerIDs.count == 1
                 && model.isCallMediaStarted && model.isAudioReady
         })
         probe.reset(recordsRenderClock: true)
@@ -32,9 +32,17 @@ extension AudioE2ETests {
         let marker = try JSONDecoder().decode(TrialRunnerCutoff.self, from: Data(contentsOf: cutoffFile))
         try await Task.sleep(for: .seconds(max(0, marker.unmutedAt + 8 - Date().timeIntervalSince1970)))
         XCTAssertEqual(model.currentCallReference, call)
+        XCTAssertEqual(model.availableCallRoutes, [route])
         XCTAssertEqual(model.authenticatedPeerIDs.count, 1)
         XCTAssertTrue(model.isMuted && model.isCallMediaStarted && model.isAudioReady)
         try verifyRunnerLossOutput(probe, marker: marker)
+        let senderObserved = directory.appendingPathComponent("sender-observed")
+        try await waitUntil(seconds: 15, description: "Sender verified after runner loss",
+                            status: { "Waiting for sender evidence" },
+                            condition: { FileManager.default.fileExists(atPath: senderObserved.path) })
+        XCTAssertEqual(model.currentCallReference, call)
+        XCTAssertEqual(model.availableCallRoutes, [route])
+        XCTAssertEqual(model.authenticatedPeerIDs.count, 1)
     }
 
     private func verifyRunnerLossOutput(_ probe: RenderedAudioProbe, marker: TrialRunnerCutoff) throws {

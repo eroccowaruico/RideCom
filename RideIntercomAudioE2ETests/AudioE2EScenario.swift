@@ -276,7 +276,8 @@ struct AudioE2ENetworkRun {
         if standaloneDiagnostics { XCTAssertTrue(standaloneReceiver) }
         XCTAssertFalse(observesStandaloneTrialSender && (!standaloneReceiver || standaloneDiagnostics))
         if standaloneReceiver {
-            XCTAssertTrue(role == "b" && transport == "local" && !waitsForLateParticipant && !movesToBackground
+            let supportedRoute = transport == "local" || (transport == "webrtc" && observesStandaloneTrialSender)
+            XCTAssertTrue(role == "b" && supportedRoute && !waitsForLateParticipant && !movesToBackground
                 && !recovery && !checksBackgroundMute && !checksBackgroundSilence && mutedWait == 0)
             XCTAssertEqual(scenarios.count, 1)
         }

@@ -2,7 +2,6 @@
 import CryptoKit
 import Foundation
 import RTC
-@_spi(Validation) import RTCNativeWebRTC
 
 @MainActor
 enum NotificationResponseFixture {
@@ -130,16 +129,9 @@ enum NotificationResponseFixture {
     }()
 
     static func makeMediaSession(memberID: String) -> RideIntercomCallSessionAdapter? {
-        guard isRequested, let input = try? bootstrap(), let media = input.media, media.port > 0,
-              input.local.memberID == memberID,
-              let url = URL(string: "http://127.0.0.1:\(media.port)") else { return nil }
-        let configuration = CloudflareRealtimeConfiguration(workerURL: url, accessToken: media.token.uuidString)
-        return RideIntercomCallSessionAdapter(memberID: memberID, internetConfiguration: configuration) { routes, _ in
-            RTC.CallSessionFactory.makeSession(.init(
-                routeConfiguration: .init(enabledRoutes: routes, preferredRoute: .webRTC),
-                webRTC: .init(cloudflareConfigurationProvider: { _ in configuration },
-                              engineFactory: { WebRTCNativeEngine(iceServers: [], includeLoopback: true) })))
-        }
+        guard isRequested, let input = try? bootstrap(), let media = input.media,
+              input.local.memberID == memberID else { return nil }
+        return LoopbackWebRTCCallFixture.session(memberID: memberID, port: media.port, token: media.token.uuidString)
     }
 
     static func prepare(defaults: UserDefaults, directory: URL) {
