@@ -174,3 +174,11 @@ Macの共有schemeで `GroupDeliveryFlowTests` を実行した。修正前は追
 控えは `.validation/product-notification-response/`。通知注入の手順と試験用の差分を同じ場所に保存した。受け手の試験アカウントには架空の資格を使った。実APNsでの配達、送り主の照会と通話開始、実機のロック中の応答は未確認。
 
 試験用の入口を除いた製品差分で、Macの通知回帰70件が合格した。失敗とスキップは0件。控えは `.validation/20261205-211841-429052/`。次回用Buildは3454。
+
+### 通常通知から保存済みの送り主との通話を始める
+
+2026-12-05。iPhone Simulatorの検証ビルドを使い、ローカルWorkerに架空の送り手と受け手を登録した。受け手の保存済み相手と通知許可を、Workerが発行した値で準備した。RideComが終了した後にWorkerから呼び出し、代替APNsが受け取った通知をSimulatorへ注入した。
+
+OSのバナーを開くと、RideComが同じ通知IDでWorkerへ照会し、HTTP 200で送り主を取得した。通話セッションの開始と、Standardの通話画面に試験用の送り主名が出ることを確認した。通知はWorkerが組み立てたデータを使い、Simulatorで見つけるために表示文だけ置き換えた。通話の通信部は試験用セッションを使った。
+
+XCUITestの修正前の判定は、Standard画面でAdvanced用の切断ボタンを探したため失敗した。Standardの切断ボタンと通話相手名を同じ画面で判定するよう直し、1件が合格した。失敗とスキップは0件。音声機器を復元し、専用Simulatorを回収した。試験用差分と実行控えは `.validation/product-notification-positive/` に保存した。合格時の控えは同所の `run.afqdW4/`。実APNsの配達、相手との双方向音声、実機ロック中の応答は未確認。
