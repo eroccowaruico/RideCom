@@ -30,8 +30,16 @@ final class AppNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
     }
     func registrationFailed() { owner?.viewModel?.notifications.registrationFailed() }
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completion: @escaping @Sendable () -> Void
+    ) {
+        // UIKit can update the scene snapshot when this completion is called.
+        Task { @MainActor in
+            defer { completion() }
+            await handleResponse(response)
+        }
+    }
+    private func handleResponse(_ response: UNNotificationResponse) async {
         guard SystemSurfaceScope.permitsSystemAccess else { return }
         if let group = GroupInvitationTap(payload: response.notification.request.content.userInfo) {
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
