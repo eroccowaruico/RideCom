@@ -4,26 +4,58 @@ import XCTest
 extension BackgroundCallLifecycleUITests {
     @MainActor
     @objc func testCheckInstalledInternetService() throws {
-        let app = XCUIApplication()
         #if targetEnvironment(simulator)
-        defer { app.terminate() }
-        app.launchEnvironment = [
-            "RIDEINTERCOM_LOCAL_TESTING": "1",
-            "RIDEINTERCOM_ACCOUNT_FIXTURE": "signed-in",
-            "RIDEINTERCOM_INTERFACE_FIXTURE": "advanced",
-            "RIDEINTERCOM_INTERNET_ACCOUNT_FIXTURE": "credential-recovery"
-        ]
-        app.launch()
+        try rehearseInstalledInternetService(layout: "advanced")
         #else
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RIDEINTERCOM_CHECK_INSTALLED_INTERNET_STATUS"] == "1",
                           "No Internet service check was scheduled for this device run")
+        let app = XCUIApplication()
         app.activate()
+        try checkInstalledInternetService(in: app)
         #endif
+    }
 
+    #if targetEnvironment(simulator)
+    @MainActor
+    func testCheckInstalledInternetServiceRestoresStandard() throws {
+        try rehearseInstalledInternetService(layout: "standard")
+    }
+
+    @MainActor
+    private func rehearseInstalledInternetService(layout: String) throws {
+        let app = XCUIApplication()
+        addTeardownBlock { @MainActor in app.terminate() }
+        app.launchEnvironment = [
+            "RIDEINTERCOM_LOCAL_TESTING": "1",
+            "RIDEINTERCOM_ACCOUNT_FIXTURE": "signed-in",
+            "RIDEINTERCOM_INTERFACE_FIXTURE": layout,
+            "RIDEINTERCOM_INTERNET_ACCOUNT_FIXTURE": "credential-recovery"
+        ]
+        app.launch()
+        try checkInstalledInternetService(in: app)
+    }
+    #endif
+
+    @MainActor
+    private func checkInstalledInternetService(in app: XCUIApplication) throws {
         let diagnostics = app.tabBars.buttons["Diagnostics"].firstMatch
-        XCTAssertTrue(diagnostics.waitForExistence(timeout: 10), "Advanced Diagnostics must be available")
-        XCTAssertFalse(app.buttons["disconnectButton"].firstMatch.exists
-            || app.buttons["callAccessoryOpenButton"].firstMatch.exists, "A call is already active")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "The installed app is not ready")
+        let hasActiveCall = app.buttons["standardEndCallButton"].firstMatch.exists
+            || app.buttons["disconnectButton"].firstMatch.exists
+            || app.buttons["callAccessoryOpenButton"].firstMatch.exists
+        guard !hasActiveCall else {
+            XCTFail("A call is already active")
+            return
+        }
+        let restoreStandard = !diagnostics.exists
+        if restoreStandard {
+            addTeardownBlock { @MainActor in
+                if diagnostics.exists { self.setInstalledTrialLayout("Standard", in: app) }
+                XCTAssertFalse(diagnostics.exists, "The original app layout was not restored")
+            }
+            setInstalledTrialLayout("Advanced", in: app)
+            XCTAssertTrue(diagnostics.waitForExistence(timeout: 5), "Advanced Diagnostics is unavailable")
+        }
         app.openDiagnosticsTab()
         let picker = app.descendants(matching: .any)["diagnosticsPagePicker"].firstMatch
         let applied = picker.buttons["Applied"].firstMatch
@@ -48,8 +80,34 @@ extension BackgroundCallLifecycleUITests {
         XCTAssertTrue(status.label.hasPrefix("Service check failed:"), "The isolated loopback must be unavailable")
         #else
         XCTAssertTrue(status.label.hasPrefix("Authorized."), "Internet service authorization failed")
+        #endif
+        if restoreStandard {
+            setInstalledTrialLayout("Standard", in: app)
+            XCTAssertTrue(diagnostics.waitForNonExistence(timeout: 5), "The original app layout was not restored")
+        }
+        #if !targetEnvironment(simulator)
         FileHandle.standardOutput.write(Data("RIDE_INSTALLED_INTERNET_AUTHORIZED\n".utf8))
         #endif
+    }
+
+    @MainActor
+    private func setInstalledTrialLayout(_ layout: String, in app: XCUIApplication) {
+        let settings = app.tabBars.buttons["settingsTab"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        if layout == "Advanced" {
+            let more = app.buttons["moreSettingsLink"].firstMatch
+            for _ in 0..<8 where !more.isHittable { app.swipeUp() }
+            XCTAssertTrue(more.isHittable)
+            more.tap()
+        }
+        let picker = app.descendants(matching: .any)["interfaceModePicker"].firstMatch
+        let labels = layout == "Standard" ? [layout, "標準"] : [layout, "詳細"]
+        for _ in 0..<8 where !picker.isHittable { app.swipeUp() }
+        let choice = labels.lazy.flatMap { [picker.buttons[$0], picker.radioButtons[$0]] }
+            .first { $0.isHittable }
+        guard let choice else { XCTFail("The app layout option is unavailable"); return }
+        choice.tap()
     }
 
     @MainActor
