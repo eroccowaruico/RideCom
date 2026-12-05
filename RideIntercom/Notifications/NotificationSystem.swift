@@ -48,12 +48,24 @@ enum NotificationSystem {
         return status == .authorized || status == .provisional
     }
     static func register() {
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if let token = NotificationResponseFixture.registrationToken {
+            NotificationResponseFixture.deliverRegisteredToken?(token)
+            return
+        }
+        #endif
         guard permitsSystemAccess else { return }
         #if os(macOS)
         NSApplication.shared.registerForRemoteNotifications()
         #else
         UIApplication.shared.registerForRemoteNotifications()
         #endif
+    }
+    static func acceptsDeviceToken(_ token: Data) -> Bool {
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if NotificationResponseFixture.registrationToken == token { return true }
+        #endif
+        return permitsSystemAccess
     }
     static func unregister() {
         guard permitsSystemAccess else { return }

@@ -4,6 +4,13 @@ import RTC
 
 @MainActor
 enum NotificationResponseFixture {
+    static var deliverRegisteredToken: ((Data) -> Void)?
+
+    static var registrationToken: Data? {
+        guard isRequested, let token = try? bootstrap().notificationToken, token.count == 32 else { return nil }
+        return token
+    }
+
     nonisolated private static var isLocalValidation: Bool {
         let environment = ProcessInfo.processInfo.environment
         let namespace = Bundle.main.object(forInfoDictionaryKey: "StorageNamespace") as? String
@@ -45,6 +52,7 @@ enum NotificationResponseFixture {
         let grant: CallNotificationGrant
         let contactID: UUID
         let port: UInt16
+        let deviceToken: Data
     }
 
     private nonisolated struct Bootstrap: Decodable, Sendable {
@@ -53,6 +61,7 @@ enum NotificationResponseFixture {
         let contactID: UUID
         let port: UInt16
         var notificationGrant: CallNotificationGrant?
+        var notificationToken: Data?
         var groupID: UUID?
         var groupSending: CallNotificationGrant?
         var groupReceiving: CallNotificationGrant?
@@ -63,6 +72,7 @@ enum NotificationResponseFixture {
             let file = URL.documentsDirectory.appending(path: "group-invitation-worker-fixture.json")
             let input = try JSONDecoder().decode(Bootstrap.self, from: Data(contentsOf: file))
             guard input.groupID != nil, input.notificationGrant == nil,
+                  input.notificationToken == nil,
                   (input.groupSending == nil) != (input.groupReceiving == nil) else {
                 throw URLError(.userAuthenticationRequired)
             }
@@ -72,7 +82,7 @@ enum NotificationResponseFixture {
         let file = URL.documentsDirectory.appending(path: "notification-worker-fixture.json")
         let input = try JSONDecoder().decode(NotificationBootstrap.self, from: Data(contentsOf: file))
         return Bootstrap(local: input.receiver, peer: input.sender, contactID: input.contactID,
-                         port: input.port, notificationGrant: input.grant)
+                         port: input.port, notificationGrant: input.grant, notificationToken: input.deviceToken)
     }
 
     nonisolated static func loopbackPort() throws -> UInt16 {

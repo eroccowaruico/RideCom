@@ -18,9 +18,14 @@ final class AppNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
                 NotificationSystem.callRequestCategory, NotificationSystem.groupInvitationCategory
             ])
         }
+        #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+        if NotificationResponseFixture.registrationToken != nil {
+            Task { [weak owner] in await owner?.viewModel?.notifications.enable() }
+        }
+        #endif
     }
     func receivedDeviceToken(_ token: Data) {
-        guard NotificationSystem.permitsSystemAccess, let model = owner?.viewModel, model.hasCurrentAccountAccess,
+        guard NotificationSystem.acceptsDeviceToken(token), let model = owner?.viewModel, model.hasCurrentAccountAccess,
             let topic = Bundle.main.bundleIdentifier
         else { return }
         Task {
@@ -94,7 +99,15 @@ extension RideIntercomApplicationDelegate {
 #else
 @MainActor
 final class RideIntercomApplicationDelegate: NSObject, UIApplicationDelegate {
-    var notificationBridge: AppNotificationBridge?
+    var notificationBridge: AppNotificationBridge? {
+        didSet {
+            #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
+            NotificationResponseFixture.deliverRegisteredToken = { [weak self] token in
+                self?.application(.shared, didRegisterForRemoteNotificationsWithDeviceToken: token)
+            }
+            #endif
+        }
+    }
     var savedCommunicationBackgroundRefresh: SavedCommunicationBackgroundRefresh?
 
     func application(_ application: UIApplication,

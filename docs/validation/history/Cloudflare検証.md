@@ -1216,3 +1216,11 @@ iPhoneからWorkerへの通信は既存の試験の仕組みを使う。次の�
 試験の入口は `python3 scripts/group_invitation_simulator_e2e.py`。再実行でも同じ一連の操作が通り、試験ログに招待URLと試験用資格は見つからなかった。既存の通常通知の回帰でも、終了中のAppが起動し、Workerから送り主を照会して通話画面を開いた。控えは `.validation/simulator-group-delivery-1pf3s2w1/` と `.validation/notification-response-nixk1e90/`。いずれも専用Simulatorを削除した。
 
 通話の音声は試験用セッションに任せた。本番Workerへの入室、実回線の双方向音声、実APNsの配達とロック後の継続は未確認。[試験の再現手順](../../development/自動検証.md#グループ招待の両端の試験データを用意する)
+
+### iPhone Appで通知先を登録し通常通知の接続から通話を開く
+
+2026-12-06。共有main `b8268ccc` を基に、専用のiPhone SimulatorとローカルWorkerで、通常通知の宛先が未登録の状態から試験した。合成トークンをiOSの登録コールバックへ渡すと、Appが登録要求を送った。Workerは `sandbox` とApp自身のバンドルIDを取り、HTTP 200を返した。
+
+Appを終了してから、呼び出しによる通常通知を1件注入した。通知が到着した時点でAppが終了中のままであることを確認した。「接続」を押すとAppが起動した。Workerが同じ通知IDへの照会にHTTP 200を返し、Appに送り主の個人通話画面が開いた。バナーを押す経路も別の実行で同じ結果になった。合成トークンと受信側の端末資格は試験ログに残っていなかった。
+
+`--entry connect` と `--entry banner` が各1件合格した。共有する試験部品を使った暗号化グループ招待も、受信からミュートでの通話開始まで合格した。控えは `.validation/notification-response-fhsznhid/`、`.validation/notification-response-pglnkad0/`、`.validation/simulator-group-delivery-q8q7rfye/`。実APNsによるトークン発行と配達、実機ロック中の通知と本番通話は未確認。[試験の再現手順](../../development/自動検証.md#通常通知から終了中のridecomを開く)

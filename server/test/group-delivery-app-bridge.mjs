@@ -31,12 +31,13 @@ const applePublic = { ...await exportJWK(apple.publicKey), kid: 'group-app-fixtu
 const credentialRenewal = process.argv.includes('--credential-renewal');
 const simulatorNotifications = process.argv.includes('--simulator-notifications');
 const stateFile = process.argv[2];
+const simulatorTopic = 'com.yowamushi-inc.RideIntercom.RideIntercom';
 const runtime = await makeRuntime({ APPLE_AUTH_ENABLED: 'true', APPLE_CLIENT_ID: 'fixture-app',
     DIRECT_CALL_RESTORE_RELAY_ENABLED: process.argv[3] === '--direct-restore' ? 'true' : 'false',
     NOTIFICATIONS_ENABLED: 'true', DEVICE_IDENTITY_SIGNING_KEY: JSON.stringify(await exportJWK(signing.privateKey)),
     INVITATION_RELAY_KEY_SEED: randomBytes(32).toString('base64url'),
     APNS_PRIVATE_KEY: await exportPKCS8(signing.privateKey), APNS_KEY_ID: 'fixturekey', APPLE_TEAM_ID: 'fixtureteam',
-    APNS_TOPIC: 'fixture-app', APNS_ENVIRONMENT: 'sandbox' }, {
+    APNS_TOPIC: simulatorNotifications ? simulatorTopic : 'fixture-app', APNS_ENVIRONMENT: 'sandbox' }, {
     appleKeys: [applePublic], apns: async request => {
         if (simulatorNotifications) {
             const payload = await request.json();
@@ -90,6 +91,12 @@ const server = createServer(async (request, response) => {
         }
         const upstream = await runtime.dispatchFetch(origin + request.url, { method: request.method,
             headers: { ...request.headers, 'CF-Connecting-IP': '192.0.2.77' }, ...(data.length ? { body: data } : {}) });
+        if (simulatorNotifications && request.method === 'PUT' && request.url === '/api/notifications/device') {
+            const registration = JSON.parse(data.toString());
+            appendFileSync(`${stateFile}.registrations`, `${JSON.stringify({ status: upstream.status,
+                sandbox: registration.environment === 'sandbox', expectedTopic: registration.topic === simulatorTopic,
+            })}\n`, { mode: 0o600 });
+        }
         if (simulatorNotifications && request.url.startsWith('/api/notifications/calls/')) {
             appendFileSync(`${stateFile}.lookups`, `${JSON.stringify({
                 requestID: request.url.split('/').at(-1), method: request.method, status: upstream.status,

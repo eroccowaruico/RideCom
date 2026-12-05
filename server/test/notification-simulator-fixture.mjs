@@ -1,5 +1,5 @@
 // Provisions only the loopback Worker used by the dedicated iPhone Simulator test.
-import { generateKeyPairSync, randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -73,8 +73,6 @@ if (phase === 'prepare-group') {
 } else if (phase === 'prepare') {
     const receiver = await register('ui-notification-receiver', 'local-validation-apple-user')
     const sender = await register('ui-notification-sender', 'local-validation-notification-sender')
-    await call('/api/notifications/device', 'PUT',
-        { token: 'ab'.repeat(48), environment: 'sandbox', topic: 'fixture-app' }, receiver.credential.accessToken)
     const grant = await call('/api/notifications/grants', 'POST',
         { senderUserID: sender.credential.userID }, receiver.credential.accessToken)
     writeFileSync(fixturePath, JSON.stringify({
@@ -83,6 +81,7 @@ if (phase === 'prepare-group') {
         grant,
         contactID: randomUUID(),
         port: Number(port),
+        deviceToken: randomBytes(32).toString('base64'),
     }), { mode: 0o600, flag: 'wx' })
     writeFileSync(join(directory, 'sender.local.json'), JSON.stringify({
         accessToken: sender.credential.accessToken,

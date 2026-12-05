@@ -4,6 +4,14 @@ import XCTest
 @MainActor
 final class ColdNotificationResponseUITests: XCTestCase {
     func testColdNotificationStartsSavedCaller() {
+        openSavedCallerFromNotification(usingConnect: false)
+    }
+
+    func testColdNotificationConnectActionStartsSavedCaller() {
+        openSavedCallerFromNotification(usingConnect: true)
+    }
+
+    private func openSavedCallerFromNotification(usingConnect: Bool) {
         let app = XCUIApplication()
         app.launchEnvironment = [
             "RIDEINTERCOM_LOCAL_TESTING": "1",
@@ -29,7 +37,19 @@ final class ColdNotificationResponseUITests: XCTestCase {
             XCTFail("The local call notification did not appear")
             return
         }
-        banner.tap()
+        XCTAssertEqual(app.state, .notRunning)
+        if usingConnect {
+            banner.press(forDuration: 1.2)
+            let labels = ["Connect", "接続"]
+            let connect = springboard.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
+            guard connect.waitForExistence(timeout: 8) else {
+                XCTFail("The notification did not offer Connect")
+                return
+            }
+            connect.tap()
+        } else {
+            banner.tap()
+        }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.buttons["standardEndCallButton"].firstMatch.waitForExistence(timeout: 12))
         let hero = app.descendants(matching: .any)["standardCallHero"].firstMatch

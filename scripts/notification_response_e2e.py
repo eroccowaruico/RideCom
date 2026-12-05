@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import plistlib
@@ -42,7 +43,10 @@ from scripts.xcode_paths import (
 )
 
 SCHEME = 'RideIntercom-NotificationResponseUITests'
-TEST = 'RideIntercomUITests/ColdNotificationResponseUITests'
+TESTS = {
+    'connect': 'RideIntercomUITests/ColdNotificationResponseUITests/testColdNotificationConnectActionStartsSavedCaller',
+    'banner': 'RideIntercomUITests/ColdNotificationResponseUITests/testColdNotificationStartsSavedCaller',
+}
 BUNDLE = 'com.yowamushi-inc.RideIntercom.RideIntercom'
 FIXTURE = 'server/test/notification-simulator-fixture.mjs'
 READY = 'Ready for local call notification'
@@ -114,9 +118,10 @@ def prepare_host(runner: Runner, device: str, work: Path) -> str:
 
 def deliver_when_ready(runner: Runner, device: str, port: str, work: Path, ended: Event) -> bool:
     log = runner.out / 'notification-ui.log'
+    registrations = work / 'port.json.registrations'
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline and not ended.wait(0.2):
-        if log.is_file() and READY in log.read_text(errors='replace'):
+        if registered_device(registrations) and log.is_file() and READY in log.read_text(errors='replace'):
             with (runner.out / 'notification-injection.log').open('w') as output:
                 subprocess.run(['node', FIXTURE, 'send', port, str(work)], stdout=output,
                                stderr=subprocess.STDOUT, check=True, timeout=20)
@@ -126,17 +131,30 @@ def deliver_when_ready(runner: Runner, device: str, port: str, work: Path, ended
     return False
 
 
-def run_test(runner: Runner, device: str, destination: str, port: str, work: Path) -> None:
+def registered_device(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    expected = {'status': 200, 'sandbox': True, 'expectedTopic': True}
+    return any(json.loads(line) == expected for line in path.read_text().splitlines())
+
+
+def run_test(runner: Runner, device: str, destination: str, port: str, work: Path, test: str) -> None:
     ended = Event()
     begin = time.monotonic()
+    registrations = work / 'port.json.registrations'
+    if registrations.exists():
+        raise RuntimeError('The Worker had a notification destination before the app started')
     with ThreadPoolExecutor(max_workers=1) as pool:
         delivery = pool.submit(deliver_when_ready, runner, device, port, work, ended)
         try:
-            runner.xcode('notification-ui', destination, only=TEST, scheme=SCHEME, reuse_build='prepared',
+            runner.xcode('notification-ui', destination, only=test, scheme=SCHEME, reuse_build='prepared',
                          verify_selection=True, timeout=180)
         finally:
             ended.set()
         delivered = delivery.result()
+    registered = registered_device(registrations)
+    runner.record('app-device-registration', [], 'passed' if registered else 'failed', int(not registered), begin,
+                  'Expected the App to register a sandbox destination for its own bundle topic')
     runner.record('notification-injected', [], 'passed' if delivered else 'failed', int(not delivered), begin)
     if not delivered:
         return
@@ -147,9 +165,17 @@ def run_test(runner: Runner, device: str, destination: str, port: str, work: Pat
     accepted = any(entry == {'requestID': payload['requestID'], 'method': 'GET', 'status': 200} for entry in calls)
     runner.record('worker-lookup', [], 'passed' if accepted else 'failed', int(not accepted), begin,
                   'Expected a successful lookup of the injected Worker notification')
+    bootstrap = json.loads((work / 'bootstrap.local.json').read_text())
+    token = bootstrap['deviceToken']
+    secret_values = (token, base64.b64decode(token, validate=True).hex(), bootstrap['receiver']['credential']['accessToken'])
+    logs = ('worker.log', 'worker-prepare.log', 'notification-ui.log', 'notification-injection.log')
+    log_text = '\n'.join((runner.out / name).read_text(errors='replace') for name in logs)
+    clean = not any(secret in log_text for secret in secret_values)
+    runner.record('notification-test-output', [], 'passed' if clean else 'failed', int(not clean), begin,
+                  'The synthetic token and receiver credential must stay out of test logs')
 
 
-def run_with_worker(runner: Runner, device: str) -> None:
+def run_with_worker(runner: Runner, device: str, test: str) -> None:
     with tempfile.TemporaryDirectory(prefix='notification-fixture-') as directory:
         work = Path(directory)
         with (runner.out / 'worker.log').open('wb') as log:
@@ -161,7 +187,7 @@ def run_with_worker(runner: Runner, device: str) -> None:
                 port = worker_port(worker, work / 'port.json')
                 checked_step(runner, 'worker-prepare', ['node', FIXTURE, 'prepare', port, str(work)])
                 destination = prepare_host(runner, device, work)
-                run_test(runner, device, destination, port, work)
+                run_test(runner, device, destination, port, work, test)
             finally:
                 started = time.monotonic()
                 stop_process_tree(worker, owner)
@@ -171,6 +197,7 @@ def run_with_worker(runner: Runner, device: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--entry', choices=TESTS, default='connect', help='open from Connect or tap the banner')
     options = parser.parse_args()
     out = options.out.resolve() if options.out is not None else None
     os.chdir(ROOT)
@@ -203,7 +230,7 @@ def main() -> int:
                 checked_step(runner, 'ready', ['xcrun', 'simctl', 'bootstatus', device, '-b'], timeout=180)
                 pin = SimulatorAudioPin(device)
                 pin.pin()
-                run_with_worker(runner, device)
+                run_with_worker(runner, device, TESTS[options.entry])
             finally:
                 try:
                     if pin is not None:
