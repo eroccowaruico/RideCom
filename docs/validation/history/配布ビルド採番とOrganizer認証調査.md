@@ -790,3 +790,13 @@ AppとWidgetの署名、本番Workerの接続先、通常の保存先とApp Grou
 ```
 
 AppとWidgetの署名、本番Workerの接続先、通常の保存先とApp Groupを照合した。App・Widget・WebRTCの実行ファイルとdSYMのUUIDが一致した。WebRTCのUUIDはBuild 3364から変わっていない。Watchは同梱せず、CallKitとPushToTalkへの動的リンクはない。Archive内のAPNs署名資格は開発用。Organizerの一覧表示は未確認。TestFlightへの送信は実施していない。控えは `.validation/small-bug-2850-quiet-burst/archive/`。
+
+## 状態照会の修正を含むMac Build 3367を作る
+
+2026-12-05 13:05 JST。共有main `e165db20` から、共有スキーム `RideIntercom` のMac Release Archiveを標準保存先に直接作成した。Build 3357以後の、待機中の状態照会で拒否された端末資格を登録し直す修正を含む。Appは1.0.0、Build 3367。次回用はBuild 3368。[状態照会の修正](Cloudflare検証.md#状態照会で拒否された端末資格を待機中に登録し直す)
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-05/RideIntercom 2026-12-05, 13.05.xcarchive
+```
+
+Apple Developmentの署名と同梱コードを検証した。Appleサインインの権限、通常の保存先、本番Workerの接続先、Appの実行ファイルとdSYMのUUIDを照合した。CallKitとPushToTalkへの動的リンクはなかった。Organizerの一覧表示、App起動と本番資格付き照会は未確認。控えは `.validation/production-macos-3367/`。[Macで残る確認](../実機確認待ち.md#本番試験用のmacをbuild-3367に更新する)
