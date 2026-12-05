@@ -129,18 +129,32 @@ th { font-size: 11.5px; color: var(--label2); font-weight: 600; }
 .lay .s { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .lay .fx { outline: 1.5px dashed var(--measure); }
 
-/* 部品: 段の行・合流 */
-.srow { display: grid; grid-template-columns: 74px 1fr auto; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--sep); font-size: 12px; align-items: baseline; }
-.srow .k { color: var(--label2); }
-.nest { margin: 2px 0 4px 10px; padding-left: 8px; border-left: 1.5px solid var(--sep); font-size: 11.5px; }
-.effect-example { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
-.effect-example span { white-space: nowrap; }
-.tree { position: relative; padding-left: 14px; display: grid; gap: 6px; }
-.tree::before { content: ""; position: absolute; left: 5px; top: 12px; bottom: 16px; border-left: 2px solid var(--accent); opacity: .55; }
-.tree > div { position: relative; }
-.tree > div::before { content: ""; position: absolute; left: -10px; top: 12px; width: 9px; border-top: 2px solid var(--accent); opacity: .55; }
-.merge { background: color-mix(in srgb, var(--accent) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--sep)); border-radius: 10px; padding: 6px 9px; font-weight: 700; font-size: 12px; display: flex; }
-.merge span { margin-left: auto; color: var(--label2); font-weight: 600; }
+/* 部品: Pipelineの流れ・段の枠・合流する木（Advanced）。段・バス・プラグイン・経路・相手を同じ形式の枠で描き、子の枠は親の内側に置く */
+.pf { border: 1.5px solid var(--pline); border-radius: 12px; background: var(--pcard); padding: 8px; display: grid; gap: 6px; font-size: 12px; }
+.pf-h { font-size: 10.5px; color: var(--label2); font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+.pf-v { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.pf-st { position: relative; border: 1px solid color-mix(in srgb, var(--label) 22%, var(--pcard)); border-radius: 8px; background: var(--pcard); padding: 4px 7px 5px; }
+.pf-st .pf-st { background: color-mix(in srgb, var(--label) 4%, var(--pcard)); }
+.pf-st .pf-st .pf-st { background: var(--pcard); }
+.pf-sh { display: flex; align-items: center; gap: 5px; }
+.pf-sh code { font-size: 10px; color: var(--label3); }
+.pf-sh em { margin-left: auto; font-style: normal; font-weight: 600; }
+.pf-sv { color: var(--label2); font-size: 11px; padding-left: 17px; }
+.pf-st > .pf-seq, .pf-st > .pf-par { margin-top: 5px; }
+.pf-seq { display: grid; gap: 8px; }
+.pf-seq > * { position: relative; }
+.pf-seq > * + *::before { content: ""; position: absolute; left: 12px; top: -9px; height: 8px; border-left: 2px solid color-mix(in srgb, var(--accent) 55%, var(--pcard)); }
+.pf-par { display: grid; gap: 6px; padding-left: 13px; }
+.pf-par > .rail::before { content: ""; position: absolute; left: -11px; top: -7px; bottom: -7px; width: 10px; background: linear-gradient(color-mix(in srgb, var(--accent) 55%, var(--pcard)), color-mix(in srgb, var(--accent) 55%, var(--pcard))) 0 0 / 2px 100% no-repeat, linear-gradient(color-mix(in srgb, var(--accent) 55%, var(--pcard)), color-mix(in srgb, var(--accent) 55%, var(--pcard))) 0 18px / 100% 2px no-repeat; }
+.pf-par > .rail.first::before { top: 11px; background-position: 0 0, 0 0; }
+.pf-par.merge > .rail.last::before { bottom: -15px; }
+.pf-st.stop { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.pf-st.idle { border-style: dashed; } .pf-st.idle > * { opacity: .6; }
+.pf-i { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; flex: none; color: #fff; font: 800 7.5px/1 -apple-system, sans-serif; font-style: normal; }
+.pf-i.ok { background: var(--green); } .pf-i.ok::after { content: "✓"; }
+.pf-i.warn { background: var(--warn); } .pf-i.warn::after { content: "Ⅱ"; font-size: 7px; }
+.pf-i.err { background: var(--red); border-radius: 0; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); } .pf-i.err::after { content: "✕"; }
+.pf-i.idle { background: transparent; border: 1.5px dashed var(--idle); }
 .ptt { width: 150px; height: 74px; border-radius: 14px 14px 34px 34px; display: grid; place-items: center; align-content: center; font-weight: 700; font-size: 12px; color: #fff; }
 
 /* アイコン */
@@ -442,27 +456,38 @@ th { font-size: 11.5px; color: var(--label2); font-weight: 600; }
     </div></div><div class="cap"><b>選択肢の初期値（Advanced）</b>Advancedだけ、実装の既定値に<code>(Default)</code>を付けて戻れるようにする。Standardには専門の選択肢を置かない。</div></div>
   </div>
   <div class="row-flex">
-    <div><div class="panel" style="width:330px">
-      <div class="srow"><b>Live TX Pipeline</b></div>
-      <div class="srow"><b><span class="d warn"></span> TX: Waiting at VAD</b><span>Not speaking</span></div>
-      <div class="srow"><span class="k"><span class="d ok"></span> Session</span><span>Passing</span></div>
-      <div class="srow"><span class="k"><span class="d ok"></span> Input</span><span>Passing</span></div>
-      <div class="srow"><span class="k"><span class="d ok"></span> Voice Isolation</span><span>On · active</span></div>
-      <div class="srow"><span class="k"><span class="d warn"></span> VAD</span><span>Silence</span></div>
-      <div class="srow"><span class="k"><span class="d ok"></span> TX Bus</span><span>1 in / 2 FX</span></div>
-      <div class="srow"><span class="k"><span class="d warn"></span> Codec</span><span>Encode idle</span></div>
-      <div class="srow"><span class="k"><span class="d warn"></span> RTC</span><span>Audio TX idle</span></div>
-    </div><div class="cap"><b>Pipelineの流れ（Advanced）</b>判定を上に置き、各段を処理順に積む。状態は記号と語で表示する。</div></div>
-    <div><div class="panel" style="width:330px">
-      <div class="srow"><span class="k"><span class="d ok"></span> Input</span><span>AirPods Pro · 48 kHz mono</span><span>frames/s: Not measured</span></div>
-      <div class="srow" style="border:0"><span class="k"><span class="d ok"></span> TX Bus</span><span>1 in / 2 FX</span><span></span></div>
-      <div class="nest"><div class="effect-example"><b>Dynamics</b><span><span style="color:var(--green)" aria-hidden="true">✓</span> active</span></div><div class="effect-example"><b>Limiter</b><span><span style="color:var(--green)" aria-hidden="true">✓</span> active</span></div></div>
-    </div><div class="cap"><b>段の行</b>段名（＋ID）／状態／値／毎秒値。幅が狭いとeffect名と状態を縦に並べ、大きい文字ではeffectを1列にする。</div></div>
-    <div><div class="panel" style="width:300px"><div class="sub" style="margin-bottom:6px">Yu · Offline</div><div class="tree">
-      <div class="card" style="border:1px solid var(--sep);padding:6px 9px;font-size:12px"><span class="d ok"></span> <b>Haruka</b> <span class="sub">Passing</span></div>
-      <div class="card" style="border:1px solid var(--sep);padding:6px 9px;font-size:12px"><span class="d warn"></span> <b>Kenta</b> <span class="sub">Waiting</span></div>
-      <div class="merge">Mix Down<span>2 routes → rx-master</span></div>
-    </div></div><div class="cap"><b>合流する木</b>経路のある相手を左の線でつなぎ、Mix Downで線を終える。</div></div>
+    <div><div class="pf" style="width:300px">
+      <div class="pf-h">Live TX Pipeline</div>
+      <div class="pf-v"><i class="pf-i warn" role="img" aria-label="Waiting"></i>TX: Waiting at VAD</div>
+      <div class="pf-seq">
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Session</b><em>Passing</em></div></div>
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Input</b><em>Passing</em></div></div>
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Voice Isolation</b><em>Passing</em></div><div class="pf-sv">On · active</div></div>
+        <div class="pf-st stop"><div class="pf-sh"><i class="pf-i warn" role="img" aria-label="Waiting"></i><b>VAD</b><em>Waiting</em></div><div class="pf-sv">Not speaking</div></div>
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>TX Bus</b><em>Passing</em></div><div class="pf-sv">1 in / 2 FX</div></div>
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i warn" role="img" aria-label="Waiting"></i><b>Codec</b><em>Waiting</em></div><div class="pf-sv">Encode idle</div></div>
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i warn" role="img" aria-label="Waiting"></i><b>RTC</b><em>Waiting</em></div><div class="pf-sv">Audio TX idle</div></div>
+      </div>
+    </div><div class="cap"><b>Pipelineの流れ（Advanced）</b>外枠の先頭に判定を置き、全段を同じ形式の枠で処理順に上から積む。前後の枠を短い線でつなぎ、止まった段の枠を強調する。番号や矢印は使わない。</div></div>
+    <div><div class="pf" style="width:300px">
+      <div class="pf-seq">
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Input</b><em>Passing</em></div><div class="pf-sv">AirPods Pro · 48 kHz mono</div></div>
+        <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>TX Bus</b><code>tx-bus</code><em>Passing</em></div><div class="pf-sv">1 in / 2 FX</div>
+          <div class="pf-seq">
+            <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Dynamics</b><code>dynamics-processor</code><em>active</em></div><div class="pf-sv">Processing: Last processed · 0s ago</div></div>
+            <div class="pf-st idle"><div class="pf-sh"><i class="pf-i idle" role="img" aria-label="Idle"></i><b>Limiter</b><code>peak-limiter</code><em>bypassed</em></div><div class="pf-sv">Processing: Bypassed · audio passes through</div></div>
+          </div>
+        </div>
+      </div>
+    </div><div class="cap"><b>段の枠</b>段・バス・プラグイン・経路・相手を同じ形式の枠で示す。中に段を持つものは親の枠とし、子の枠を内側に処理順で置く。プラグインの枠は実状態・設定・処理しているかを分けて示す。閉じた初期表示でも枠と状態は見える。</div></div>
+    <div><div class="pf" style="width:300px"><div class="pf-seq"><div class="pf-st"><div class="pf-sh"><b>Participants</b><em>3</em></div>
+      <div class="pf-par merge">
+        <div class="pf-st idle"><div class="pf-sh"><i class="pf-i idle" role="img" aria-label="Idle"></i><b>Yu</b><em>Offline</em></div><div class="pf-sv">No mixer route</div></div>
+        <div class="pf-st rail first"><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Haruka</b><em>Passing</em></div><div class="pf-seq"><div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Decode</b><em>Passing</em></div></div><div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Peer Bus</b><em>Passing</em></div></div></div></div>
+        <div class="pf-st rail last"><div class="pf-sh"><i class="pf-i warn" role="img" aria-label="Waiting"></i><b>Kenta</b><em>Waiting</em></div><div class="pf-seq"><div class="pf-st stop"><div class="pf-sh"><i class="pf-i err" role="img" aria-label="Blocked"></i><b>Decode</b><em>Blocked</em></div></div><div class="pf-st "><div class="pf-sh"><i class="pf-i warn" role="img" aria-label="Waiting"></i><b>Peer Bus</b><em>Waiting</em></div></div></div></div>
+      </div></div>
+      <div class="pf-st "><div class="pf-sh"><i class="pf-i ok" role="img" aria-label="Passing"></i><b>Mix Down</b><em>Passing</em></div><div class="pf-sv">2 routes → rx-master</div></div>
+    </div></div><div class="cap"><b>合流する木</b>経路のある相手の枠を左の線から枝分かれさせ、線を枠の下端まで続けてMix Downの枠で合流させる。経路のない相手は線につながず、破線の枠で上に置く。</div></div>
   </div>
 
   <!-- アイコン -->
