@@ -224,4 +224,4 @@ Archive	2900	完了	docs/validation/history/配布ビルド採番とOrganizer認
 重要度	2990	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2990ビルドで本番の端末資格と入室の準備を照合する
 小規模バグ	2910	完了	docs/validation/history/通知Appの接続と認可の検証.md	受信箱の確認中に端末資格が無効になったグループ招待の通知
 Archive	2910	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,910コミットの区切りで署名付きiOS Archiveを作る
-重要度	3000	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3000ビルドで本番通話に先立つ招待とミュートを照合する
+重要度	3000	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算3000ビルドで本番通話に先立つ招待と自動ミュートを照合する
