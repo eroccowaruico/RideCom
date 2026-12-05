@@ -64,29 +64,64 @@ extension BackgroundCallLifecycleUITests {
         XCTAssertTrue(page.waitForExistence(timeout: 3))
         page.tap()
 
-        let check = app.buttons["checkInternetService"].firstMatch
-        let status = app.staticTexts["internetServiceCheckStatus"].firstMatch
-        for _ in 0..<8 where !check.isHittable { app.swipeUp() }
-        XCTAssertTrue(check.isHittable && status.exists, "The service check is unavailable")
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: check)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "No usable device credential")
-        XCTAssertFalse(status.label.hasPrefix("Authorized."), "A previous result is still displayed")
-        check.tap()
-        let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format:
-            "label BEGINSWITH %@ OR label BEGINSWITH %@", "Authorized.", "Service check failed:"), object: status)
-        XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: 20), .completed,
-                       "The service did not authorize the saved device or return a service error")
-        #if targetEnvironment(simulator)
-        XCTAssertTrue(status.label.hasPrefix("Service check failed:"), "The isolated loopback must be unavailable")
-        #else
-        XCTAssertTrue(status.label.hasPrefix("Authorized."), "Internet service authorization failed")
-        #endif
+        guard performInstalledInternetServiceCheck(in: app) else { return }
         if restoreStandard {
             setInstalledTrialLayout("Standard", in: app)
-            XCTAssertTrue(diagnostics.waitForNonExistence(timeout: 5), "The original app layout was not restored")
+            guard diagnostics.waitForNonExistence(timeout: 5) else {
+                XCTFail("The original app layout was not restored")
+                return
+            }
         }
         #if !targetEnvironment(simulator)
         FileHandle.standardOutput.write(Data("RIDE_INSTALLED_INTERNET_AUTHORIZED\n".utf8))
+        #endif
+    }
+
+    @MainActor
+    private func performInstalledInternetServiceCheck(in app: XCUIApplication) -> Bool {
+        let check = app.buttons["checkInternetService"].firstMatch
+        let statusID = "internetServiceCheckStatus"
+        let resultPrefix = statusID + "."
+        let status = app.staticTexts.matching(NSPredicate(format: "identifier == %@ OR identifier BEGINSWITH %@",
+                                                        statusID, resultPrefix)).firstMatch
+        for _ in 0..<8 where !check.isHittable { app.swipeUp() }
+        guard check.isHittable && status.exists else {
+            XCTFail("The service check is unavailable")
+            return false
+        }
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: check)
+        guard XCTWaiter.wait(for: [ready], timeout: 15) == .completed else {
+            XCTFail("No usable device credential")
+            return false
+        }
+        let previousID = status.identifier
+        let previousLabel = status.label
+        let rejectedLabels = ["Internet calling could not verify this device.", "インターネット通話でこの端末を確認できませんでした。"]
+        check.tap()
+        let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format:
+            "(identifier BEGINSWITH %@ AND identifier != %@) OR "
+                + "(identifier == %@ AND label != %@ AND (label BEGINSWITH %@ OR label BEGINSWITH %@ OR label IN %@))",
+            argumentArray: [resultPrefix, previousID, statusID, previousLabel, "Authorized.", "Service check failed:",
+                            rejectedLabels]),
+            object: status)
+        guard XCTWaiter.wait(for: [finished], timeout: 20) == .completed else {
+            XCTFail("No fresh Internet service result before the deadline")
+            return false
+        }
+        let identifier = status.identifier
+        let hasResultID = identifier.hasPrefix(resultPrefix)
+        #if targetEnvironment(simulator)
+        let failed = hasResultID && identifier.hasSuffix(".failed")
+        XCTAssertTrue(failed, "The isolated loopback must be unavailable")
+        return failed
+        #else
+        let label = status.label
+        if hasResultID ? identifier.hasSuffix(".authorized") : label.hasPrefix("Authorized.") { return true }
+        let rejected = hasResultID ? identifier.hasSuffix(".rejected") : rejectedLabels.contains(label)
+        if rejected { XCTFail("Internet service rejected the saved device credential") } else {
+            XCTFail("Internet service check failed")
+        }
+        return false
         #endif
     }
 

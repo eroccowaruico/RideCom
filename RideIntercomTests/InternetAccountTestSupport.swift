@@ -215,7 +215,10 @@ final class AccountHTTPStub: URLProtocol, @unchecked Sendable {
     private func responseData(url: URL, device: String) throws -> Data {
         let account = String(repeating: "a", count: 64)
         var body: [String: Any]
-        if url.path.hasSuffix("/challenge") {
+        if url.path == "/api/status" {
+            body = ["month": "2026-12", "reservedParticipantSeconds": 0,
+                    "monthlyParticipantSeconds": 1_200, "activeSessions": 0]
+        } else if url.path.hasSuffix("/challenge") {
             body = [
                 "challengeID": account, "nonce": String(repeating: "b", count: 64), "deviceID": device,
                 "expiresAt": Date().addingTimeInterval(300).timeIntervalSince1970 * 1000

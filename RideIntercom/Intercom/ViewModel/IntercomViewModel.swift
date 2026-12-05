@@ -83,8 +83,8 @@ final class IntercomViewModel {
     var interfaceMode: InterfaceMode = .standard
     var internetWorkerURL = ""
     var internetCredentialState: InternetCredentialState = .missing
-    var hasInternetCredentials: Bool { internetCredentialState == .configured }
     var internetCheckMessage = InternetCredentialState.registrationRequiredMessage
+    var internetServiceCheckResult: InternetServiceCheckResult?
     var isCheckingInternet = false
     var internetCheckGeneration = UUID()
     let internetSettingsStore: InternetConnectionSettingsStore

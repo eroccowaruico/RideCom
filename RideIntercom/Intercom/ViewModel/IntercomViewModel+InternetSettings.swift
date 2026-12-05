@@ -10,8 +10,19 @@ enum InternetCredentialState {
     }
 }
 
+struct InternetServiceCheckResult {
+    enum Outcome: String { case authorized, rejected, failed }
+
+    static let statusIdentifierPrefix = "internetServiceCheckStatus"
+    let id = UUID()
+    let outcome: Outcome
+
+    var statusIdentifier: String { "\(Self.statusIdentifierPrefix).\(id.uuidString).\(outcome.rawValue)" }
+}
+
 extension IntercomViewModel {
     var fixedInternetWorkerOrigin: String? { internetSettingsStore.fixedWorkerOrigin?.absoluteString }
+    var hasInternetCredentials: Bool { internetCredentialState == .configured }
 
     var connectivityNotice: String? {
         if let internetTransportFailure { return internetTransportFailure.notice }
@@ -74,6 +85,7 @@ extension IntercomViewModel {
         disconnect()
         internetCheckGeneration = UUID()
         isCheckingInternet = false
+        internetServiceCheckResult = nil
         if accountSession.deletion.blocksSignIn {
             internetCredentialState = .missing
             localAccountPrincipal = nil
@@ -107,6 +119,7 @@ extension IntercomViewModel {
                 invitationBackgroundTransfer?.reconcile(keeping: [])
                 internetCheckGeneration = UUID()
                 isCheckingInternet = false
+                internetServiceCheckResult = nil
                 stopContactInvitationSession()
                 disconnect()
                 localAccountPrincipal = nil
@@ -180,10 +193,13 @@ extension IntercomViewModel {
         guard canStartCalls, !isCheckingInternet else { return }
         let stored: CloudflareRealtimeConfiguration?
         do { stored = try internetSettingsStore.load() } catch {
-            internetCheckMessage = "Could not read saved Internet credentials. Try again."; return
+            internetCheckMessage = "Could not read saved Internet credentials. Try again."
+            internetServiceCheckResult = .init(outcome: .failed)
+            return
         }
         guard let configuration = stored else {
             internetCheckMessage = InternetCredentialState.registrationRequiredMessage
+            internetServiceCheckResult = .init(outcome: .failed)
             return
         }
         let generation = internetCheckGeneration
@@ -199,9 +215,11 @@ extension IntercomViewModel {
                 participant-seconds (\(status.month)). \
                 Media and audio have not been tested.
                 """
+            internetServiceCheckResult = .init(outcome: .authorized)
         } catch CloudflareServiceCheckError.deviceCredentialRejected {
             guard generation == internetCheckGeneration else { return }
             internetCheckMessage = InternetTransportFailure.blocked(.deviceCredentialRejected).notice
+            internetServiceCheckResult = .init(outcome: .rejected)
             if canPrepareInternetCredential, activeGroupID == nil, callMicrophonePermissionRequest == nil,
                contactInvitationSession == nil, (try? internetSettingsStore.load()) == configuration {
                 recoverRejectedInternetCredential()
@@ -209,6 +227,7 @@ extension IntercomViewModel {
         } catch {
             guard generation == internetCheckGeneration else { return }
             internetCheckMessage = "Service check failed: \(error.localizedDescription)"
+            internetServiceCheckResult = .init(outcome: .failed)
         }
         isCheckingInternet = false
     }

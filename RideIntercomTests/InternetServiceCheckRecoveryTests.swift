@@ -41,13 +41,20 @@ extension InternetAccountTests {
 
         await model.checkInternetService(session: session)
 
+        let result = try #require(model.internetServiceCheckResult)
+        #expect(result.outcome == (outcome == .unavailable ? .failed : .rejected))
         if outcome == .idleRejection {
             let enrollment = try #require(model.automaticInternetEnrollment.task)
             await enrollment.value
             #expect(model.hasInternetCredentials)
             #expect(try model.internetSettingsStore.load()?.accessToken != old)
+            #expect(model.internetServiceCheckResult?.statusIdentifier == result.statusIdentifier)
             #expect(AccountHTTPStub.requests.map { $0.url?.lastPathComponent }
                 == ["status", "challenge", "session", "identity"])
+            AccountHTTPStub.respond(status: 200, path: "/api/status")
+            await model.checkInternetService(session: session)
+            #expect(model.internetServiceCheckResult?.outcome == .authorized)
+            #expect(model.internetServiceCheckResult?.statusIdentifier != result.statusIdentifier)
         } else {
             #expect(model.automaticInternetEnrollment.task == nil)
             #expect(try model.internetSettingsStore.load() == before)

@@ -177,7 +177,8 @@ struct DiagnosticsInternetSection: View {
             VStack(alignment: .leading, spacing: AppSpacing.medium) {
                 Text(viewModel.internetCheckMessage)
                     .textSelection(.enabled)
-                    .accessibilityIdentifier("internetServiceCheckStatus")
+                    .accessibilityIdentifier(viewModel.internetServiceCheckResult?.statusIdentifier
+                        ?? InternetServiceCheckResult.statusIdentifierPrefix)
                 Button("Check Internet Service") {
                     Task { await viewModel.checkInternetService() }
                 }
