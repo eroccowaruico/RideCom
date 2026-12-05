@@ -59,7 +59,7 @@ Build 1800から滞っていた全体整理は、2026-11-23の依頼に従って
 
 ### 定期作業を完了した後の通常作業
 
-Macのミュート待機と後参加、双方向の受信、終了後の回収は、作り直した固定Previewの実中継で確認した。[Mac Release Build 3367](../validation/実機確認待ち.md#本番試験用のmacをbuild-3367に更新する)に通話の再試行修正が入り、本番の接続先と署名を照合した。Macの画面操作と試験用アカウントの条件が揃ったら、相手を待たずに資格付きで状態を照会する。入室以降は別のアカウントの相手を使う。Sandbox通知は非公開の標準Workerで送信を予行した。実配置では専用Workerを作成できる認証が必要。実APNsの応答とトレースを確認してから、通知先登録と端末への到着を試す。[実中継の結果](../validation/history/iOS音声E2Eと通話障害修復.md#固定previewの実中継でmacの後参加と終了を確かめる)・[Sandboxの配置確認](../validation/history/Cloudflare検証.md#専用workerを作成できる権限を確かめる)
+Macのミュート待機と後参加、双方向の受信、終了後の回収は、作り直した固定Previewの実中継で確認した。[Mac Release Build 3367](../validation/実機確認待ち.md#本番試験用のmacをbuild-3367に更新する)に通話の再試行修正が入り、本番の接続先と署名を照合した。[iPhone実機では本番の資格付き照会が成功した](../validation/history/Cloudflare検証.md#iphone実機で本番の端末資格が受け付けられることを確認する)。試験時のBuildは未確定。次は別のアカウントを使うMacの準備を進め、iPhoneと入室、相手認証、双方向再生を確かめる。Sandbox通知は非公開の標準Workerで送信を予行した。実配置では専用Workerを作成できる認証が必要。実APNsの応答とトレースを確認してから、通知先登録と端末への到着を試す。[実中継の結果](../validation/history/iOS音声E2Eと通話障害修復.md#固定previewの実中継でmacの後参加と終了を確かめる)・[Sandboxの配置確認](../validation/history/Cloudflare検証.md#専用workerを作成できる権限を確かめる)
 
 ローカルWorkerでは、資格を拒否された待機端末が同じアカウントで再登録し、状態照会に成功した。入室後の配信だけが401の場合は、Simulator 2台で旧セッションの回収と再登録後の双方向受話を確認した。遅延は125 msを超えた方向があり、本番とロック中の受入も残る。[資格付き照会](../validation/history/Cloudflare検証.md#端末資格を取り直して現行workerの状態を照会する)・[配信の拒否からの復旧](../validation/history/Cloudflare検証.md#入室後の配信で資格を拒否されても同じ発信の受話を始める)
 
