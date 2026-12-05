@@ -28,6 +28,26 @@ extension AudioE2ETests {
     }
 
     @MainActor
+    func testAACELDSeparatesAddedNoiseFromCodecLoss() throws {
+        let clean = try SpeechFileInput(name: "speech-ja").samples
+        let noisy = try SpeechFileInput(name: "speech-ja", addingIsolationNoise: true).samples
+        let rate = 48_000.0
+        let setting = NativeCodecSetting(codec: .mpeg4AACELD, rate: rate, bitRate: 48_000)
+        let (_, decoded) = try renderNativeCodec(setting, input: noisy)
+
+        let cleanToInput = SpeechContinuity.measure(reference: clean, referenceRate: rate,
+            output: noisy, outputRate: rate)
+        let cleanToDecoded = SpeechContinuity.measure(reference: clean, referenceRate: rate,
+            output: decoded.samples, outputRate: decoded.rate)
+        let inputToDecoded = SpeechContinuity.measure(reference: noisy, referenceRate: rate,
+            output: decoded.samples, outputRate: decoded.rate)
+        print("AAC_ELD_NOISY_INPUT", cleanToInput.matchedWindowRatio,
+              cleanToDecoded.matchedWindowRatio, inputToDecoded.matchedWindowRatio)
+        XCTAssertGreaterThanOrEqual(cleanToInput.activeSeconds, 2)
+        XCTAssertTrue(inputToDecoded.passed, "AAC-ELD must preserve the speech in the noisy input")
+    }
+
+    @MainActor
     private func nativeCodecSettings() -> [NativeCodecSetting] {
         var settings: [NativeCodecSetting] = []
         for rate in [16000.0, 24000, 48000] {
@@ -47,6 +67,28 @@ extension AudioE2ETests {
     private func measureNativeCodec(
         _ setting: NativeCodecSetting, fixture: String, reference: [Float], rows: inout [[String: Any]]
     ) throws {
+        let (probe, output) = try renderNativeCodec(setting, input: reference)
+        let match = SpeechContinuity.measure(
+            reference: reference, referenceRate: 48000, output: output.samples, outputRate: output.rate
+        )
+        let name = "native-\(fixture)-\(setting.codec.rawValue)-\(Int(setting.rate))-\(setting.bitRate)"
+        print("CODEC_SPEECH", name, match.alignmentCorrelation, match.matchedWindowRatio, match.missingActiveRatio)
+        rows.append(["case": name, "matchedWindowRatio": match.matchedWindowRatio,
+            "missingActiveRatio": match.missingActiveRatio, "passed": match.passed && match.missingActiveRatio == 0])
+        try attachNativeCodecRecordings(name: name, match: match, probe: probe, output: output)
+        XCTAssertTrue(match.passed, name)
+        XCTAssertEqual(match.missingActiveRatio, 0, name)
+        if fixture.hasPrefix("conversation") {
+            let replies = try ConversationIdentity.measure(fixture: fixture, reference: reference,
+                output: output.samples, outputRate: output.rate, referenceOffset: match.referenceOffsetSeconds)
+            XCTAssertTrue(replies.passed, "\(name): \(replies)")
+        }
+    }
+
+    @MainActor
+    private func renderNativeCodec(
+        _ setting: NativeCodecSetting, input: [Float]
+    ) throws -> (RenderedAudioProbe, RenderedAudioProbe.Recording) {
         let format = AudioFormat(sampleRate: setting.rate, channelCount: 1)
         let encoder = try StreamingCodecEncoder(configuration: .init(
             codec: setting.codec, format: format,
@@ -64,30 +106,15 @@ extension AudioE2ETests {
         }
         try processor.start()
         defer { processor.stop() }
-        for offset in stride(from: 0, to: reference.count, by: 480) {
-            let samples = Array(reference[offset..<min(reference.count, offset + 480)])
-            let input = PCMFrame(
+        for offset in stride(from: 0, to: input.count, by: 480) {
+            let samples = Array(input[offset..<min(input.count, offset + 480)])
+            let frame = PCMFrame(
                 sequenceNumber: UInt64(offset / 480), capturedAt: Double(offset) / 48000, samples: samples
             )
-            try processor.process(input)
+            try processor.process(frame)
         }
         XCTAssertTrue(failures.isEmpty)
-        let output = probe.snapshot()
-        let match = SpeechContinuity.measure(
-            reference: reference, referenceRate: 48000, output: output.samples, outputRate: output.rate
-        )
-        let name = "native-\(fixture)-\(setting.codec.rawValue)-\(Int(setting.rate))-\(setting.bitRate)"
-        print("CODEC_SPEECH", name, match.alignmentCorrelation, match.matchedWindowRatio, match.missingActiveRatio)
-        rows.append(["case": name, "matchedWindowRatio": match.matchedWindowRatio,
-            "missingActiveRatio": match.missingActiveRatio, "passed": match.passed && match.missingActiveRatio == 0])
-        try attachNativeCodecRecordings(name: name, match: match, probe: probe, output: output)
-        XCTAssertTrue(match.passed, name)
-        XCTAssertEqual(match.missingActiveRatio, 0, name)
-        if fixture.hasPrefix("conversation") {
-            let replies = try ConversationIdentity.measure(fixture: fixture, reference: reference,
-                output: output.samples, outputRate: output.rate, referenceOffset: match.referenceOffsetSeconds)
-            XCTAssertTrue(replies.passed, "\(name): \(replies)")
-        }
+        return (probe, probe.snapshot())
     }
 
     private func attachNativeCodecRecordings(
