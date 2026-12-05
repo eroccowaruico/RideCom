@@ -169,18 +169,26 @@ def prepare(source: Path, destination: Path, trial_id: UUID | None, *, device: s
     selector = STATUS_SELECTOR if trial_id is None else SELECTOR
     verify_runner(source.parent, device, selector=selector)
 
-    configuration['TestTargets'] = [target]
-    for key in ('TestHostPath', 'TestBundlePath', 'UITargetAppPath', 'DependentProductPaths',
-                'CommandLineArguments', 'TestingEnvironmentVariables',
-                'UITargetAppEnvironmentVariables', 'UITargetAppCommandLineArguments', 'SkipTestIdentifiers'):
-        target.pop(key, None)
+    # Keep Xcode's identity and test policies, and supply all launch inputs below.
+    target = {key: target[key] for key in (
+        'BlueprintName', 'BlueprintProviderName', 'BlueprintProviderRelativePath',
+        'BundleIdentifiersForCrashReportEmphasis', 'ClangProfileDataDirectoryPath',
+        'DefaultTestExecutionTimeAllowance', 'DiagnosticCollectionPolicy',
+        'IsMemoryTaggingAddressSanitizerEnabled', 'IsUITestBundle', 'IsXCTRunnerHostedTestBundle',
+        'PreferredScreenCaptureFormat', 'ProcessNamesForCrashReportCollection', 'ProductModuleName',
+        'TestHostBundleIdentifier', 'TestLanguage', 'TestRegion', 'TestTimeoutsEnabled',
+        'ToolchainsSettingValue', 'UITargetAppPerformanceAntipatternCheckerEnabled',
+    ) if key in target}
     environment = ({'RIDEINTERCOM_CHECK_INSTALLED_INTERNET_STATUS': '1'} if trial_id is None
                    else {'RIDEINTERCOM_INSTALLED_TRIAL_ID': str(trial_id)})
     target.update(UseDestinationArtifacts=True, TestBundleDestinationRelativePath=TEST_BUNDLE,
                   UITargetAppBundleIdentifier=APP_ID, OnlyTestIdentifiers=[selector],
                   EnvironmentVariables=environment,
                   SystemAttachmentLifetime='keepNever', UserAttachmentLifetime='keepNever')
-    plan.pop('CodeCoverageBuildableInfos', None)
+    destination_configuration = {key: configuration[key] for key in ('IsEnabled', 'Name') if key in configuration}
+    destination_configuration['TestTargets'] = [target]
+    plan = {key: plan[key] for key in ('ContainerInfo', 'TestPlan', '__xctestrun_metadata__') if key in plan}
+    plan['TestConfigurations'] = [destination_configuration]
     with destination.open('xb') as stream:
         plistlib.dump(plan, stream)
 

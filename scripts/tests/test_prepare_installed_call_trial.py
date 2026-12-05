@@ -36,12 +36,19 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
             'UITargetAppEnvironmentVariables': {'EXAMPLE': '1'},
             'UITargetAppCommandLineArguments': ['--example'],
             'SkipTestIdentifiers': ['OtherTests'],
+            'FutureLaunchInput': ['synthetic-launch-override'],
+            'TestTimeoutsEnabled': True,
         }
 
     def write_source(self) -> None:
-        self.source.write_bytes(plistlib.dumps({'TestConfigurations': [
-            {'IsEnabled': True, 'TestTargets': [{'BlueprintName': 'RideIntercomTests'}, self.target]},
-        ]}))
+        self.source.write_bytes(plistlib.dumps({
+            '__xctestrun_metadata__': {'FormatVersion': 2},
+            'FuturePlanInput': 'synthetic-plan-override',
+            'TestConfigurations': [
+                {'IsEnabled': True, 'Name': 'Default', 'FutureConfigurationInput': 'synthetic-configuration-override',
+                 'TestTargets': [{'BlueprintName': 'RideIntercomTests'}, self.target]},
+            ],
+        }))
 
     @patch.object(installed_trial, 'subprocess')
     @patch.object(installed_trial, 'hardware_udid', return_value='test-device')
@@ -129,7 +136,12 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         self.assertEqual(profile_call.args[0][:3], ['/usr/bin/security', 'cms', '-D'])
         self.assertTrue(all(call.kwargs['capture_output'] for call in run.call_args_list))
         result = plistlib.loads(self.destination.read_bytes())
+        self.assertEqual(result['__xctestrun_metadata__'], {'FormatVersion': 2})
+        self.assertNotIn('FuturePlanInput', result)
+        self.assertNotIn('FutureConfigurationInput', result['TestConfigurations'][0])
         target, = result['TestConfigurations'][0]['TestTargets']
+        self.assertNotIn('FutureLaunchInput', target)
+        self.assertIs(target['TestTimeoutsEnabled'], True)
         self.assertIs(target['UseDestinationArtifacts'], True)
         self.assertEqual(target['UITargetAppBundleIdentifier'], installed_trial.APP_ID)
         self.assertEqual(target['TestHostBundleIdentifier'], installed_trial.RUNNER_ID)
