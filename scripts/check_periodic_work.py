@@ -27,6 +27,7 @@ FIRST_SMALL_BUG_ROUND = 2730
 LAST_100_COMMIT_AUDIT = 2900
 # Earlier priority rounds keep their original evidence format.
 FIRST_INDEPENDENT_PRIORITY_ROUND = 2960
+FIRST_PRIORITY_SWITCH_RECORD = 2980
 CADENCE = {"重要度": (10, 0), "バックログ": (20, 5), "Xcode": (20, 15), "コード整理": (60, 0),
            "コードと文書": (50, 25), "小規模バグ": (30, 0), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
 
@@ -99,7 +100,7 @@ def upcoming(build: int, commits: int, now: datetime, overhead: tuple[int, int])
     return lines
 
 
-def priority_review_id(document: str, heading: str, point: str) -> str | None:
+def priority_review_id(document: str, heading: str, point: str, *, require_switch_record: bool = False) -> str | None:
     """Find the start decision inside this round's cited section."""
     headings = list(re.finditer(r"^(#{1,6}) +(.+)$", document, re.MULTILINE))
     for index, match in enumerate(headings):
@@ -107,21 +108,30 @@ def priority_review_id(document: str, heading: str, point: str) -> str | None:
             continue
         end = next((item.start() for item in headings[index + 1:] if len(item[1]) <= len(match[1])),
                    len(document))
-        rows = [line.strip().strip("|").split("|")
-                for line in document[match.end():end].splitlines()
-                if line.startswith("| 独立着手判定 |")]
+        section = document[match.end():end].splitlines()
+        rows = [line.strip().strip("|").split("|") for line in section if line.startswith("| 独立着手判定 |")]
         if len(rows) != 1:
             return None
         fields = [cell.strip() for cell in rows[0]]
         if (len(fields) == 6 and fields[1] == point and fields[3] == "進行可"
                 and all(fields[4:]) and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", fields[2])):
+            if require_switch_record:
+                switches = [[cell.strip() for cell in line.strip().strip("|").split("|")]
+                            for line in section if line.startswith("| 上位の扱い |")]
+                no_higher_work = switches == [["上位の扱い", "上位なし"]]
+                all_waiting = switches and all(
+                    len(row) == 5 and row[1] == "外部待ち" and all(row[2:]) for row in switches
+                )
+                if not (no_higher_work or all_waiting):
+                    return None
             return fields[2]
         return None
     return None
 
 
 def due_rows(record: str, build: int, commits: int, now: datetime,
-             read_evidence: Callable[[str], str], overhead: tuple[int, int] = (0, 0)) -> list[tuple[str, str]]:
+             read_evidence: Callable[[str], str], overhead: tuple[int, int] = (0, 0), *,
+             selecting_work: bool = True) -> list[tuple[str, str]]:
     """The first recorded boundary per activity is the reviewed migration baseline."""
     rows: dict[str, dict[str, str]] = {name: {} for name in RULES}
     priority_reviews: set[str] = set()
@@ -137,7 +147,8 @@ def due_rows(record: str, build: int, commits: int, now: datetime,
         if not any(s.lstrip("# ") == heading for s in evidence.splitlines() if s.startswith("#")):
             raise ValueError(f"{name} {point}: 参照先の見出しを確認してください")
         if name == "重要度" and state == "完了" and int(point) >= FIRST_INDEPENDENT_PRIORITY_ROUND:
-            review = priority_review_id(evidence, heading, point)
+            review = priority_review_id(evidence, heading, point,
+                                        require_switch_record=selecting_work and int(point) >= FIRST_PRIORITY_SWITCH_RECORD)
             if review is None or review in priority_reviews:
                 state = "独立着手判定待ち"
             else:
@@ -198,7 +209,7 @@ def main() -> int:
     commits = int(git("rev-list", "--first-parent", "--count", shared))
     now = datetime.now(JST)
     overhead = periodic_overhead(shared, explain=args.explain)
-    pending = due_rows(read(LEDGER), build, commits, now, read, overhead)
+    pending = due_rows(read(LEDGER), build, commits, now, read, overhead, selecting_work=not args.commit)
     if not args.commit:
         print(f"共有main {shared[:12]}（{now:%Y-%m-%d %H:%M} JST）")
         print(*upcoming(build, commits, now, overhead), sep="\n")

@@ -88,6 +88,24 @@ class PeriodicWorkTests(unittest.TestCase):
         report = f"## 今回\n{review}\n## 次回\n{review.replace(str(point), str(point + 10))}"
         self.assertEqual(check(report)[f"重要度@{point + 10}"], "独立着手判定待ち")
 
+    def test_priority_switch_record_is_required_only_when_selecting_work(self) -> None:
+        point = gate.FIRST_PRIORITY_SWITCH_RECORD
+        key = f"重要度@{point}"
+        self.record += f"重要度\t{point}\t完了\tdocs/report.md\t今回\n"
+        review = f"| 独立着手判定 | {point} | 01a12345-6789-4abc-8def-0123456789ab | 進行可 | 確認済み | 次の試験 |\n"
+
+        def check(extra: str, selecting_work: bool = True) -> dict[str, str]:
+            return dict(due_rows(self.record, point, 100, self.now,
+                                 lambda _: f"## 確認\n## 今回\n{review}{extra}", selecting_work=selecting_work))
+
+        waiting = "| 上位の扱い | 外部待ち | 通話の試験 | 試験アカウントの確認待ち | 資格付きの状態照会 |\n"
+        for incomplete in ("", "| 上位の扱い | 確認済み |", waiting.replace("資格付きの状態照会", "")):
+            self.assertEqual(check(incomplete)[key], "独立着手判定待ち")
+        self.assertEqual(check(f"## 別の回\n{waiting}")[key], "独立着手判定待ち")
+        self.assertNotIn(key, check(waiting))
+        self.assertNotIn(key, check("| 上位の扱い | 上位なし |"))
+        self.assertNotIn(key, check("", selecting_work=False))
+
     def test_small_bug_rounds_start_at_2730_and_count_only_ordinary_commits(self) -> None:
         def rounds(ordinary: int) -> list[str]:
             pending = due_rows(self.record, 2440, ordinary + 12, self.now, lambda _: "## 確認", (0, 12))
