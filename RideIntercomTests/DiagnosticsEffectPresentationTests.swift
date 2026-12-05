@@ -301,10 +301,12 @@ extension AppTests.DiagnosticsTests {
             .background(AppColorPalette.listScreenBackground)
             .environment(\.dynamicTypeSize, size)
         let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
         #if os(iOS)
+        // Record the full accessibility layout without doubling the already tall PNG.
+        renderer.scale = 1
         Attachment.record(try #require(renderer.uiImage?.pngData()), named: "peer-bus-\(width).png")
         #elseif os(macOS)
+        renderer.scale = 2
         Attachment.record(try #require(renderer.nsImage?.tiffRepresentation), named: "peer-bus-\(width).tiff")
         #endif
     }
