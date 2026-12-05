@@ -117,6 +117,7 @@ final class GroupRepository {
         _ groups: [IntercomGroup], credential: GroupAccessCredential?,
         additionalCredentials: [GroupAccessCredential] = [], users: [SavedUser]? = nil,
         now: TimeInterval = Date().timeIntervalSince1970,
+        issuedOrdinaryInvitation: DirectInvitationContext? = nil,
         modify: (inout GroupSnapshot) throws -> Void = { _ in }
     ) throws {
         guard let previous = writableSnapshot else { throw IntercomGroupError.storageUnavailable }
@@ -136,12 +137,7 @@ final class GroupRepository {
             next.synchronizeUserReferences()
             next.reconcileDirectRestoreDevices(localMemberID: localMemberID)
             do { _ = try next.encoded() } catch { throw GroupStorageError.invalidUpdate }
-            for credential in allCredentials {
-                guard let index = next.groups.firstIndex(where: { $0.id == credential.groupID }) else {
-                    throw GroupStorageError.invalidUpdate
-                }
-                next.groups[index].credentialReference = try prepareKey(credential.secret)
-            }
+            try installCredentials(allCredentials, issuedInvitation: issuedOrdinaryInvitation, in: &next, now: now)
             do {
                 try store.commit(next)
                 guard try store.read() == next else { throw GroupStorageError.verificationFailed }
@@ -159,6 +155,22 @@ final class GroupRepository {
         }
         onCommittedChange?()
         notifyCallRelationshipsChange(from: previous, to: updated)
+    }
+
+    private func installCredentials(
+        _ credentials: [GroupAccessCredential], issuedInvitation: DirectInvitationContext?,
+        in next: inout GroupSnapshot, now: TimeInterval
+    ) throws {
+        for credential in credentials {
+            guard let index = next.groups.firstIndex(where: { $0.id == credential.groupID }) else {
+                throw GroupStorageError.invalidUpdate
+            }
+            next.groups[index].credentialReference = try prepareKey(credential.secret)
+        }
+        if let issuedInvitation {
+            try appendIssuedOrdinaryGroupInvitation(issuedInvitation, to: &next, now: now)
+            do { _ = try next.encoded() } catch { throw GroupStorageError.invalidUpdate }
+        }
     }
 
     private func notifyCallRelationshipsChange(from previous: GroupSnapshot, to updated: GroupSnapshot) {

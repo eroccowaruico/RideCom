@@ -4,6 +4,7 @@ import RTC
 
 /// Device access is stored separately from group invitations and audio preferences.
 final class InternetConnectionSettingsStore {
+    static let productionOrigin = URL(string: "https://workers.ridecom.yowamushi-inc.com")!
     private let keychain: KeychainSecretStoring
     private let service: String
     private let developmentDefaults: [String: String]?
@@ -34,7 +35,7 @@ final class InternetConnectionSettingsStore {
     ) -> InternetConnectionSettingsStore {
         let permitsServiceAccess = environment["RIDEINTERCOM_LOCAL_TESTING"] != "1"
             && environment["XCTestConfigurationFilePath"] == nil && environment["XCTestBundlePath"] == nil
-        let productionOrigin = "https://workers.ridecom.yowamushi-inc.com"
+        let productionOrigin = Self.productionOrigin.absoluteString
         #if DEBUG
         #if os(macOS) && !RIDEINTERCOM_VALIDATION
         let checksProduction = permitsServiceAccess && MacInternetServiceVerification.isRequested

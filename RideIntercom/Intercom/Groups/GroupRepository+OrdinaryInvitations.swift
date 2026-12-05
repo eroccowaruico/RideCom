@@ -114,17 +114,24 @@ extension GroupRepository {
     }
 
     func rememberIssuedOrdinaryGroupInvitation(_ invitation: DirectInvitationContext, now: TimeInterval) throws {
-        guard invitation.isValid, invitation.isOrdinaryGroupInvitation, invitation.inviterMemberID == localMemberID,
-              invitation.expiresAt > now, let snapshot,
-              let group = snapshot.groups.first(where: { $0.id == invitation.groupID && $0.kind == .group }),
-              let reference = group.credentialReference else { throw GroupStorageError.invalidUpdate }
+        guard let snapshot else { throw GroupStorageError.invalidUpdate }
         try amend(snapshot, now: now) { next in
-            next.discardIssuedOrdinaryGroupInvitations(now: now)
-            guard next.issuedOrdinaryGroupInvitations.count < GroupSnapshot.maximumIssuedOrdinaryGroupInvitations else {
-                throw GroupInviteTokenError.activeOrdinaryGroupInvitationLimit
-            }
-            next.issuedOrdinaryGroupInvitations.append(.init(invitation: invitation, credentialReference: reference))
+            try self.appendIssuedOrdinaryGroupInvitation(invitation, to: &next, now: now)
         }
+    }
+
+    func appendIssuedOrdinaryGroupInvitation(
+        _ invitation: DirectInvitationContext, to next: inout GroupSnapshot, now: TimeInterval
+    ) throws {
+        guard invitation.isValid, invitation.isOrdinaryGroupInvitation, invitation.inviterMemberID == localMemberID,
+              invitation.expiresAt > now,
+              let group = next.groups.first(where: { $0.id == invitation.groupID && $0.kind == .group }),
+              let reference = group.credentialReference else { throw GroupStorageError.invalidUpdate }
+        next.discardIssuedOrdinaryGroupInvitations(now: now)
+        guard next.issuedOrdinaryGroupInvitations.count < GroupSnapshot.maximumIssuedOrdinaryGroupInvitations else {
+            throw GroupInviteTokenError.activeOrdinaryGroupInvitationLimit
+        }
+        next.issuedOrdinaryGroupInvitations.append(.init(invitation: invitation, credentialReference: reference))
     }
 
     func issuedOrdinaryGroupInvitations(now: TimeInterval) -> [DirectInvitationContext] {

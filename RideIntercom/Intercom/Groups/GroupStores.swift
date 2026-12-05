@@ -35,18 +35,19 @@ final class UserDefaultsLocalMemberIdentityStore: LocalMemberIdentityStoring {
         defaults.set(true, forKey: nameChosenKey)
     }
 
-    func loadOrCreate() -> LocalMemberIdentity {
-        let storedMemberID = defaults.string(forKey: memberIDKey)
-        let storedDisplayName = defaults.string(forKey: displayNameKey)
-        if let storedMemberID, let storedDisplayName {
-            // Names saved before the flag existed differ from the default.
-            let chosen = defaults.bool(forKey: nameChosenKey) || storedDisplayName != defaultDisplayName()
-            return LocalMemberIdentity(memberID: storedMemberID, displayName: storedDisplayName, hasChosenName: chosen)
-        }
+    func loadExisting() -> LocalMemberIdentity? {
+        guard let memberID = defaults.string(forKey: memberIDKey),
+              let displayName = defaults.string(forKey: displayNameKey) else { return nil }
+        // Names saved before the flag existed differ from the default.
+        let chosen = defaults.bool(forKey: nameChosenKey) || displayName != defaultDisplayName()
+        return LocalMemberIdentity(memberID: memberID, displayName: displayName, hasChosenName: chosen)
+    }
 
+    func loadOrCreate() -> LocalMemberIdentity {
+        if let identity = loadExisting() { return identity }
         let identity = LocalMemberIdentity(
-            memberID: storedMemberID ?? makeID(),
-            displayName: storedDisplayName ?? defaultDisplayName()
+            memberID: defaults.string(forKey: memberIDKey) ?? makeID(),
+            displayName: defaults.string(forKey: displayNameKey) ?? defaultDisplayName()
         )
         defaults.set(identity.memberID, forKey: memberIDKey)
         defaults.set(identity.displayName, forKey: displayNameKey)

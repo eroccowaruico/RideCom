@@ -20,6 +20,9 @@ struct RideIntercomApp: App {
     #endif
 
     init() {
+        #if os(macOS) && DEBUG && !RIDEINTERCOM_VALIDATION
+        MacProductionTrialInvitation.runIfRequested()
+        #endif
         RideIntercomLogging.bootstrap()
         let account = AppleAccountSession.makeForCurrentProcess()
         let owner = AppCallOwner(
