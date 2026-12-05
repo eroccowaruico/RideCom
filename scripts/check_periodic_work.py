@@ -31,9 +31,9 @@ FIRST_PRIORITY_SWITCH_RECORD = 2980
 FIRST_DAILY_RESOURCE_CHECK = datetime(2026, 12, 6, tzinfo=JST)
 FIRST_SHIFTED_SMALL_BUG_ROUND = 2945
 # Keep each previous interval, phase and last scheduled round readable in the ledger.
-PREVIOUS_CADENCE = {"重要度": (10, 0, 3020), "バックログ": (20, 5, 3005), "Xcode": (20, 15, 3015),
+PREVIOUS_CADENCE = {"バックログ": (20, 5, 3005), "Xcode": (20, 15, 3015),
                     "コード整理": (60, 0, 3000), "コードと文書": (50, 25, 2875), "小規模バグ": (30, 0, 2910)}
-CADENCE = {"重要度": (20, 0), "バックログ": (40, 30), "Xcode": (40, 10), "コード整理": (120, 0),
+CADENCE = {"重要度": (10, 0), "バックログ": (40, 25), "Xcode": (40, 5), "コード整理": (120, 0),
            "コードと文書": (60, 45), "小規模バグ": (30, 5), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
 
 
@@ -126,6 +126,18 @@ def unshared_build_milestones(shared_build: int, local_build: int, excluded: int
             milestones.append((point, name))
             point = next_milestone(name, point)
     return [f"{name}@{point}" for point, name in sorted(milestones)]
+
+
+def print_unshared_build_notice(shared_build: int, project: str, excluded: int) -> None:
+    versions = set(re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", project))
+    if len(versions) != 1:
+        return
+    local_build = int(versions.pop())
+    projected = unshared_build_milestones(shared_build, local_build, excluded)
+    if projected:
+        print(f"実Build {local_build} を通常作業として共有した場合に通過する節目: {'、'.join(projected)}")
+    if sum(point.startswith("重要度@") for point in projected) > 1:
+        print("複数の重要度確認を通過します。検証済みの単位を共有し、次に着手する前に全件を確認してください。")
 
 
 def priority_review_id(document: str, heading: str, point: str, *, require_switch_record: bool = False) -> str | None:
@@ -241,17 +253,16 @@ def main() -> int:
     now = datetime.now(JST)
     overhead = periodic_overhead(shared, explain=args.explain)
     pending = due_rows(read(LEDGER), build, commits, now, read, overhead, selecting_work=not args.commit)
-    if not args.commit:
+    mode = os.environ.get("RIDE_WORK", "")
+    if args.commit:
+        if mode in {"", "前件の共有"} and git("diff", "--cached", "--diff-filter=AM", "--name-only", "--", PROJECT):
+            print_unshared_build_notice(build, read(PROJECT), overhead[0])
+    else:
         print(f"共有main {shared[:12]}（{now:%Y-%m-%d %H:%M} JST）")
         print(*upcoming(build, commits, now, overhead), sep="\n")
         local_project = Path(PROJECT)
         if local_project.is_file():
-            local_versions = set(re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", local_project.read_text()))
-            if len(local_versions) == 1:
-                local_build = int(local_versions.pop())
-                projected = unshared_build_milestones(build, local_build, overhead[0])
-                if projected:
-                    print(f"実Build {local_build} を通常作業として共有した場合に通過する節目: {'、'.join(projected)}")
+            print_unshared_build_notice(build, local_project.read_text(), overhead[0])
         print("到来済み・未完:" if pending else "到来済みの未完: なし")
     for key, state in pending:
         print(key, state)
@@ -259,7 +270,6 @@ def main() -> int:
         return 0
     if args.commit:
         paths = git("diff", "--cached", "--no-renames", "--name-only", "-z").split("\0")[:-1]
-        mode = os.environ.get("RIDE_WORK", "")
         governance = {"AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", "docs/development/開発環境.md", LEDGER, ".githooks/pre-commit", ".githooks/prepare-commit-msg", "scripts/check_periodic_work.py",
                       ".githooks/commit-msg", "scripts/tests/test_rule_review_hook.py",
                       "scripts/tests/test_periodic_work.py", "scripts/tests/test_language_lint.py",

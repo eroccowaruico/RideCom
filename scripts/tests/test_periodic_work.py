@@ -77,9 +77,9 @@ class PeriodicWorkTests(unittest.TestCase):
 
     def test_rebalanced_cadence_preserves_previous_rounds_and_staggers_new_ones(self) -> None:
         for name, before, last, first, following in (
-            ("重要度", 3010, 3020, 3040, 3060),
-            ("バックログ", 2985, 3005, 3030, 3070),
-            ("Xcode", 2995, 3015, 3050, 3090),
+            ("重要度", 3010, 3020, 3030, 3040),
+            ("バックログ", 2985, 3005, 3025, 3065),
+            ("Xcode", 2995, 3015, 3045, 3085),
             ("コードと文書", 2825, 2875, 2925, 2985),
             ("小規模バグ", 2880, 2910, 2945, 2975),
         ):
@@ -90,10 +90,10 @@ class PeriodicWorkTests(unittest.TestCase):
                 self.assertEqual(gate.next_milestone(name, first), following)
 
         keys = self.check(3050, 2945).keys()
-        self.assertTrue({"重要度@3020", "重要度@3040", "バックログ@3005", "バックログ@3030",
-                         "Xcode@2995", "Xcode@3015", "Xcode@3050", "コードと文書@2925",
+        self.assertTrue({"重要度@3020", "重要度@3030", "重要度@3040", "バックログ@3005", "バックログ@3025",
+                         "Xcode@2995", "Xcode@3015", "Xcode@3045", "コードと文書@2925",
                          "小規模バグ@2910", "小規模バグ@2945", "Archive@2940"} <= keys)
-        self.assertFalse({"重要度@3030", "バックログ@3025", "Xcode@3035", "小規模バグ@2940"} & keys)
+        self.assertFalse({"バックログ@3030", "Xcode@3035", "Xcode@3050", "小規模バグ@2940"} & keys)
 
     def test_forecast_on_boundary_uses_same_next_round_as_gate(self) -> None:
         now = self.now.replace(hour=23, minute=59)
@@ -233,4 +233,14 @@ class PeriodicWorkTests(unittest.TestCase):
                 with patch.dict(os.environ, {"RIDE_WORK": "前件の共有", "RIDE_WORK_RECORD": "前件の受入"}):
                     self.assertEqual(gate.main(), 0)
                 git("commit", "-qm", "close the verified change", mode="前件の共有")
+            project.write_text("CURRENT_PROJECT_VERSION = 133;\n")
+            git("add", "--", gate.PROJECT)
+            with patch.object(gate, "git", git), patch.object(gate, "periodic_overhead", return_value=(0, 0)), \
+                 patch.object(gate, "due_rows", return_value=[]), patch("builtins.print") as output, \
+                 patch("sys.argv", ["gate", "--commit"]), patch.dict(os.environ, {"RIDE_WORK": ""}):
+                self.assertEqual(gate.main(), 0)
+                self.assertIn("重要度@110", output.call_args_list[0].args[0])
+                self.assertIn("重要度@130", output.call_args_list[0].args[0])
+                self.assertIn("複数の重要度確認", output.call_args_list[1].args[0])
+            git("commit", "-qm", "close with a forecast")
             self.assertEqual(git("status", "--porcelain"), "")
