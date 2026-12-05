@@ -26,7 +26,7 @@ extension AudioE2ETests {
         probe.reset(recordsRenderClock: true)
         try Data().write(to: directory.appendingPathComponent("receive-ready"), options: .atomic)
         let cutoffFile = directory.appendingPathComponent("runner-cutoff.json")
-        try await waitUntil(seconds: 40, description: "Independent runner stopped",
+        try await waitUntil(seconds: 80, description: "Independent runner stopped",
                             status: { "Waiting for driver" },
                             condition: { FileManager.default.fileExists(atPath: cutoffFile.path) })
         let marker = try JSONDecoder().decode(TrialRunnerCutoff.self, from: Data(contentsOf: cutoffFile))

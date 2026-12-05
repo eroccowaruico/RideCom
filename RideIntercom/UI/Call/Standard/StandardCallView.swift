@@ -180,7 +180,7 @@ struct StandardCallView: View {
                     .accessibilityLabel("Mute Microphone")
                     .accessibilityValue(viewModel.isMuted ? "Muted" : "Unmuted")
                     .accessibilityAddTraits(viewModel.isMuted ? .isSelected : [])
-                    .accessibilityIdentifier("standardMuteButton")
+                    .accessibilityIdentifier(standardMicrophoneIdentifier(reference: reference))
                     Text(viewModel.isMuted ? "Muted" : "Mute")
                         .font(AppTypography.footnoteStrong)
                         .fixedSize(horizontal: horizontalLabels, vertical: true)
@@ -213,6 +213,16 @@ struct StandardCallView: View {
                     .accessibilityIdentifier("standardEndControlLabel")
             }
         }
+    }
+
+    private func standardMicrophoneIdentifier(reference: CallReference) -> String {
+        #if os(iOS) && DEBUG && RIDEINTERCOM_VALIDATION
+        if let identifier = TrialTransmissionDeadline.installedMicrophoneIdentifier(model: viewModel,
+                                                                                      reference: reference) {
+            return identifier
+        }
+        #endif
+        return "standardMuteButton"
     }
 
     private func outputControl(layout: AnyLayout, symbol: CGFloat, horizontalLabels: Bool) -> some View {

@@ -156,6 +156,26 @@ class InstalledCallTrialPlanTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), original)
 
     @patch('scripts.prepare_installed_call_trial.subprocess.run')
+    def test_transmit_plan_preserves_only_the_explicit_trial_and_selector(self, run: Mock) -> None:
+        self.test_bundle.mkdir(parents=True)
+        self.write_source()
+        responses = self.provisioning_responses(datetime(2099, 1, 1), ['synthetic-hardware-udid'])[:-1]
+        responses[2] = subprocess.CompletedProcess(
+            [], 0, b'@objc RideIntercomUITests.BackgroundCallLifecycleUITests.'
+            b'testTransmitInInstalledTrialGroup() throws -> ()\n', b'',
+        )
+        run.side_effect = responses
+        installed_trial.prepare(self.source, self.destination, self.trial, transmit=True)
+        plan = plistlib.loads(self.destination.read_bytes())
+        target, = plan['TestConfigurations'][0]['TestTargets']
+        self.assertEqual(target['OnlyTestIdentifiers'], [installed_trial.TRANSMIT_SELECTOR])
+        self.assertIs(target['UseDestinationArtifacts'], True)
+        self.assertEqual(target['EnvironmentVariables'], {
+            'RIDEINTERCOM_INSTALLED_TRIAL_ID': str(self.trial), 'RIDEINTERCOM_INSTALLED_TRIAL_TRANSMIT': '1',
+        })
+        self.assertNotIn('UITargetAppEnvironmentVariables', target)
+
+    @patch('scripts.prepare_installed_call_trial.subprocess.run')
     def test_internet_status_uses_only_the_installed_app_selector(self, run: Mock) -> None:
         self.test_bundle.mkdir(parents=True)
         self.write_source()

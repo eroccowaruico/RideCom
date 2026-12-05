@@ -19,6 +19,8 @@ enum TrialTransmissionDeadline {
     static let isEnabled = BackgroundCallValidationObservation.isEnabled
         && ProcessInfo.processInfo.environment["RIDEINTERCOM_LOCAL_TESTING"] == "1"
         && requestedGroup != nil
+    private static let installedSendingRequested =
+        ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_INSTALLED_SENDER"] == "1"
 
     static func permitsMuteChange(_ muted: Bool, model: IntercomViewModel, reference: CallReference) -> Bool {
         guard isEnabled else { return true }
@@ -31,6 +33,9 @@ enum TrialTransmissionDeadline {
         guard model.isMuted, let groupID = reference.groupID,
               let group = model.groups.first(where: { $0.id == groupID }), group.kind == .group,
               matchesTrial(group: group) else { return false }
+        if installedSendingRequested, installedMicrophoneIdentifier(model: model, reference: reference) == nil {
+            return false
+        }
 
         let clock = ContinuousClock()
         let expires = clock.now.advanced(by: .seconds(5))
@@ -66,6 +71,16 @@ enum TrialTransmissionDeadline {
                 return ContinuousClock.now < current.expires
             }
         }
+    }
+
+    static func installedMicrophoneIdentifier(model: IntercomViewModel, reference: CallReference) -> String? {
+        guard isEnabled, installedSendingRequested,
+              let groupID = reference.groupID, requestedGroup.flatMap(UUID.init(uuidString:)) == groupID,
+              model.matchesCurrentCall(reference), model.isCallMediaStarted, model.isAudioReady,
+              model.authenticatedPeerIDs.count == 1,
+              let group = model.groups.first(where: { $0.id == groupID }), group.kind == .group,
+              matchesTrial(group: group) else { return nil }
+        return "installedTrialMuteButton-" + groupID.uuidString
     }
 
     #if targetEnvironment(simulator)
