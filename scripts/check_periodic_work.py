@@ -25,6 +25,8 @@ CUTOVER_BUILD = 2427
 CUTOVER_COMMITS = 2528
 FIRST_SMALL_BUG_ROUND = 2730
 LAST_100_COMMIT_AUDIT = 2900
+# Earlier priority rounds keep their original evidence format.
+FIRST_INDEPENDENT_PRIORITY_ROUND = 2960
 CADENCE = {"重要度": (10, 0), "バックログ": (20, 5), "Xcode": (20, 15), "コード整理": (60, 0),
            "コードと文書": (50, 25), "小規模バグ": (30, 0), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
 
@@ -97,10 +99,32 @@ def upcoming(build: int, commits: int, now: datetime, overhead: tuple[int, int])
     return lines
 
 
+def priority_review_id(document: str, heading: str, point: str) -> str | None:
+    """Find the start decision inside this round's cited section."""
+    headings = list(re.finditer(r"^(#{1,6}) +(.+)$", document, re.MULTILINE))
+    for index, match in enumerate(headings):
+        if match[2] != heading:
+            continue
+        end = next((item.start() for item in headings[index + 1:] if len(item[1]) <= len(match[1])),
+                   len(document))
+        rows = [line.strip().strip("|").split("|")
+                for line in document[match.end():end].splitlines()
+                if line.startswith("| 独立着手判定 |")]
+        if len(rows) != 1:
+            return None
+        fields = [cell.strip() for cell in rows[0]]
+        if (len(fields) == 6 and fields[1] == point and fields[3] == "進行可"
+                and all(fields[4:]) and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", fields[2])):
+            return fields[2]
+        return None
+    return None
+
+
 def due_rows(record: str, build: int, commits: int, now: datetime,
              read_evidence: Callable[[str], str], overhead: tuple[int, int] = (0, 0)) -> list[tuple[str, str]]:
     """The first recorded boundary per activity is the reviewed migration baseline."""
     rows: dict[str, dict[str, str]] = {name: {} for name in RULES}
+    priority_reviews: set[str] = set()
     for line in record.splitlines()[1:]:
         name, point, state, source, heading = line.split("\t")
         if name not in rows or point in rows[name] or state not in {"完了", "指定延期", "未完", "進行中"}:
@@ -109,8 +133,15 @@ def due_rows(record: str, build: int, commits: int, now: datetime,
             raise ValueError("画面確認の延期指定を確認してください")
         if not source.startswith("docs/") or ".." in Path(source).parts or not heading:
             raise ValueError("受入の根拠を指定してください")
-        if not any(s.lstrip("# ") == heading for s in read_evidence(source).splitlines() if s.startswith("#")):
+        evidence = read_evidence(source)
+        if not any(s.lstrip("# ") == heading for s in evidence.splitlines() if s.startswith("#")):
             raise ValueError(f"{name} {point}: 参照先の見出しを確認してください")
+        if name == "重要度" and state == "完了" and int(point) >= FIRST_INDEPENDENT_PRIORITY_ROUND:
+            review = priority_review_id(evidence, heading, point)
+            if review is None or review in priority_reviews:
+                state = "独立着手判定待ち"
+            else:
+                priority_reviews.add(review)
         rows[name][point] = state
     pending = []
     for name, (axis, step) in RULES.items():

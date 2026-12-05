@@ -61,6 +61,33 @@ class PeriodicWorkTests(unittest.TestCase):
         due = dict(due_rows(self.record, 2460, 2600, now, lambda _: "## 確認", (5, 10)))
         self.assertTrue({"Xcode@2455", "Archive@2590", "全体監査@2600"} <= due.keys())
 
+    def test_priority_round_blocks_start_without_its_own_independent_decision(self) -> None:
+        point = gate.FIRST_INDEPENDENT_PRIORITY_ROUND
+        entry = f"重要度\t{point}\t完了\tdocs/report.md\t今回\n"
+        self.record += entry
+        review = (
+            f"| 独立着手判定 | {point} | 01a12345-6789-4abc-8def-0123456789ab "
+            "| 進行可 | 待機の原因を照合し、先に状態を確かめる | 資格付きの状態照会 |"
+        )
+        key = f"重要度@{point}"
+
+        def check(report: str) -> dict[str, str]:
+            return dict(due_rows(self.record, point + 10, 100, self.now, lambda _: f"## 確認\n{report}"))
+
+        for report in (
+            "## 今回\n独立評価は進行可",
+            f"## 今回\n## 別の回\n{review}",
+            f"## 今回\n{review.replace('進行可', '再選択')}",
+            f"## 今回\n{review.replace('資格付きの状態照会', '')}",
+            f"## 今回\n{review.replace(str(point), str(point - 10))}",
+        ):
+            with self.subTest(report=report):
+                self.assertEqual(check(report)[key], "独立着手判定待ち")
+        self.assertNotIn(key, check(f"## 今回\n{review}"))
+        self.record += f"重要度\t{point + 10}\t完了\tdocs/report.md\t次回\n"
+        report = f"## 今回\n{review}\n## 次回\n{review.replace(str(point), str(point + 10))}"
+        self.assertEqual(check(report)[f"重要度@{point + 10}"], "独立着手判定待ち")
+
     def test_small_bug_rounds_start_at_2730_and_count_only_ordinary_commits(self) -> None:
         def rounds(ordinary: int) -> list[str]:
             pending = due_rows(self.record, 2440, ordinary + 12, self.now, lambda _: "## 確認", (0, 12))
