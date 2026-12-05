@@ -900,6 +900,23 @@ class SimulatorAudioDeviceTests(unittest.TestCase):
                 self.assertRaisesRegex(TypeError, 'Invalid audio device command response'):
             pin.restore()
 
+    def test_restore_can_retry_when_the_reported_selection_does_not_match(self) -> None:
+        pinned = {'device': {'_0': 'temporary-device'}}
+        previous_input = {'device': {'_0': 'original-input'}}
+        original = ('original-input', 'systemDefault')
+        incorrectly_restored = {'audioInputDevice': previous_input, 'audioOutputDevice': pinned}
+        restored = {'audioInputDevice': previous_input, 'audioOutputDevice': {'systemDefault': {}}}
+        replies = iter(({}, incorrectly_restored, {}, restored))
+        pin = SimulatorAudioPin('fixture-simulator', lambda _: next(replies))
+        pin.original = original
+
+        with self.assertRaisesRegex(RuntimeError, 'Simulator audio device selection did not restore'):
+            pin.restore()
+        self.assertEqual(pin.original, original)
+        pin.restore()
+        self.assertIsNone(pin.original)
+        self.assertEqual(list(replies), [])
+
     def test_rejects_hosts_without_one_unambiguous_duplex_device(self) -> None:
         only_split = [item for item in self.HOST if item['_name'] != 'Wave']
         with self.assertRaises(ValueError):

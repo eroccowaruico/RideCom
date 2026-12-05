@@ -86,9 +86,12 @@ class SimulatorAudioPin:
         self.run_json(['xcrun', 'devicectl', 'device', 'settings', 'audio', '--device', self.simulator,
                        '--input-device', input_device, '--output-device', output_device, '--json-output', '-'])
 
+    def _current_selection(self) -> tuple[str, str]:
+        info = self._info()
+        return self._selection(info['audioInputDevice']), self._selection(info['audioOutputDevice'])
+
     def pin(self) -> str:
-        before = self._info()
-        original = (self._selection(before['audioInputDevice']), self._selection(before['audioOutputDevice']))
+        original = self._current_selection()
         devices = self.run_json(['xcrun', 'devicectl', 'list', 'audioDevices', '--json-output', '-'])
         groups = self.run_json(['system_profiler', 'SPAudioDataType', '-json'])['SPAudioDataType']
         if not isinstance(groups, list):
@@ -108,12 +111,14 @@ class SimulatorAudioPin:
         return uid
 
     def verify_pinned(self, uid: str) -> None:
-        after = self._info()
-        if (self._selection(after['audioInputDevice']), self._selection(after['audioOutputDevice'])) != (uid, uid):
+        if self._current_selection() != (uid, uid):
             raise RuntimeError('Simulator audio device selection did not apply')
 
     def restore(self) -> None:
-        if self.original is None:
+        original = self.original
+        if original is None:
             return
-        original, self.original = self.original, None
         self._select(*original)
+        if self._current_selection() != original:
+            raise RuntimeError('Simulator audio device selection did not restore')
+        self.original = None
