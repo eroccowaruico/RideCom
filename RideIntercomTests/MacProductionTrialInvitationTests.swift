@@ -83,8 +83,46 @@ struct MacProductionTrialInvitationTests {
         #expect(!FileManager.default.fileExists(atPath: pending.path))
     }
 
-    private func outputDirectory(in fixture: GroupStorageFixture) throws -> URL {
-        let directory = fixture.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    @Test func cleansPublishedAndInterruptedTrialFilesWithoutTouchingOtherTrials() throws {
+        let fixture = try GroupStorageFixture()
+        defer { fixture.remove() }
+        let id = UUID()
+        let otherID = UUID()
+        let output = try outputDirectory(in: fixture, name: "RideComTrialInvitation-" + id.uuidString)
+        let other = try outputDirectory(in: fixture, name: "RideComTrialInvitation-" + otherID.uuidString)
+        let now = Date().timeIntervalSince1970
+        try prepare(id, in: output, fixture: fixture, authority: testInvitationAuthority(), now: now)
+        let pending = output.appendingPathComponent(".invitation.pending")
+        #expect(FileManager.default.createFile(atPath: pending.path, contents: Data(),
+                                               attributes: [.posixPermissions: 0o600]))
+
+        try MacProductionTrialInvitation.cleanup(id: id, cache: fixture.directory)
+        try MacProductionTrialInvitation.cleanup(id: id, cache: fixture.directory)
+
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+        #expect(FileManager.default.fileExists(atPath: other.path))
+        #expect(try fixture.restart().load(localMemberID: "local").map(\.id) == [id])
+    }
+
+    @Test func refusesRedirectedOutputDirectory() throws {
+        let fixture = try GroupStorageFixture()
+        defer { fixture.remove() }
+        let id = UUID()
+        let target = try outputDirectory(in: fixture)
+        let file = target.appendingPathComponent("invitation.url")
+        #expect(FileManager.default.createFile(atPath: file.path, contents: Data(),
+                                               attributes: [.posixPermissions: 0o600]))
+        let redirect = fixture.directory.appendingPathComponent("RideComTrialInvitation-" + id.uuidString)
+        try FileManager.default.createSymbolicLink(at: redirect, withDestinationURL: target)
+
+        #expect(throws: (any Error).self) {
+            try MacProductionTrialInvitation.cleanup(id: id, cache: fixture.directory)
+        }
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    private func outputDirectory(in fixture: GroupStorageFixture, name: String = UUID().uuidString) throws -> URL {
+        let directory = fixture.directory.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         return directory

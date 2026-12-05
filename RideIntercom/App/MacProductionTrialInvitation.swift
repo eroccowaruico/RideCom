@@ -8,6 +8,7 @@ import Foundation
 @MainActor
 enum MacProductionTrialInvitation {
     private static let option = "--ridecom-prepare-production-trial"
+    private static let cleanupOption = "--ridecom-cleanup-production-trial"
     private static let outputName = "invitation.url"
     private static let pendingName = ".invitation.pending"
     private static let lifetime: TimeInterval = 10 * 60
@@ -24,14 +25,27 @@ enum MacProductionTrialInvitation {
     #if !RIDEINTERCOM_VALIDATION
     static func runIfRequested() {
         let arguments = CommandLine.arguments
+        if arguments.dropFirst().first == cleanupOption {
+            guard arguments.count == 3, let id = UUID(uuidString: arguments[2]),
+                  hasExclusiveApplicationAccess() else {
+                print("ridecom.trialInvitation.cleanupRefused")
+                exit(2)
+            }
+            do {
+                try cleanup(id: id, cache: URL.cachesDirectory)
+                print("ridecom.trialInvitation.cleaned")
+                exit(0)
+            } catch {
+                print("ridecom.trialInvitation.cleanupRefused")
+                exit(1)
+            }
+        }
         guard arguments.contains(option) else { return }
         var pipeMetadata = stat()
         guard arguments.count == 4, arguments[1] == option, let id = UUID(uuidString: arguments[2]),
               let descriptor = Int32(arguments[3]), descriptor >= 3, fstat(descriptor, &pipeMetadata) == 0,
               pipeMetadata.st_mode & S_IFMT == S_IFIFO, fcntl(descriptor, F_GETFL) & O_ACCMODE == O_WRONLY,
-              let bundleID = Bundle.main.bundleIdentifier,
-              !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-                .contains(where: { $0.processIdentifier != getpid() }) else {
+              hasExclusiveApplicationAccess() else {
             print("ridecom.trialInvitation.refused")
             exit(2)
         }
@@ -55,6 +69,12 @@ enum MacProductionTrialInvitation {
             print("ridecom.trialInvitation.refused storageOrSigning")
             exit(1)
         }
+    }
+
+    private static func hasExclusiveApplicationAccess() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .contains(where: { $0.processIdentifier != getpid() })
     }
 
     private static func prepareAndExport(id: UUID, destination: FileHandle) throws {
@@ -84,8 +104,7 @@ enum MacProductionTrialInvitation {
         let repository = GroupRepository(store: FileGroupStore(directory: groups),
                                          credentials: KeychainGroupCredentialStore(namespace: namespace))
         let authority = DirectInvitationAuthority(keychain: SystemKeychainSecretStore(), namespace: namespace)
-        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let directory = cache.appendingPathComponent("RideComTrialInvitation-" + id.uuidString, isDirectory: true)
+        let directory = outputDirectory(for: id, cache: URL.cachesDirectory)
         guard mkdir(directory.path, 0o700) == 0 || errno == EEXIST else { throw Failure.outputUnavailable }
         if !FileManager.default.fileExists(atPath: directory.appendingPathComponent(outputName).path) {
             try prepare(id: id, directory: directory, sender: .init(member: member, signer: signer),
@@ -94,6 +113,30 @@ enum MacProductionTrialInvitation {
         try export(id: id, directory: directory, signer: signer, repository: repository, destination: destination)
     }
     #endif
+
+    private static func outputDirectory(for id: UUID, cache: URL) -> URL {
+        cache.appendingPathComponent("RideComTrialInvitation-" + id.uuidString, isDirectory: true)
+    }
+
+    /// Removes only the files belonging to this trial. The protected cache is owned by the App.
+    static func cleanup(id: UUID, cache: URL) throws {
+        let directory = outputDirectory(for: id, cache: cache)
+        var metadata = stat()
+        if lstat(directory.path, &metadata) == -1, errno == ENOENT { return }
+        let folder = try lockOutputDirectory(directory)
+        defer { close(folder) }
+        for name in [outputName, pendingName] {
+            if fstatat(folder, name, &metadata, AT_SYMLINK_NOFOLLOW) == -1 {
+                if errno == ENOENT { continue }
+                throw Failure.outputUnavailable
+            }
+            guard metadata.st_mode & S_IFMT == S_IFREG, metadata.st_uid == geteuid(),
+                  metadata.st_mode & 0o777 == 0o600, unlinkat(folder, name, 0) == 0 else {
+                throw Failure.outputUnavailable
+            }
+        }
+        guard rmdir(directory.path) == 0 else { throw Failure.outputUnavailable }
+    }
 
     static func export(
         id: UUID, directory: URL, signer: DeviceIdentitySigner, repository: GroupRepository, destination: FileHandle
