@@ -655,6 +655,7 @@ WATCH_DEVICE_TYPE = 'com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-12
 RECOVERY_TEST = 'RideIntercomUITests/RideIntercomUITests/testCorruptGroupStoreRecovery'
 RECOVERY_SCHEME = 'RideIntercom-RecoveryUITests'
 UNAVAILABLE_INPUT_SUITE = 'RideIntercomTests/NativeCallStartFailureTests'
+UNAVAILABLE_INPUT_SCHEME = 'RideIntercom-NativeInputUnavailableTests'
 SIMULATOR_AUDIO_TESTS = [
     'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeRecordingCheckUsesThePreparedGraphForTwoCycles()',
     'RideIntercomTests/FiniteAudioCheckDeliveryTests/nativeCallCaptureContinuesAfterPipelinePreparationAndRestart()',
@@ -751,14 +752,10 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
                     os.environ.get('SIMULATOR_APPEARANCE', 'dark')], needs=['simulator-ready'], timeout=30)
         needs = ['simulator-ready', 'simulator-appearance', 'webrtc-artifact']
         destination = 'platform=iOS Simulator,id=' + sim
-        standard_skips: list[str] = []
         reuse_build = None
         if unavailable_input_tests:
             runner.xcode('ios-input-unavailable', destination, only=unavailable_input_tests, needs=needs,
-                         verify_selection=True)
-            standard_skips.append(UNAVAILABLE_INPUT_SUITE)
-            if runner.results.get('ios-input-unavailable-build', {}).get('status') == 'passed':
-                reuse_build = 'ios-input-unavailable'
+                         scheme=UNAVAILABLE_INPUT_SCHEME, verify_selection=True)
         if not focused or any(includes_test(selector, audio) or includes_test(audio, selector)
                               for selector in iphone_tests for audio in SIMULATOR_AUDIO_TESTS):
             # Split host defaults can leave the Simulator microphone at 0 Hz.
@@ -777,7 +774,7 @@ def run_iphone_tests(runner: Runner, runtime: str, iphone_tests: list[str],
             if already_ran_tests and all(includes_test('RideIntercomUITests', selector) for selector in selectors):
                 batch_needs = [*needs, *iphone_ui_restart_checks(runner, sim, 'simulator-ui', needs, audio)]
             runner.xcode(stage, destination, only=selectors, needs=batch_needs,
-                         skip=standard_skips, reuse_build=reuse_build, verify_selection=focused,
+                         reuse_build=reuse_build, verify_selection=focused,
                          timeout=ios_tests_timeout(os.environ) if 'RideIntercomUITests' in selectors else None)
             if runner.results.get(stage + '-build', {}).get('status') == 'passed':
                 reuse_build = stage

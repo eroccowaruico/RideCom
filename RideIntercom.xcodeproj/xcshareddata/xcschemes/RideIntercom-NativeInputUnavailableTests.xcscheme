@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2640" version="1.7">
+   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES" buildArchitectures="Automatic">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="93F300C72F93829C0046716D" BuildableName="RideIntercom.app" BlueprintName="RideIntercom" ReferencedContainer="container:RideIntercom.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+      </BuildActionEntries>
+      <PostActions>
+         <ExecutionAction ActionType="Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent title="Advance next build number" scriptText="set -eu&#10;cd &quot;$PROJECT_DIR&quot;&#10;xcrun --sdk macosx agvtool next-version&#10;">
+               <EnvironmentBuildable>
+                  <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="4517BC59AC831097FA328DE8" BuildableName="RideIntercomWidgets.appex" BlueprintName="RideIntercomWidgets" ReferencedContainer="container:RideIntercom.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PostActions>
+   </BuildAction>
+   <TestAction buildConfiguration="Debug-Validation" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO" shouldAutocreateTestPlan="YES">
+      <EnvironmentVariables>
+         <EnvironmentVariable key="RIDEINTERCOM_LOCAL_TESTING" value="1" isEnabled="YES" />
+         <EnvironmentVariable key="RIDEINTERCOM_ACCOUNT_FIXTURE" value="signed-out" isEnabled="YES" />
+      </EnvironmentVariables>
+      <Testables>
+         <TestableReference skipped="NO" parallelizable="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="93F300D82F93829D0046716D" BuildableName="RideIntercomTests.xctest" BlueprintName="RideIntercomTests" ReferencedContainer="container:RideIntercom.xcodeproj">
+            </BuildableReference>
+            <SelectedTests>
+               <Test Identifier="NativeCallStartFailureTests" />
+            </SelectedTests>
+         </TestableReference>
+      </Testables>
+   </TestAction>
+   <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES">
+      <BuildableProductRunnable runnableDebuggingMode="0">
+         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="93F300C72F93829C0046716D" BuildableName="RideIntercom.app" BlueprintName="RideIntercom" ReferencedContainer="container:RideIntercom.xcodeproj">
+         </BuildableReference>
+      </BuildableProductRunnable>
+   </LaunchAction>
+   <ProfileAction buildConfiguration="Release" />
+   <AnalyzeAction buildConfiguration="Debug" />
+   <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES" />
+</Scheme>

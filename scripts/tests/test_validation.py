@@ -181,6 +181,23 @@ class ValidationTests(unittest.TestCase):
             self.module.main()
         reject.assert_called_once_with('ios-audio only accepts selectors for its audio tests')
 
+    def test_unavailable_input_scheme_matches_the_normal_test_exclusion(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        schemes = self.module.ROOT / 'RideIntercom.xcodeproj/xcshareddata/xcschemes'
+        regular = ET.parse(schemes / 'RideIntercom.xcscheme')
+        dedicated = ET.parse(schemes / f'{self.module.UNAVAILABLE_INPUT_SCHEME}.xcscheme')
+        targets = 'TestAction/Testables/TestableReference'
+        app_targets = 'BuildableReference[@BlueprintName="RideIntercomTests"]'
+        normal_app = next(target for target in regular.findall(targets) if target.findall(app_targets))
+        suite = self.module.UNAVAILABLE_INPUT_SUITE.split('/', 1)[1]
+        skipped = {test.get('Identifier') for test in normal_app.findall('SkippedTests/Test')}
+        self.assertIn(suite, skipped)
+        self.assertNotIn('ColdNotificationResponseUITests', skipped)
+        dedicated_app, = dedicated.findall(targets)
+        self.assertEqual(len(dedicated_app.findall(app_targets)), 1)
+        self.assertEqual([test.get('Identifier') for test in dedicated_app.findall('SelectedTests/Test')], [suite])
+
     def test_iphone_input_unavailable_runs_before_pinning_even_when_normal_audio_is_selected(self) -> None:
         target = 'RideIntercomTests'
         disabled = target + '/NativeCallStartFailureTests'
@@ -200,15 +217,15 @@ class ValidationTests(unittest.TestCase):
                 if stage == 'ios-input-unavailable':
                     audio_pin.assert_not_called()
                     self.assertEqual(kwargs['only'], [disabled])
+                    self.assertEqual(kwargs['scheme'], self.module.UNAVAILABLE_INPUT_SCHEME)
                     self.runner.results[stage + '-build'] = {'status': 'passed'}
                     self.runner.results[stage + '-acceptance'] = {'status': 'failed'}
                 else:
                     audio_pin.return_value.pin.assert_called_once()
-                    self.assertEqual(kwargs['skip'], [disabled])
                     self.assertEqual(kwargs['needs'],
                                      ['simulator-ready', 'simulator-appearance', 'webrtc-artifact',
                                       'simulator-audio-device'])
-                    self.assertEqual(kwargs['reuse_build'], 'ios-input-unavailable')
+                    self.assertIsNone(kwargs['reuse_build'])
 
             xcode.side_effect = run_suite
             self.module.run_iphone_tests(self.runner, 'fixture-runtime', [target], [], True,

@@ -75,7 +75,7 @@
                   Identifier = "LocalStoreKitTests">
                </Test>
                <Test
-                  Identifier = "ColdNotificationResponseUITests">
+                  Identifier = "NativeCallStartFailureTests">
                </Test>
             </SkippedTests>
          </TestableReference>
