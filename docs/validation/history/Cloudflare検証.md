@@ -1178,3 +1178,11 @@ RTC側は入室のHTTP 502から既知の4工程を読み取る。未知の値�
 02:29 JSTに、`bc981092` のWorkerが本番の全トラフィックを処理していることをCloudflareの稼働配置とビルド記録で照合した。Mac Debug Build 3496の単独入室では、起動後1.05秒でミュート開始、7.85秒で `join502.createSession.authorization_rejected`、91.14秒で終了を観測した。SFUのセッション作成APIはHTTP 401または403を返し、DataChannelの確立には進まなかった。401と403のどちらだったかは収集していない。終了後、Macの資格照会用プロセスを復帰させた。iPhoneは操作していない。[SFUの接続API](https://developers.cloudflare.com/realtime/sfu/api/)・[SFUのエラー分類](https://developers.cloudflare.com/realtime/sfu/observability/error-codes/#request-errors)
 
 本番Workerの `CLOUDFLARE_SFU_APP_ID` が指すSFU Appの存在と、`CLOUDFLARE_SFU_APP_SECRET` のSecret登録を確認した。どちらの設定照会APIからもSecretの値を取得できず、組み合わせが正しいかは確認できなかった。次は本番Workerに対応するSecretを設定し、同じ単独入室で認証拒否の解消を確かめてから、二者接続と双方向音声を確認する。[SFU App詳細API](https://developers.cloudflare.com/api/resources/calls/subresources/sfu/methods/get/)
+
+### 専用WorkerなしのSandbox通常通知を手元で確かめる
+
+2026-12-06。共有main `398093de` の固定Preview設定から、通知を有効にして自動トレースを停止した候補をローカルだけで組み立てた。ログとIssuesを有効にし、ログを100%サンプリングする。エクスポート先とSandbox専用送信先のサービスバインディングは設定していない。候補のバンドル生成をWranglerのdry-runで確認した。固定Previewへの配置は行っていない。
+
+架空の宛先を使い、通常の通知先登録と許可発行を通した。自動トレース無効相当のMiniflareでは、同じ呼び出しを再送しても代替APNsへの送信は1件だった。同時の重複送信も1件。自動トレース有効時は登録と呼び出しがHTTP 503になり送信は0件で、宛先の解除は成功した。該当する4件が合格し、試験ログに架空の宛先の値はなかった。実Cloudflareのログ、実APNsの受付、着信と「接続」は未確認。控えは `.validation/sandbox-direct-notification.XLQtef/`。
+
+固定Previewではトレースを100%で有効にしている。Cloudflareの自動トレースは外向き `fetch` のURLパスを記録し得る。クエリを伏せる設定の対象はクエリ文字列に限られ、APNsの宛先はURLパスに残る。試験期間だけ固定Previewの自動トレースを止めるか、依頼者が判断する。試験時は配置の実効値と合成宛先での観測を照合してから、試験端末への送信に進む。[Cloudflareの記録項目](https://developers.cloudflare.com/observability/traces/spans-and-attributes/)・[トレースの設定](https://developers.cloudflare.com/workers/observability/traces/)
