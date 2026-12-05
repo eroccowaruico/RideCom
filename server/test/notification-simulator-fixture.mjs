@@ -1,10 +1,11 @@
 // Provisions only the loopback Worker used by the dedicated iPhone Simulator test.
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 const [phase, port, directory] = process.argv.slice(2)
-if (!['prepare', 'send'].includes(phase) || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+if (!['prepare', 'send', 'prepare-group'].includes(phase) || !/^\d{1,5}$/.test(port)
+    || Number(port) < 1 || Number(port) > 65535) {
     throw new Error('Invalid local notification fixture command')
 }
 
@@ -32,8 +33,43 @@ async function register(memberID, appleSubject) {
     return { ...data, memberID, deviceID, deviceKey, rawKey: Buffer.from(key.d, 'base64url').toString('base64') }
 }
 
+function publicPeer(account) {
+    return { memberID: account.memberID, deviceKey: account.deviceKey, userID: account.credential.userID }
+}
+
+async function prepareGroupInvitation() {
+    const root = resolve(directory)
+    const parent = lstatSync(root)
+    if (!parent.isDirectory() || parent.uid !== process.getuid() || (parent.mode & 0o077) !== 0) {
+        throw new Error('The local group fixture requires an owner-only output directory')
+    }
+    const output = join(root, 'group-invitation')
+    mkdirSync(output, { mode: 0o700 })
+    try {
+        const receiver = await register('ui-group-receiver', 'local-validation-group-receiver')
+        const sender = await register('ui-group-sender', 'local-validation-group-sender')
+        const groupGrant = await call('/api/notifications/group-invitations/grants', 'POST',
+            { senderUserID: sender.credential.userID }, receiver.credential.accessToken)
+
+        writeFileSync(join(output, 'sender.local.json'), JSON.stringify({
+            local: sender, peer: publicPeer(receiver), contactID: randomUUID(), port: Number(port),
+            groupSending: groupGrant,
+        }), { mode: 0o600, flag: 'wx' })
+        writeFileSync(join(output, 'receiver.local.json'), JSON.stringify({
+            local: receiver, peer: publicPeer(sender), contactID: randomUUID(), port: Number(port),
+            groupReceiving: groupGrant,
+        }), { mode: 0o600, flag: 'wx' })
+    } catch (error) {
+        rmSync(output, { recursive: true })
+        throw error
+    }
+    console.log('Local Worker authorized the group invitation sender and receiver.')
+}
+
 const fixturePath = join(directory, 'bootstrap.local.json')
-if (phase === 'prepare') {
+if (phase === 'prepare-group') {
+    await prepareGroupInvitation()
+} else if (phase === 'prepare') {
     const receiver = await register('ui-notification-receiver', 'local-validation-apple-user')
     const sender = await register('ui-notification-sender', 'local-validation-notification-sender')
     await call('/api/notifications/device', 'PUT',
@@ -42,7 +78,7 @@ if (phase === 'prepare') {
         { senderUserID: sender.credential.userID }, receiver.credential.accessToken)
     writeFileSync(fixturePath, JSON.stringify({
         receiver,
-        sender: { memberID: sender.memberID, deviceKey: sender.deviceKey, userID: sender.credential.userID },
+        sender: publicPeer(sender),
         grant,
         contactID: randomUUID(),
         port: Number(port),
