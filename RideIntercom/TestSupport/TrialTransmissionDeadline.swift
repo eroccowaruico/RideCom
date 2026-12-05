@@ -72,13 +72,13 @@ enum TrialTransmissionDeadline {
     static let usesSyntheticInput = isEnabled && requestedGroup.flatMap(UUID.init(uuidString:)) != nil
         && ProcessInfo.processInfo.environment["RIDEINTERCOM_TRIAL_SYNTHETIC_INPUT"] == "1"
 
-    nonisolated static func syntheticInput(replacing frame: PCMFrame) -> PCMFrame {
+    nonisolated static func syntheticInput(replacing frame: PCMFrame, frequency: Double) -> PCMFrame {
         var signal = frame
         let phase = frame.capturedAt.truncatingRemainder(dividingBy: 1)
         let channels = frame.format.channelCount
         let rate = frame.format.sampleRate
         signal.samples = frame.samples.indices.map { index in
-            Float(0.15 * sin(2 * .pi * 600 * (phase + Double(index / channels) / rate)))
+            Float(0.15 * sin(2 * .pi * frequency * (phase + Double(index / channels) / rate)))
         }
         return signal
     }

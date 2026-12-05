@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import plistlib
+import re
 import shutil
 import signal
 import subprocess
@@ -20,6 +21,8 @@ from threading import Event
 from types import FrameType
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.audio_e2e import AUDIO_TEST_TARGET, build_audio_host, configure_test_run
+from scripts.diagnostics_audio_e2e import check_endpoint, start_endpoint
 from scripts.simulator_audio import SimulatorAudioPin
 from scripts.test_lifecycle import (
     IPHONE_DEVICE_TYPE,
@@ -53,6 +56,7 @@ FIXTURE = 'server/test/notification-simulator-fixture.mjs'
 READY = 'Ready for local call notification'
 SENDER_TEST = ('RideIntercomUITests/ColdNotificationResponseUITests/'
                'testSavedRecipientStartsCallAndSendsNotification')
+MEDIA_WORKER = 'AudioE2ETests/testServeNotificationMediaOverLoopback'
 
 
 def checked_step(runner: Runner, name: str, command: list[str], timeout: int = 60) -> None:
@@ -133,6 +137,14 @@ def prepare_receiver_environment(runner: Runner, device: str) -> None:
         checked_step(runner, key, ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'setenv', key, value], timeout=20)
 
 
+def inject_notification(runner: Runner, device: str, port: str, work: Path, phase: str) -> None:
+    with (runner.out / 'notification-injection.log').open('w') as output:
+        subprocess.run(['node', FIXTURE, phase, port, str(work)], stdout=output,
+                       stderr=subprocess.STDOUT, check=True, timeout=20)
+        subprocess.run(['xcrun', 'simctl', 'push', device, BUNDLE, str(work / 'payload.apns')],
+                       stdout=output, stderr=subprocess.STDOUT, check=True, timeout=20)
+
+
 def deliver_when_ready(runner: Runner, device: str, port: str, work: Path, ended: Event,
                        sender: str | None, plan: Path) -> bool:
     log = runner.out / 'notification-ui.log'
@@ -146,11 +158,7 @@ def deliver_when_ready(runner: Runner, device: str, port: str, work: Path, ended
                              '-destination', 'platform=iOS Simulator,id=' + sender,
                              '-parallel-testing-enabled', 'NO', '-only-testing:' + SENDER_TEST], timeout=75)
                 phase = 'read-app-call'
-            with (runner.out / 'notification-injection.log').open('w') as output:
-                subprocess.run(['node', FIXTURE, phase, port, str(work)], stdout=output,
-                               stderr=subprocess.STDOUT, check=True, timeout=20)
-                subprocess.run(['xcrun', 'simctl', 'push', device, BUNDLE, str(work / 'payload.apns')],
-                               stdout=output, stderr=subprocess.STDOUT, check=True, timeout=20)
+            inject_notification(runner, device, port, work, phase)
             return True
     return False
 
@@ -177,7 +185,12 @@ def run_test(runner: Runner, device: str, destination: str, port: str, work: Pat
         finally:
             ended.set()
         delivered = delivery.result()
-    registered = registered_device(registrations)
+    verify_notification(runner, device, work, sender, delivered, begin)
+
+
+def verify_notification(runner: Runner, device: str, work: Path,
+                        sender: str | None, delivered: bool, begin: float) -> None:
+    registered = registered_device(work / 'port.json.registrations')
     runner.record('app-device-registration', [], 'passed' if registered else 'failed', int(not registered), begin,
                   'Expected the App to register a sandbox destination for its own bundle topic')
     runner.record('notification-injected', [], 'passed' if delivered else 'failed', int(not delivered), begin)
@@ -223,7 +236,99 @@ def run_test(runner: Runner, device: str, destination: str, port: str, work: Pat
                   'The synthetic token and receiver credential must stay out of test logs')
 
 
-def run_with_worker(runner: Runner, device: str, test: str, sender: str | None) -> None:
+def start_media_worker(runner: Runner, cleanup: ExitStack, work: Path) -> None:
+    destination = 'platform=macOS'
+    settings, source = build_audio_host(runner, 'mac', destination, 'Debug')
+    token = str(uuid.uuid4()).upper()
+    plan = configure_test_run(source, 'notification-media-' + uuid.uuid4().hex, 'mac',
+                              settings['RIDEINTERCOM_STORAGE_NAMESPACE'],
+                              {'AUDIO_E2E_NOTIFICATION_MEDIA': '1', 'AUDIO_E2E_NOTIFICATION_MEDIA_TOKEN': token},
+                              [MEDIA_WORKER])
+    cleanup.callback(plan.unlink, missing_ok=True)
+    plan.chmod(0o600)
+    log = runner.out / 'notification-media-worker.log'
+    command = ['xcodebuild', 'test-without-building', '-xctestrun', str(plan), '-destination', destination,
+               '-parallel-testing-enabled', 'NO', '-only-testing:' + AUDIO_TEST_TARGET + '/' + MEDIA_WORKER]
+    with log.open('wb') as output:
+        process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+    cleanup.callback(stop_process_tree, process, process_snapshot().get(process.pid))
+    end = time.monotonic() + 70
+    while process.poll() is None and time.monotonic() < end:
+        match = re.search(r'^RIDE_NOTIFICATION_MEDIA_LISTENER (\d+)$', log.read_text(errors='replace'), re.MULTILINE)
+        if match:
+            for name in ('bootstrap.local.json', 'sender.local.json'):
+                path = work / name
+                data = json.loads(path.read_text())
+                data['media'] = {'port': int(match[1]), 'token': token}
+                path.write_text(json.dumps(data))
+            return
+        time.sleep(0.2)
+    raise RuntimeError('The loopback WebRTC worker did not start')
+
+
+def media_plan(source: Path, cleanup: ExitStack, *, sending: bool) -> Path:
+    plan = source.parent / ('notification-media-ui-' + uuid.uuid4().hex + '.xctestrun')
+    data = plistlib.loads(source.read_bytes())
+    target = next(target for config in data['TestConfigurations'] for target in config['TestTargets']
+                  if target['BlueprintName'] == 'RideIntercomUITests')
+    env = target.setdefault('EnvironmentVariables', {})
+    env['RIDEINTERCOM_NOTIFICATION_MEDIA_UI'] = '1'
+    if sending:
+        env['RIDEINTERCOM_NOTIFICATION_MEDIA_SENDER'] = '1'
+    with plan.open('xb') as output:
+        plistlib.dump(data, output)
+    cleanup.callback(plan.unlink, missing_ok=True)
+    return plan
+
+
+def verify_media(runner: Runner, role: str, device: str) -> None:
+    documents = fixture_documents(runner, role + '-render', device)
+    observation = documents.parent / 'tmp/background-call-standard-open.json'
+    rows = json.loads(observation.read_text()) if observation.is_file() else []
+    matching = [row for row in rows if row['availableRoutes'] == ['webRTC'] and row['authenticatedPeers'] == 1
+                and row['mediaStarted'] and row['usesNativeOutput'] and row['nativeOutput'] is not None]
+    received = max((row['nativeOutput']['remoteToneDuration'] for row in matching), default=0.0)
+    passed = received > 0.5
+    runner.record(role + '-webrtc-render', [], 'passed' if passed else 'failed', int(not passed), time.monotonic(),
+                  f'Authenticated WebRTC playback of the other endpoint tone: {received:.3f} s.')
+
+
+def run_media_endpoints(runner: Runner, device: str, port: str, work: Path,
+                        test: str, sender: str, source: Path, cleanup: ExitStack) -> None:
+    begin = time.monotonic()
+    for role, endpoint in (('receiver', device), ('sender', sender)):
+        checked_step(runner, role + '-media-observation',
+                     ['xcrun', 'simctl', 'spawn', endpoint, 'launchctl', 'setenv',
+                      'RIDEINTERCOM_BACKGROUND_OBSERVATION', '1'], timeout=20)
+    receiving = start_endpoint(runner, cleanup, 'notification-ui', media_plan(source, cleanup, sending=False),
+                               device, test)
+    ready = runner.out / 'notification-ui.log'
+    calls = work / 'port.json.calls'
+    deadline = time.monotonic() + 75
+    while receiving.poll() is None and time.monotonic() < deadline:
+        if registered_device(work / 'port.json.registrations') and READY in ready.read_text(errors='replace'):
+            break
+        time.sleep(0.2)
+    else:
+        raise RuntimeError('The receiver did not reach notification readiness')
+    sending = start_endpoint(runner, cleanup, 'sender-ui', media_plan(source, cleanup, sending=True),
+                             sender, SENDER_TEST)
+    deadline = time.monotonic() + 40
+    while sending.poll() is None and time.monotonic() < deadline:
+        if calls.is_file():
+            break
+        time.sleep(0.2)
+    else:
+        raise RuntimeError('The sender did not request a notification')
+    inject_notification(runner, device, port, work, 'read-app-call')
+    check_endpoint(runner, 'notification-ui', receiving, source.parent, test)
+    check_endpoint(runner, 'sender-ui', sending, source.parent, SENDER_TEST)
+    verify_notification(runner, device, work, sender, True, begin)
+    verify_media(runner, 'sender', sender)
+    verify_media(runner, 'receiver', device)
+
+
+def run_with_worker(runner: Runner, device: str, test: str, sender: str | None, *, media: bool) -> None:
     with tempfile.TemporaryDirectory(prefix='notification-fixture-') as directory:
         work = Path(directory)
         with (runner.out / 'worker.log').open('wb') as log:
@@ -235,12 +340,18 @@ def run_with_worker(runner: Runner, device: str, test: str, sender: str | None) 
                 port = worker_port(worker, work / 'port.json')
                 mode = 'prepare' if sender is None else 'prepare-app-call'
                 checked_step(runner, 'worker-prepare', ['node', FIXTURE, mode, port, str(work)])
-                destination, app, plan = prepare_host(runner, device)
-                install_fixture(runner, 'receiver', device, app, work / 'bootstrap.local.json')
-                prepare_receiver_environment(runner, device)
-                if sender is not None:
-                    install_fixture(runner, 'sender', sender, app, work / 'sender.local.json')
-                run_test(runner, device, destination, port, work, test, sender, plan)
+                with ExitStack() as cleanup:
+                    if media:
+                        start_media_worker(runner, cleanup, work)
+                    destination, app, plan = prepare_host(runner, device)
+                    install_fixture(runner, 'receiver', device, app, work / 'bootstrap.local.json')
+                    prepare_receiver_environment(runner, device)
+                    if sender is not None:
+                        install_fixture(runner, 'sender', sender, app, work / 'sender.local.json')
+                    if media and sender is not None:
+                        run_media_endpoints(runner, device, port, work, test, sender, plan, cleanup)
+                    else:
+                        run_test(runner, device, destination, port, work, test, sender, plan)
             finally:
                 started = time.monotonic()
                 stop_process_tree(worker, owner)
@@ -252,7 +363,10 @@ def main() -> int:
     parser.add_argument('--out', type=Path)
     parser.add_argument('--entry', choices=TESTS, default='connect', help='open from Connect or tap the banner')
     parser.add_argument('--app-sender', action='store_true', help='send from a saved contact on a second Simulator')
+    parser.add_argument('--media', action='store_true', help='test both directions of local WebRTC playback')
     options = parser.parse_args()
+    if options.media and (not options.app_sender or options.entry != 'connect'):
+        parser.error('--media requires --app-sender --entry connect')
     out = options.out.resolve() if options.out is not None else None
     os.chdir(ROOT)
     os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
@@ -299,7 +413,7 @@ def main() -> int:
                         sender_pin = SimulatorAudioPin(sender)
                         audio.callback(sender_pin.restore)
                         sender_pin.pin()
-                    run_with_worker(runner, device, TESTS[options.entry], sender)
+                    run_with_worker(runner, device, TESTS[options.entry], sender, media=options.media)
             finally:
                 try:
                     if pin is not None:

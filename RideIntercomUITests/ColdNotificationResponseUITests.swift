@@ -27,6 +27,7 @@ final class ColdNotificationResponseUITests: XCTestCase {
         let hero = app.descendants(matching: .any)["standardCallHero"].firstMatch
         XCTAssertTrue(hero.waitForExistence(timeout: 5))
         XCTAssertTrue(hero.label.contains("Local Notification Recipient"))
+        keepMediaActive(in: app)
     }
 
     func testColdNotificationStartsSavedCaller() {
@@ -87,6 +88,19 @@ final class ColdNotificationResponseUITests: XCTestCase {
             $0.add(attachment)
         }
         XCTAssertFalse(app.alerts.firstMatch.exists)
+        keepMediaActive(in: app)
+    }
+
+    private func keepMediaActive(in app: XCUIApplication) {
+        guard ProcessInfo.processInfo.environment["RIDEINTERCOM_NOTIFICATION_MEDIA_UI"] == "1" else { return }
+        let mute = app.buttons["standardMuteButton"].firstMatch
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        if mute.isSelected { mute.tap() }
+        XCTAssertFalse(mute.isSelected)
+        let end = app.buttons["standardEndCallButton"].firstMatch
+        let interval: TimeInterval = ProcessInfo.processInfo.environment["RIDEINTERCOM_NOTIFICATION_MEDIA_SENDER"]
+            == "1" ? 35 : 15
+        XCTAssertFalse(end.waitForNonExistence(timeout: interval))
     }
 }
 #endif

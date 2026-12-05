@@ -25,7 +25,7 @@ actor AudioE2EWorker {
     }
     private let listener: NWListener
     private let token: String
-    private let room: String
+    private var room: String?
     private let allowedPeers: Set<String>
     private let iceServer: WebRTCIceServer
     private let checksInternetRecovery: Bool
@@ -51,16 +51,17 @@ actor AudioE2EWorker {
 
     var listeningPort: UInt16? { listener.port?.rawValue }
 
-    init(port: UInt16, run: String, room: String, checksInternetRecovery: Bool = false,
+    init(port: UInt16, run: String, room: String?, allowedPeers: Set<String>? = nil,
+         checksInternetRecovery: Bool = false,
          holdsInternetSignaling: Bool = false, leavesICEUnanswered: Bool = false,
          credentialRejectionStage: AudioE2ECredentialRejectionStage? = nil,
          iceServer: WebRTCIceServer = .init(urls: ["stun:127.0.0.1:9"])) throws {
         let parameters = NWParameters.tcp
-        let localPort = try XCTUnwrap(NWEndpoint.Port(rawValue: port))
+        let localPort = NWEndpoint.Port(rawValue: port) ?? .any
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: localPort)
         listener = try NWListener(using: parameters)
         token = run; self.room = room
-        allowedPeers = Set(["a", "b"].map { "e2e-\($0)-\(run.prefix(8))" })
+        self.allowedPeers = allowedPeers ?? Set(["a", "b"].map { "e2e-\($0)-\(run.prefix(8))" })
         self.checksInternetRecovery = checksInternetRecovery
         self.credentialRejectionStage = credentialRejectionStage
         self.holdsInternetSignaling = holdsInternetSignaling
@@ -177,9 +178,19 @@ actor AudioE2EWorker {
 
 private extension AudioE2EWorker {
     private func handle(_ request: HTTP.Request, connection: NWConnection) async throws -> Bool {
-        guard request.path.hasPrefix("/api/rooms/\(room)/") else { throw Failure.invalidRequest }
-        let path = String(request.path.dropFirst("/api/rooms/\(room)/".count))
-        let parts = path.split(separator: "/").map(String.init)
+        let path = request.path.split(separator: "/").map(String.init)
+        guard path.count >= 4, Array(path.prefix(2)) == ["api", "rooms"] else { throw Failure.invalidRequest }
+        let requestedRoom = path[2]
+        let parts = Array(path.dropFirst(3))
+        if room == nil {
+            guard request.headers["authorization"] == "Bearer \(token)", request.method == "POST",
+                  parts.count == 2, parts[0] == "ice", allowedPeers.contains(parts[1]),
+                  requestedRoom.utf8.count == 64,
+                  requestedRoom.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+            else { throw Failure.invalidRequest }
+            room = requestedRoom
+        }
+        guard room == requestedRoom else { throw Failure.invalidRequest }
         let operation = parts.first == "sessions" ? parts.dropFirst(2).first ?? "delete" : parts.first ?? ""
         guard try await authorize(request, operation: operation, parts: parts, connection: connection)
         else { return false }

@@ -90,6 +90,9 @@ extension IntercomViewModel {
             callSession.setAudioPolicy(currentCallAudioPolicy())
             publishRuntimePackageReports(force: true)
             callTicker.start()
+            #if os(iOS) && targetEnvironment(simulator) && DEBUG && RIDEINTERCOM_VALIDATION
+            if NotificationResponseFixture.mediaTone != nil { NotificationResponseFixture.recordDirectCall(group) }
+            #endif
             callSession.connect(group: group)
         }
         if !authenticatedPeerIDs.isEmpty {

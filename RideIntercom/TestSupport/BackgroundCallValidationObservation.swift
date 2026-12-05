@@ -300,14 +300,24 @@ nonisolated final class BackgroundCallOutputProbe: Sendable {
         var maxRenderGap: TimeInterval = 0
         var lastWorkerAt: TimeInterval?
         var maxWorkerGap: TimeInterval = 0
+        var remoteToneDuration: TimeInterval = 0
     }
 
     func record(_ frame: PCMFrame, workerUptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         let duration = Double(frame.frameCount) / frame.format.sampleRate
         let audible = AudioLevelMeter.rmsLevel(samples: frame.samples) > AudioLevelMeter.audibleOutputThreshold
+        #if targetEnvironment(simulator)
+        let containsRemoteTone = NotificationResponseFixture.mediaTone.map { local in
+            let remote = Self.amplitude(in: frame, frequency: local == 600 ? 1100 : 600)
+            return remote > 0.012 && remote > 3 * Self.amplitude(in: frame, frequency: local)
+        } ?? false
+        #endif
         metrics.withLock { value in
             value.callbackCount += 1
             if audible { value.audibleDuration += duration }
+            #if targetEnvironment(simulator)
+            if containsRemoteTone { value.remoteToneDuration += duration }
+            #endif
             if let previousEnd = value.lastRenderEnd {
                 value.maxRenderGap = max(value.maxRenderGap, frame.capturedAt - previousEnd)
             }
@@ -322,8 +332,25 @@ nonisolated final class BackgroundCallOutputProbe: Sendable {
     var fields: [String: Any] {
         let value = metrics.withLock { $0 }
         return ["instance": instance, "callbackCount": value.callbackCount, "audibleDuration": value.audibleDuration,
+            "remoteToneDuration": value.remoteToneDuration,
             "lastRenderEnd": value.lastRenderEnd as Any? ?? NSNull(), "maxRenderGap": value.maxRenderGap,
             "lastWorkerAt": value.lastWorkerAt as Any? ?? NSNull(), "maxWorkerGap": value.maxWorkerGap]
     }
+
+    #if targetEnvironment(simulator)
+    private static func amplitude(in frame: PCMFrame, frequency: Double) -> Double {
+        guard frame.frameCount > 0 else { return 0 }
+        let coefficient = 2 * cos(2 * .pi * frequency / frame.format.sampleRate)
+        var previous = 0.0
+        var prior = 0.0
+        for index in stride(from: 0, to: frame.samples.count, by: frame.format.channelCount) {
+            let value = Double(frame.samples[index]) + coefficient * previous - prior
+            prior = previous
+            previous = value
+        }
+        let power = previous * previous + prior * prior - coefficient * previous * prior
+        return 2 * sqrt(max(0, power)) / Double(frame.frameCount)
+    }
+    #endif
 }
 #endif

@@ -212,3 +212,15 @@ Build 3541はXcode標準の日付ディレクトリにiOS Archiveを直接作成
 この試験の接続先は接続要求を記録する試験用セッション。次は同じ送信と「接続」の操作をローカルWebRTCに通し、同じ通話での相互認証と双方向の実出力を確かめる。[試験手順](../../development/自動検証.md#通常通知から終了中のridecomを開く)
 
 iOS Release Build 3562をXcode標準の日付ディレクトリに直接Archiveした。AppとWidgetの署名、3つのdSYMのUUID、本番通話先を照合した。資格の照合処理とWatch Appは含まれない。次回用Buildは3563。
+
+## 通常通知の接続からWebRTCで双方の試験音を再生する
+
+2026-12-06。専用iPhone Simulator 2台で試した。Standardで相手を選ぶと、ローカルWorkerが通知を1件受け付けた。合成通知の「接続」を押すと受信Appが起動した。個別通話IDと接続資格は両端で一致し、ローカルWebRTCで互いを認証した。
+
+発信側の実出力では相手の1100 Hzを累計24.480秒、受信側では相手の600 Hzを累計24.680秒検出した。送信と受信のXCTestの選択各1件、通知先の登録と照会、入力一致、音声設定の復元、Workerと専用Simulator 2台の回収を確認した。控えは `.validation/notification-response-_x9_h5bn/results.tsv`。
+
+従来の送信Appを使う通知試験とランナーの回帰74件は合格した。固定ルームを使う保存済みの相手との試験も、両端のXCTestと音声の出力を確認した。遅延は測定の余裕を含め131.58 msと128.08 msで、両方向とも125 msの基準を超えた。控えは `.validation/notification-response-5jjj1trd/` と `.validation/audio-e2e-20261206-062310-223333/`。[固定ルームの以前の測定](Cloudflare検証.md#近距離をオフにして選んだ相手と双方向で話す)
+
+iOS Release Build 3567をXcode標準の日付ディレクトリに直接Archiveした。AppとWidgetの署名、3つのdSYMのUUID、本番通話先を照合した。Watch Appや今回の試験用コードは含まれない。回帰試験後の次回用Buildは3570。
+
+実APNsでの配達、本番SFU、実機ロック中の通知と通話はそれぞれ確認待ち。[試験手順](../../development/自動検証.md#通常通知から終了中のridecomを開く)

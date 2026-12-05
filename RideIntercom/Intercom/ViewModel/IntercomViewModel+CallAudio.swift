@@ -30,14 +30,17 @@ extension IntercomViewModel {
         let pipeline = audioPipeline
         let recording = audioCheckRecording
         #if os(iOS) && targetEnvironment(simulator) && DEBUG && RIDEINTERCOM_VALIDATION
-        let substitutesTrialInput = recording == nil && TrialTransmissionDeadline.usesSyntheticInput
+        let trialTone = TrialTransmissionDeadline.usesSyntheticInput ? 600 : NotificationResponseFixture.mediaTone
+        let syntheticTone = recording == nil ? trialTone : nil
         #endif
         pipeline.setInputMuted(effectiveInputMuted || (recording == nil && !isCallMediaStarted))
         audioInputCapture.setRuntimeEventHandler { [weak self] event in
             if case .inputFrame(let frame) = event {
                 guard delivery.isActive else { return }
                 #if os(iOS) && targetEnvironment(simulator) && DEBUG && RIDEINTERCOM_VALIDATION
-                let input = substitutesTrialInput ? TrialTransmissionDeadline.syntheticInput(replacing: frame) : frame
+                let input = syntheticTone.map { tone in
+                    TrialTransmissionDeadline.syntheticInput(replacing: frame, frequency: tone)
+                } ?? frame
                 #else
                 let input = frame
                 #endif

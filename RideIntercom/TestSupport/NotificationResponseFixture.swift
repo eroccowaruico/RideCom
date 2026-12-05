@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import RTC
+@_spi(Validation) import RTCNativeWebRTC
 
 @MainActor
 enum NotificationResponseFixture {
@@ -55,6 +56,12 @@ enum NotificationResponseFixture {
         let port: UInt16
         let deviceToken: Data
         let callProofChallenge: UUID?
+        let media: Media?
+    }
+
+    private nonisolated struct Media: Decodable, Sendable {
+        let port: UInt16
+        let token: UUID
     }
 
     private nonisolated struct Bootstrap: Decodable, Sendable {
@@ -69,6 +76,7 @@ enum NotificationResponseFixture {
         var groupSending: CallNotificationGrant?
         var groupReceiving: CallNotificationGrant?
         var callProofChallenge: UUID?
+        var media: Media?
     }
 
     private nonisolated static func bootstrap() throws -> Bootstrap {
@@ -95,7 +103,7 @@ enum NotificationResponseFixture {
         let input = try JSONDecoder().decode(NotificationBootstrap.self, from: Data(contentsOf: file))
         return Bootstrap(local: input.receiver, peer: input.sender, contactID: input.contactID,
                          port: input.port, notificationGrant: input.grant, notificationToken: input.deviceToken,
-                         callProofChallenge: input.callProofChallenge)
+                         callProofChallenge: input.callProofChallenge, media: input.media)
     }
 
     nonisolated static func loopbackPort() throws -> UInt16 {
@@ -114,6 +122,24 @@ enum NotificationResponseFixture {
         try? Data(group.id.uuidString.utf8).write(to: marker, options: .atomic)
         let proofFile = URL.documentsDirectory.appending(path: "notification-direct-call-proof")
         try? Data(proof).write(to: proofFile, options: CallStorageProtection.writingOptions)
+    }
+
+    nonisolated static let mediaTone: Double? = {
+        guard isRequested, let input = try? bootstrap(), input.media != nil else { return nil }
+        return input.callSending == nil ? 1100 : 600
+    }()
+
+    static func makeMediaSession(memberID: String) -> RideIntercomCallSessionAdapter? {
+        guard isRequested, let input = try? bootstrap(), let media = input.media, media.port > 0,
+              input.local.memberID == memberID,
+              let url = URL(string: "http://127.0.0.1:\(media.port)") else { return nil }
+        let configuration = CloudflareRealtimeConfiguration(workerURL: url, accessToken: media.token.uuidString)
+        return RideIntercomCallSessionAdapter(memberID: memberID, internetConfiguration: configuration) { routes, _ in
+            RTC.CallSessionFactory.makeSession(.init(
+                routeConfiguration: .init(enabledRoutes: routes, preferredRoute: .webRTC),
+                webRTC: .init(cloudflareConfigurationProvider: { _ in configuration },
+                              engineFactory: { WebRTCNativeEngine(iceServers: [], includeLoopback: true) })))
+        }
     }
 
     static func prepare(defaults: UserDefaults, directory: URL) {

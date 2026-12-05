@@ -92,6 +92,10 @@ extension IntercomViewModel {
         if NotificationResponseFixture.usesLoopbackWorker,
            let store = NotificationResponseFixture.makeStore(
             namespace: namespace, userID: userID, memberID: localIdentity.loadOrCreate().memberID) {
+            let memberID = localIdentity.loadOrCreate().memberID
+            if let media = NotificationResponseFixture.makeMediaSession(memberID: memberID) {
+                return (media, store)
+            }
             return (NotificationResponseCallSession(), store)
         }
         #endif
