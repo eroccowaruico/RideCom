@@ -154,7 +154,10 @@ final class AudioE2ETests: XCTestCase {
         run.verifyConfiguration()
         let routes = try AudioE2ERouteFixture(run: run)
         let worker = try await startWorker(for: run)
-        let audio = try AudioE2ENativeAudio(run: run)
+        let tone = run.deadlineTrial ? (0..<48_000).map { index in
+            Float(0.20 * sin(Double(index) * 2 * .pi * AudioE2ENetworkRun.deadlineTone(for: run.role) / 48_000))
+        } : nil
+        let audio = try AudioE2ENativeAudio(run: run, samples: tone)
         defer { audio.removeOutputProbe() }
         let storage = try AudioE2ECallStorage(run: run)
         defer { storage.cleanup() }

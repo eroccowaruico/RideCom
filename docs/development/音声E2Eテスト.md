@@ -463,6 +463,15 @@ WebSocketのhandshake / framingは[RFC 6455](https://www.rfc-editor.org/rfc/rfc6
 
 ## 低遅延・微小不連続・会話の自動検証
 
+`--timed-trial` は、専用Simulator 2台で保存済みの同じ近距離グループを使い、一方ずつ期限付き送話を確かめる。送信側ごとに600 Hzと1,100 Hzの試験信号を使う。相手側のネイティブ出力の描画で、開始から1〜4秒の4区間に相手の信号があり、開始から6〜7.5秒の区間が無音であることを確かめる。前後で認証済みの相手、通話参照、音声処理の状態を照合し、描画が続いたことも検査する。
+
+```sh
+python3 scripts/audio_e2e.py --timed-trial --two-simulators --saved-group-start \
+  --transport local --matrix smoke --codec mpeg4AACELD --isolation off --ephemeral
+```
+
+この試験では合成信号を使い、App内の期限付き送話と相手側の描画を照合する。試験ランナーを終了する場合は[App側の期限の試験](自動検証.md#simulatorの試験通話で送話交代を予行する)で確認する。
+
 ```sh
 # 実iOS capture → VAD → TX isolation → codec → RX → hardware output、3音声×3codec
 python3 scripts/audio_e2e.py --realtime-only

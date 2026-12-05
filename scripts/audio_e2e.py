@@ -250,6 +250,8 @@ def main() -> int:
     parser.add_argument('--clean-build', action='store_true', help='Clean test products before building, preserving bundle identifiers and signing')
     parser.add_argument('--ephemeral', action='store_true', help='Delete the owned simulator after this run (CI)')
     parser.add_argument('--two-simulators', action='store_true', help='Run both network audio endpoints on iPhone Simulators')
+    parser.add_argument('--timed-trial', action='store_true',
+                        help='Verify a timed transmission in both directions on an isolated Simulator pair')
     parser.add_argument('--record-local-startup', action='store_true',
                         help='Record connection startup in the saved-group Local smoke test on two Simulators')
     parser.add_argument('--group-peer-isolation', action='store_true',
@@ -296,6 +298,14 @@ def main() -> int:
     if len(standalone_plans) > 1:
         parser.error('Choose one standalone audio test mode')
     standalone = next(iter(standalone_plans), None)
+    if args.timed_trial and (
+        not args.two_simulators or not args.saved_group_start or args.configuration != 'Debug'
+        or args.transport != 'local' or args.matrix != 'smoke' or args.scenario
+        or args.background or args.background_recovery or args.group_peer_isolation or standalone
+        or args.cleanup_only or args.unanswered_internet or args.record_local_startup
+        or args.credential_recovery or args.credential_continuation or args.registration_recovery
+    ):
+        parser.error('--timed-trial requires --two-simulators --saved-group-start --transport local --matrix smoke')
     if args.group_peer_isolation and (
         args.transport != 'local' or args.matrix != 'smoke' or standalone or args.cleanup_only
         or args.two_simulators or args.saved_contact_start or args.unanswered_internet
@@ -400,6 +410,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         (out / 'scenarios.json').write_text(json.dumps(cases, indent=2) + '\n')
     if args.cleanup_only:
         measurement_ids = ()
+    elif args.timed_trial:
+        measurement_ids = ('timed-trial-render',)
     elif standalone:
         measurement_ids = standalone.measurement_ids
     elif args.registration_recovery:
@@ -561,7 +573,14 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
             environment = {'AUDIO_E2E_RUN': run_id, 'AUDIO_E2E_TRANSPORT': transport,
                 'AUDIO_E2E_SPEECH_PAIR': args.speech_pair,
                 'AUDIO_E2E_WORKER_URL': f'http://127.0.0.1:{port}', 'AUDIO_E2E_SCENARIOS': json.dumps(cases)}
-            if not recovery_wait and not args.group_peer_isolation and transport != 'mixed':
+            if args.timed_trial:
+                environment.update({
+                    'AUDIO_E2E_TIMED_TRIAL': '1',
+                    'RIDEINTERCOM_LOCAL_TESTING': '1',
+                    'RIDEINTERCOM_BACKGROUND_OBSERVATION': '1',
+                    'RIDEINTERCOM_TRIAL_TRANSMISSION_DEADLINE': run_id,
+                })
+            if not recovery_wait and not args.group_peer_isolation and not args.timed_trial and transport != 'mixed':
                 environment['AUDIO_E2E_DUPLEX_LATENCY'] = '1'
             if isolation_noise:
                 environment['AUDIO_E2E_ISOLATION_NOISE'] = '1' if isolation_noise == 'tones' else isolation_noise
@@ -639,7 +658,10 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                         runner.record('coverage-' + name, [], 'passed', 0, time.monotonic())
                     except (OSError, ValueError) as error:
                         runner.record('coverage-' + name, [], 'failed', 1, time.monotonic(), str(error))
-        if standalone:
+        if args.timed_trial:
+            runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(),
+                          'Timed trials measure render stop rather than steady-state latency')
+        elif standalone:
             runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(), 'Standalone tests use their own latency checks')
         elif recovery_wait:
             runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(),

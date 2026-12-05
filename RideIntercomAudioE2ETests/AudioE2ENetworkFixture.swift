@@ -223,7 +223,7 @@ struct AudioE2ECallStorage {
         guard options.startsFromSavedGroup else { return (account, identity) }
         let savedGroups = GroupRepository(store: FileGroupStore(directory: directory), credentials: credentials)
         _ = try savedGroups.load(localMemberID: identity.loadOrCreate().memberID)
-        let group = try IntercomGroup(id: options.groupID, name: "Audio E2E", members: options.groupMembers)
+        let group = try IntercomGroup(id: options.groupID, name: options.groupName, members: options.groupMembers)
         try savedGroups.save([group], credential: .init(groupID: options.groupID, secret: options.groupSecret))
         guard options.transport == "local" else { return (account, identity) }
         let startingAccount = AppleAccountSession(keychain: accountKeychain, defaults: defaults,
@@ -366,6 +366,9 @@ extension AudioE2ETests {
             try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
         }
         let pair = AudioE2EPair(endpoint: endpoint, peerID: peerID, barrier: barrier)
+        #if os(iOS)
+        if run.deadlineTrial { return try await verifyTimedTrial(pair) }
+        #endif
         if run.waitsForLateParticipant {
             try await verifyLateParticipant(pair, routes: routes, waiting: waiting, joiningStarted: joiningStarted)
             return

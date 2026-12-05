@@ -184,6 +184,7 @@ struct AudioE2ENetworkRun {
     let isolationNoise: IsolationNoiseFixture?
     let recordsLocalStartup: Bool
     let measuresDuplexLatency: Bool
+    let deadlineTrial: Bool
 
     var mixed: Bool { transport == "mixed" }
     var measuresIsolationNoise: Bool { isolationNoise != nil }
@@ -215,6 +216,12 @@ struct AudioE2ENetworkRun {
     var groupID: UUID {
         startsFromSavedContact ? IntercomGroup.directCallID(memberIDs: [memberID, otherMemberID]) : runID
     }
+
+    var groupName: String {
+        deadlineTrial ? "RideCom Trial " + groupID.uuidString.prefix(8) : "Audio E2E"
+    }
+
+    static func deadlineTone(for role: String) -> Double { role == "a" ? 600 : 1100 }
 
     private func memberID(for role: String) -> String { "e2e-\(role)-\(identifier.prefix(8))" }
     var enabledRoutes: Set<RouteKind> {
@@ -258,6 +265,7 @@ struct AudioE2ENetworkRun {
         isolationNoise = env["AUDIO_E2E_ISOLATION_NOISE"].flatMap(IsolationNoiseFixture.init(rawValue:))
         recordsLocalStartup = env["AUDIO_E2E_RECORD_LOCAL_STARTUP"] == "1"
         measuresDuplexLatency = env["AUDIO_E2E_DUPLEX_LATENCY"] == "1"
+        deadlineTrial = env["AUDIO_E2E_TIMED_TRIAL"] == "1"
     }
 
     func verifyConfiguration() {
