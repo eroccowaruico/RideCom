@@ -214,3 +214,4 @@ Archive	2870	完了	docs/validation/history/配布ビルド採番とOrganizer認
 コードと文書	2875	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2875コミットで実機照会のBuildと検証手順を揃える
 Archive	2880	完了	docs/validation/history/配布ビルド採番とOrganizer認証調査.md	通常換算2,880コミットの区切りで署名付きiOS Archiveを作る
 小規模バグ	2880	完了	docs/validation/history/Cloudflare検証.md	資格が拒否された照会を時間切れと区別する
+重要度	2970	完了	docs/development/history/バックログの優先順位と進捗の記録.md	通常換算2970ビルドで本番試験の待ちと送信分離の候補を照合する
