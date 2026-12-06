@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Testing
 @testable import RideIntercom
 
 @MainActor final class GroupDeliveryTestIdentity {
@@ -81,4 +82,38 @@ import Foundation
         try? FileManager.default.removeItem(at: groupDirectory)
     }
 
+}
+
+@MainActor
+func prepareCallsBeforeOrdinaryGroupAcknowledgement(
+    inviter: IntercomViewModel, invitee: IntercomViewModel, prepareInviteeCall: Bool = true
+) throws -> UUID {
+    for model in [inviter, invitee] {
+        model.groupDeliveryClient = nil
+        model.allowsNearbyGroupDelivery = false
+    }
+    try #require(inviter.createTalkGroup(name: "Regular group"))
+    let groupID = try #require(inviter.selectedGroup?.id)
+    let invite = try #require(inviter.makeGroupInviteURL(for: groupID))
+    try invitee.acceptInviteURL(invite, connectIfIdle: false)
+    let receipt = try #require(invitee.groupRepository.pendingInvitation(for: groupID))
+    _ = try #require(inviter.applyInvitationReceipt(receipt, from: receipt.inviteeMemberID, standalone: false))
+    // The reply reached the inviter, but the signed acknowledgement has not reached the invitee.
+    for model in prepareInviteeCall ? [inviter, invitee] : [inviter] {
+        model.disconnect()
+        let peerID = try #require(model.savedRemoteUsers.first?.id)
+        try #require(model.selectUser(peerID, connectIfIdle: false))
+    }
+    let deviceID = IntercomGroup.directCallID(memberIDs: [receipt.inviterMemberID, receipt.inviteeMemberID])
+    let deviceCall = try #require(inviter.groupRepository.writableSnapshot?.groups.first { $0.id == deviceID })
+    #expect(deviceCall.contactRegistration == nil)
+    #expect(invitee.groupRepository.storedGroup(deviceID) == nil)
+    let accountID = try #require(inviter.selectedGroup?.id)
+    let accountKey = try #require(try inviter.groupRepository.credential(for: accountID))
+    let matchingKeys = try inviter.groupRepository.credential(for: deviceID)?.secret == accountKey.secret
+    try #require(matchingKeys)
+    let inviteeKey = try invitee.groupRepository.credential(for: accountID)
+    let preparedAsRequested = prepareInviteeCall ? inviteeKey?.secret == accountKey.secret : inviteeKey == nil
+    try #require(preparedAsRequested)
+    return groupID
 }

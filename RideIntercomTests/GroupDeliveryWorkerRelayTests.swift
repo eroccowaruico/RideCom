@@ -4,6 +4,48 @@ import Testing
 @testable import RideIntercom
 
 extension GroupDeliveryWorkerTests {
+    enum AsymmetricDeletionOrder: CaseIterable { case inviterDeletes, inviteeDeletes, bothRemoved, inviteeAddsCall }
+
+    @Test(.timeLimit(.minutes(1)), arguments: AsymmetricDeletionOrder.allCases)
+    func accountCallDeletionCrossesADelayedOrdinaryGroupAcknowledgement(order: AsymmetricDeletionOrder) async throws {
+        try await withWorker {
+            let author = GroupDeliveryTestIdentity("one-device-call-author")
+            let other = GroupDeliveryTestIdentity("one-device-call-peer")
+            defer { author.remove(); other.remove() }
+            try await register(author)
+            try await register(other)
+            let inviter = try author.harness(knowing: [], onDisk: true).viewModel
+            let invitee = try other.harness(knowing: [], onDisk: true).viewModel
+            defer { inviter.stopGroupDeliverySync(); invitee.stopGroupDeliverySync() }
+            let groupID = try prepareCallsBeforeOrdinaryGroupAcknowledgement(
+                inviter: inviter, invitee: invitee, prepareInviteeCall: order != .inviteeAddsCall)
+            let (sender, recipient) = order == .inviteeDeletes ? (invitee, inviter) : (inviter, invitee)
+            let contactID = try #require(sender.savedRemoteUsers.first?.id)
+            try #require(sender.removeSavedUser(contactID))
+            let publication = try #require(sender.groupRepository.contactDeletionPublications.first)
+            if order == .bothRemoved {
+                try #require(recipient.removeSavedUser(try #require(recipient.savedRemoteUsers.first?.id)))
+                #expect(recipient.groupRepository.contactDeletionPublications.count == 1)
+            }
+            let client = InternetAccountClient(session: workerSession())
+            sender.groupDeliveryClient = client
+            recipient.groupDeliveryClient = client
+            await sender.synchronizeGroupDeliveries()
+            if order == .inviteeAddsCall {
+                let id = try #require(recipient.savedRemoteUsers.first?.id)
+                try #require(recipient.selectUser(id, connectIfIdle: false))
+            }
+            await recipient.synchronizeGroupDeliveries()
+            await sender.synchronizeGroupDeliveries()
+            if order == .bothRemoved { await recipient.synchronizeGroupDeliveries() }
+            #expect(recipient.savedRemoteUsers.isEmpty)
+            #expect(recipient.groups.map(\.id) == [groupID])
+            #expect(recipient.groupRepository.contactDeletionReceipts.map(\.id) == [publication.id])
+            #expect(sender.groupRepository.contactDeletionPublications.isEmpty)
+            #expect(recipient.groupRepository.contactDeletionPublications.isEmpty)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: [false, true])
     func accountDirectCallDeletionReachesTheOtherAppWithoutADevicePairCall(bothRemoved: Bool) async throws {
         try await withWorker {

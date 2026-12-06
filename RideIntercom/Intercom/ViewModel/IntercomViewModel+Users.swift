@@ -102,13 +102,13 @@ extension IntercomViewModel {
     }
 
     func receiveContactDeletion(
-        _ notice: ContactDeletionNotice, from peerID: String, scheduleRelaySync: Bool = true
+        _ notice: ContactDeletionNotice, from peerID: String, scheduleRelaySync: Bool = true, relaySlot: String? = nil
     ) throws -> ContactDeletionReceipt {
         guard canEditSavedGroups,
               let recipient = try internetSettingsStore.contactDeletionSigner(memberID: localMemberIdentity.memberID)
         else { throw DeviceIdentityProof.Failure.invalid }
         let result = try groupRepository.receiveContactDeletion(
-            notice, from: peerID, recipient: (recipient, localAccountPrincipal),
+            notice, from: (peerID, relaySlot), recipient: (recipient, localAccountPrincipal),
             now: callAccessNow(), beforeRemoving: notifications.suppressContact
         )
         if let removed = result.removedGroups { finishSavedUserRemoval(removed) }

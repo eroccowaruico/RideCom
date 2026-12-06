@@ -190,39 +190,13 @@ extension GroupRepository {
         let saved: Bool
     }
 
-    func contactDeletionCall(for user: SavedUser, signer: DeviceIdentitySigner, owner: AccountPrincipal?)
-        -> ContactDeletionCall? {
-        guard let snapshot = writableSnapshot else { return nil }
-        return contactDeletionCall(for: user, signer: signer, owner: owner, in: snapshot)
-    }
-
-    private func contactDeletionCall(for user: SavedUser, signer: DeviceIdentitySigner, owner: AccountPrincipal?,
-                                     in snapshot: GroupSnapshot) -> ContactDeletionCall? {
-        guard signer.memberID == localMemberID, user.memberIDs.count == 1, let memberID = user.memberIDs.first,
-              memberID != signer.memberID, let key = user.deviceKeys?[memberID] else { return nil }
-        let deviceID = IntercomGroup.directCallID(memberIDs: [signer.memberID, memberID])
-        if let call = snapshot.groups.first(where: { $0.id == deviceID }) {
-            // A missing key for a newer registration never enables the older account credential.
-            guard call.kind == .direct, call.accountPair == nil else { return nil }
-            return .init(id: deviceID, memberID: memberID, deviceKey: key,
-                         principal: user.principal, isAccountCall: false)
-        }
-        guard let owner, let peer = user.principal, owner != peer, owner.issuer == peer.issuer else { return nil }
-        let pair = AccountCallPair(owner, peer)
-        guard let call = snapshot.groups.first(where: { $0.id == pair.id }),
-              call.kind == .direct, call.accountPair == pair,
-              Set(call.members.map(\.id)) == [signer.memberID, memberID],
-              call.accountDevices[signer.memberID] == .init(principal: owner, publicKey: signer.publicKey),
-              call.accountDevices[memberID] == .init(principal: peer, publicKey: key) else { return nil }
-        return .init(id: pair.id, memberID: memberID, deviceKey: key, principal: peer, isAccountCall: true)
-    }
-
     func receiveContactDeletion(
-        _ notice: ContactDeletionNotice, from peerID: String,
+        _ notice: ContactDeletionNotice, from source: (peerID: String, relaySlot: String?),
         recipient identity: (signer: DeviceIdentitySigner, principal: AccountPrincipal?), now: Date,
         beforeRemoving: (UUID) throws -> Void
     ) throws -> ContactDeletionResult {
         guard let snapshot = writableSnapshot else { throw IntercomGroupError.storageUnavailable }
+        let peerID = source.peerID
         let recipient = identity.signer
         let target = notice.target
         guard peerID == target.senderMemberID, localMemberID == recipient.memberID,
@@ -233,16 +207,22 @@ extension GroupRepository {
             return try withCurrentSnapshot(snapshot) { .init(receipt: receipt, removedGroups: nil, saved: false) }
         }
         if !snapshot.users.contains(where: { $0.memberIDs.contains(peerID) }) {
-            let receipt = try receiveDeletionOfFormerContact(notice, snapshot: snapshot, recipient: recipient,
-                                                              localAccount: identity.principal, now: now)
+            let receipt = try receiveDeletionOfFormerContact(notice, snapshot: snapshot,
+                recipient: (recipient, identity.principal), now: now, relaySlot: source.relaySlot)
             return .init(receipt: receipt, removedGroups: nil, saved: true)
         }
         // A single device's pair credential cannot authorize removal of a multi-device entry.
         guard let user = snapshot.users.first(where: { $0.memberIDs == [peerID] }),
-              let call = contactDeletionCall(for: user, signer: recipient, owner: identity.principal, in: snapshot),
-              let credential = try credential(for: call.id) else { throw DeviceIdentityProof.Failure.invalid }
-        let secret = call.deletionSecret(from: credential.secret)
-        try notice.verify(from: peerID, senderKey: call.deviceKey, recipient: recipient, pairSecret: secret, now: now)
+              let senderKey = user.deviceKeys?[peerID] else { throw DeviceIdentityProof.Failure.invalid }
+        let credentials = try contactDeletionCredentials(for: user, signer: recipient, owner: identity.principal)
+        let secrets = credentials.map(\.secret).filter { secret in
+            guard let slot = source.relaySlot else { return true }
+            let expected = ContactDeletionRelayPacket.slot(
+                pairSecret: secret, senderID: peerID, recipientID: recipient.memberID)
+            return expected == slot
+        }
+        let secret = try notice.verifiedSecret(from: peerID, senderKey: senderKey, recipient: recipient,
+                                              authorizedSecrets: secrets, now: now)
         let receipt = try ContactDeletionReceipt(for: notice, recipient: recipient)
         let address = ContactDeletionRelayAddress(
             owner: user.principal, recipient: identity.principal, pairSecret: secret,
@@ -263,12 +243,15 @@ extension GroupRepository {
         }
     }
 
-    private func receiveDeletionOfFormerContact(_ notice: ContactDeletionNotice, snapshot: GroupSnapshot,
-                                                recipient: DeviceIdentitySigner, localAccount: AccountPrincipal?,
-                                                now: Date) throws -> ContactDeletionReceipt {
+    private func receiveDeletionOfFormerContact(
+        _ notice: ContactDeletionNotice, snapshot: GroupSnapshot,
+        recipient identity: (signer: DeviceIdentitySigner, principal: AccountPrincipal?), now: Date, relaySlot: String?
+    ) throws -> ContactDeletionReceipt {
         let peerID = notice.target.senderMemberID
+        let recipient = identity.signer
         for former in snapshot.contactDeletionFormerPairs.reversed()
         where former.peerID == peerID && former.peerKey == notice.proof.publicKey
+            && (relaySlot == nil || relaySlot == former.relay?.slot)
             && canUseFormerContactDeletionPair(former, signer: recipient, now: now) {
             guard let stored = try credentialSecret(reference: former.keyReference),
                   let bytes = IdentityEncoding.decode(stored), bytes.count == 32,
@@ -276,7 +259,7 @@ extension GroupRepository {
                                       pairKey: SymmetricKey(data: bytes), now: now)) != nil
             else { continue }
             let receipt = try ContactDeletionReceipt(for: notice, recipient: recipient)
-            let address = former.relay.flatMap { $0.recipient == localAccount ? $0 : nil }
+            let address = former.relay.flatMap { $0.recipient == identity.principal ? $0 : nil }
             try amend(snapshot, now: now.timeIntervalSince1970) { next in
                 try Self.stageContactDeletionReceipt(receipt, address: address, signer: recipient, in: &next)
                 next.contactDeletionFormerPairs.removeAll { $0.keyReference == former.keyReference }
@@ -340,6 +323,15 @@ extension GroupRepository {
         in next: inout GroupSnapshot
     ) throws {
         let signer = sender.signer
+        if user.memberIDs.count == 1, let snapshot = writableSnapshot {
+            let credentials = try contactDeletionCredentials(
+                for: user, signer: signer, owner: sender.principal, in: snapshot)
+            if let current = credentials.first {
+                try stageContactDeletion(current, reverse: credentials.dropFirst().first, sender: sender, now: now,
+                                         in: &next)
+            }
+            return
+        }
         for call in directCalls where call.accountPair == nil {
             guard let peer = call.members.first(where: { $0.id != signer.memberID }),
                   let peerKey = user.deviceKeys?[peer.id],
@@ -348,38 +340,43 @@ extension GroupRepository {
             else { continue }
             let target = ContactDeletionCall(id: call.id, memberID: peer.id, deviceKey: peerKey,
                                              principal: user.principal, isAccountCall: false)
-            try stageContactDeletion(target, callSecret: secret, sender: sender, now: now, in: &next)
+            try stageContactDeletion(.init(call: target, callSecret: secret), sender: sender, now: now, in: &next)
         }
-        guard let target = contactDeletionCall(for: user, signer: signer, owner: sender.principal),
-              target.isAccountCall,
-              let call = directCalls.first(where: { $0.id == target.id }), let reference = call.credentialReference,
-              let secret = try credentialSecret(reference: reference) else { return }
-        try stageContactDeletion(target, callSecret: secret, sender: sender, now: now, in: &next)
     }
 
     private func stageContactDeletion(
-        _ call: ContactDeletionCall, callSecret: String,
+        _ credential: ContactDeletionCredential, reverse: ContactDeletionCredential? = nil,
         sender: (signer: DeviceIdentitySigner, principal: AccountPrincipal?), now: Date, in next: inout GroupSnapshot
     ) throws {
         let signer = sender.signer
-        let secret = call.deletionSecret(from: callSecret)
+        let call = credential.call
+        let secret = credential.secret
         let notice = try ContactDeletionNotice(signer: signer, recipientMemberID: call.memberID,
                                                recipientKey: call.deviceKey, pairSecret: secret, now: now)
-        let verificationKey = ContactDeletionNotice.pairKey(secret).withUnsafeBytes {
-            IdentityEncoding.encode(Data($0))
+        try retainContactDeletionVerification(credential, sender: sender, expiry: notice.target.expiresAt, in: &next)
+        if let reverse {
+            try retainContactDeletionVerification(reverse, sender: sender, expiry: notice.target.expiresAt, in: &next)
         }
-        let address = ContactDeletionRelayAddress(
-            owner: call.principal, recipient: sender.principal, pairSecret: secret,
-            senderID: call.memberID, recipientID: signer.memberID)
-        next.contactDeletionFormerPairs.append(.init(localMemberID: signer.memberID, localKey: signer.publicKey,
-            peerID: call.memberID, peerKey: call.deviceKey, expiresAt: notice.target.expiresAt,
-            keyReference: try prepareKey(verificationKey), relay: address))
         next.contactDeletions.append(notice)
         if let sender = sender.principal, let recipient = call.principal,
            sender.issuer == recipient.issuer, sender != recipient {
             next.contactDeletionPublications.append(try ContactDeletionPublication(
                 notice: notice, sender: sender, recipient: recipient, signer: signer, pairSecret: secret))
         }
+    }
+
+    private func retainContactDeletionVerification(
+        _ credential: ContactDeletionCredential, sender: (signer: DeviceIdentitySigner, principal: AccountPrincipal?),
+        expiry: TimeInterval, in next: inout GroupSnapshot
+    ) throws {
+        let signer = sender.signer
+        let call = credential.call
+        let key = ContactDeletionNotice.pairKey(credential.secret).withUnsafeBytes { IdentityEncoding.encode(Data($0)) }
+        let address = ContactDeletionRelayAddress(owner: call.principal, recipient: sender.principal,
+            pairSecret: credential.secret, senderID: call.memberID, recipientID: signer.memberID)
+        next.contactDeletionFormerPairs.append(.init(localMemberID: signer.memberID, localKey: signer.publicKey,
+            peerID: call.memberID, peerKey: call.deviceKey, expiresAt: expiry,
+            keyReference: try prepareKey(key), relay: address))
     }
 
     private func belongs(_ record: GroupSnapshot.Record, to user: SavedUser) -> Bool {

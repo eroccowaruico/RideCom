@@ -245,40 +245,46 @@ extension IntercomViewModel {
     ) async -> Bool {
         guard let local = signer.principal,
               let user = savedRemoteUsers.first(where: { $0.principal == principal }) else { return false }
-        guard let peer = contactDeletionRelayPeer(user, local: local, signer: signer) else { return true }
+        guard contactDeletionRelayPeer(user, local: local, signer: signer) != nil else { return true }
         guard let client = groupDeliveryClient,
               let access = try? internetSettingsStore.notificationAccess(memberID: signer.memberID),
               access.principal == local else { return false }
         let session = ContactDeletionRelaySession(
             client: client, access: access, generation: accountAccessID, signer: signer, schedulesReceiptRetry: true)
-        return await receiveRelayedDeletion(from: peer, session: session)
+        return await receiveRelayedDeletion(from: user, session: session)
     }
 
     private func receiveRelayedDeletionsFromSavedContacts(_ session: ContactDeletionRelaySession) async -> Bool {
         for user in savedRemoteUsers {
             guard contactDeletionRelayIsCurrent(session) else { return false }
-            guard let peer = contactDeletionRelayPeer(user, local: session.access.principal, signer: session.signer)
-            else { continue }
-            guard await receiveRelayedDeletion(from: peer, session: session) else { return false }
+            guard await receiveRelayedDeletion(from: user, session: session) else { return false }
         }
         return true
     }
 
-    private func receiveRelayedDeletion(from peer: ContactDeletionCall,
+    private func receiveRelayedDeletion(from user: SavedUser,
                                         session: ContactDeletionRelaySession) async -> Bool {
         guard contactDeletionRelayIsCurrent(session) else { return false }
-        let secret: String?
+        guard let principal = user.principal, principal != session.access.principal,
+              principal.issuer == session.access.principal.issuer else { return true }
+        let credentials: [ContactDeletionCredential]
         do {
-            secret = try groupRepository.credential(for: peer.id).map { peer.deletionSecret(from: $0.secret) }
+            credentials = try groupRepository.contactDeletionCredentials(
+                for: user, signer: session.signer, owner: session.access.principal)
         } catch {
             reportGroupStorageError(error)
             return false
         }
-        guard let secret, let address = ContactDeletionRelayAddress(
-            owner: peer.principal, recipient: session.access.principal,
-            pairSecret: secret, senderID: peer.memberID, recipientID: session.signer.memberID) else { return true }
-        return await receiveRelayedContactDeletion(
-            address, member: peer.memberID, key: peer.deviceKey, session: session)
+        for credential in credentials {
+            let peer = credential.call
+            guard let address = ContactDeletionRelayAddress(owner: principal, recipient: session.access.principal,
+                pairSecret: credential.secret, senderID: peer.memberID, recipientID: session.signer.memberID)
+            else { continue }
+            guard await receiveRelayedContactDeletion(address, member: peer.memberID, key: peer.deviceKey,
+                                                      session: session) else { return false }
+            if !savedRemoteUsers.contains(user) { break }
+        }
+        return true
     }
 
     private func receiveRelayedContactDeletion(
@@ -294,7 +300,8 @@ extension IntercomViewModel {
                 message.packet, slot: address.slot, recipient: session.signer, senderID: member, senderKey: key),
               message.matches(notice.target) else { return true }
         do {
-            _ = try receiveContactDeletion(notice, from: member, scheduleRelaySync: session.schedulesReceiptRetry)
+            _ = try receiveContactDeletion(notice, from: member, scheduleRelaySync: session.schedulesReceiptRetry,
+                                           relaySlot: address.slot)
         } catch is DeviceIdentityProof.Failure {
             return true
         } catch {

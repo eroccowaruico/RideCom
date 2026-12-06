@@ -6,6 +6,28 @@ import Testing
 @testable import RideIntercom
 
 extension GroupDeliveryFlowTests {
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    func nearbyDeletionCrossesADelayedOrdinaryGroupAcknowledgement(inviterDeletes: Bool) async throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let inviter = try fixture.peer("nearby-one-device-author", account: "a").viewModel
+        let invitee = try fixture.peer("nearby-one-device-peer", account: "b").viewModel
+        defer { inviter.stopGroupDeliverySync(); invitee.stopGroupDeliverySync() }
+        let groupID = try prepareCallsBeforeOrdinaryGroupAcknowledgement(inviter: inviter, invitee: invitee)
+        let (sender, recipient) = inviterDeletes ? (inviter, invitee) : (invitee, inviter)
+        try #require(sender.removeSavedUser(try #require(sender.savedRemoteUsers.first?.id)))
+        try #require(sender.groupRepository.contactDeletions.count == 1)
+        for model in [sender, recipient] {
+            model.allowsNearbyGroupDelivery = true
+            model.setGroupDeliveryForeground(true)
+        }
+        await AppTestSupport.waitUntil(timeout: .seconds(12)) {
+            sender.groupRepository.contactDeletions.isEmpty && recipient.savedRemoteUsers.isEmpty
+        }
+        #expect(sender.groupRepository.contactDeletions.isEmpty)
+        #expect(recipient.savedRemoteUsers.isEmpty)
+        #expect(recipient.groups.map(\.id) == [groupID])
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func nearbyAccountCallDeletionKeepsTheCurrentRegularGroup() async throws {
         let author = GroupDeliveryTestIdentity("nearby-account-delete-author")

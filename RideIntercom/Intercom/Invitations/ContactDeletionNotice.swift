@@ -75,14 +75,31 @@ nonisolated struct ContactDeletionNotice: Codable, Equatable, Identifiable, Send
 
     func verify(from peerID: String, senderKey: String, recipient: DeviceIdentitySigner,
                 pairKey: SymmetricKey, now: Date) throws {
+        let targetBytes = try verifyIdentity(from: peerID, senderKey: senderKey, recipient: recipient, now: now)
+        guard HMAC<SHA256>.isValidAuthenticationCode(
+            claim.pairAuthentication, authenticating: targetBytes, using: pairKey)
+        else { throw DeviceIdentityProof.Failure.invalid }
+    }
+
+    func verifiedSecret(from peerID: String, senderKey: String, recipient: DeviceIdentitySigner,
+                        authorizedSecrets: [String], now: Date) throws -> String {
+        let targetBytes = try verifyIdentity(from: peerID, senderKey: senderKey, recipient: recipient, now: now)
+        let matches = authorizedSecrets.filter { secret in
+            HMAC<SHA256>.isValidAuthenticationCode(claim.pairAuthentication,
+                                                  authenticating: targetBytes, using: Self.pairKey(secret))
+        }
+        guard matches.count == 1, let matched = matches.first else { throw DeviceIdentityProof.Failure.invalid }
+        return matched
+    }
+
+    private func verifyIdentity(from peerID: String, senderKey: String, recipient: DeviceIdentitySigner,
+                                now: Date) throws -> Data {
         guard isValid, peerID == target.senderMemberID, senderKey == proof.publicKey,
               target.recipientMemberID == recipient.memberID, target.recipientKey == recipient.publicKey,
-              target.isCurrent(at: now),
-            try HMAC<SHA256>.isValidAuthenticationCode(
-                claim.pairAuthentication, authenticating: Self.canonicalJSON(target),
-                                                         using: pairKey)
+              target.isCurrent(at: now)
         else { throw DeviceIdentityProof.Failure.invalid }
         _ = try proof.verify(Self.canonicalJSON(claim), purpose: .deleteContact, memberID: peerID)
+        return try Self.canonicalJSON(target)
     }
 
     fileprivate func digest() throws -> Data {
