@@ -1408,3 +1408,16 @@ Build 3667をXcode標準の保存先へ直接Archiveし、署名とdSYM、コン
 ```text
 ~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.20.xcarchive
 ```
+
+### iPhone用とMac用のTestFlight向けArchiveを同じ回で作る
+
+2026-12-06 11:29 JST。共有main `10c7b716` のアプリソースで、iOS 1.0.0 Build 3668に続けてmacOS 1.0.0 Build 3669を、Xcode標準の保存先へ直接作成した。次回用Buildは3670。
+
+| プラットフォーム | Build | 標準保存先 |
+| --- | --- | --- |
+| iOS | 3668 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.29.xcarchive` |
+| macOS | 3669 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.29 2.xcarchive` |
+
+両方の署名とApp・WidgetのdSYMの一致を確認した。iOSには試験コンソールとWebRTCのdSYMがある。MacにはWebRTCのdSYMが入っていない。[Mac版Archiveの既知の課題](../../backlog/未実装課題.md#mac版archiveでwebrtcのdsym欠落を防ぐ)
+
+実機はiPhone 12 miniのBuild 3662。新しいArchiveのOrganizer画面、配布、TestFlightの起動は未確認。入室試験のMac側は署名を照合したDebug Build 3652を使う。ホスト試験5件が合格した。[本番の両端入室手順](../../development/自動検証.md#mac-debugとiphone-testflightで本番の両端入室を確かめる)
