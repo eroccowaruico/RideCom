@@ -1332,3 +1332,11 @@ App・Widget・WebRTCのdSYMと対象バイナリのUUIDの一致、Watch非同�
 資格を埋め込んでいない通常Debug Build 3636を専用iPhone Simulatorで起動した。「Appleでサインイン」を押すと、OSのApple Account設定が必要だと案内された。提供された試験アカウント1件を専用端末のApple公式画面で試した。メール欄の一致は確認できた。保護欄の入力一致とApple Account設定の完了は確認できなかった。
 
 再度アプリのサインインを開くと、OSは引き続きApple Account設定を求めた。パスワードの正誤は判定していない。Appleの本人確認が完了せず、アプリの自動端末登録と入室には進めなかった。通知を拒否し、この回の専用Simulatorは試験後に回収した。
+
+### 通常のAppleサインインと購入試験用アカウントの用途を照合する
+
+2026-12-06。前回使った試験アカウントはApp Store Connectの購入試験用だと依頼者に確認した。StoreKitのSandboxと、RideComの「Appleでサインイン」に必要な通常のApple Accountを手順で区別した。[Appleの購入Sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)
+
+共有main `346955a7` の署名付きMac Debug Build 3637を用意した。この試験だけ保存先を指定し、通常のApple認証の権限を確認した。端末資格は埋め込んでいない。Macの自動画面操作に必要な権限はなかった。アプリは起動せず、本番の資格照会用プロセスは稼働を確認した。通常サインインを行える試験用Apple Accountで、自動登録と最初の入室を確認する。
+
+iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSYMの照合、通常の保存先、Watch非同梱を確認した。Organizerは未確認。次回用はBuild 3639。

@@ -144,6 +144,8 @@ npx wrangler preview secret put DEVICE_IDENTITY_SIGNING_KEY --name preview
 
 通常のAppは[Apple経由でInternet登録](#利用者が行うapplecloudflareの設定と受入順)する。
 
+固定Previewでも、本番と同じ「Appleでサインイン」を使う。1台目は通常のサインイン、自動端末登録、単独入室までを確認する。2台目は別の試験用Apple Accountを使う。App Store ConnectのSandbox Apple AccountはStoreKitの購入試験で使う。APNsのSandboxは、開発署名の端末トークンを使う通知環境を指す。[Appleでサインイン](https://developer.apple.com/documentation/authenticationservices/implementing-user-authentication-with-sign-in-with-apple)・[Appleの購入Sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)
+
 ### 共有mainから固定Previewと通話試験を用意する
 
 共有 `main` にWorkerの実装、固定Previewの公開設定、試験条件を置く。環境ごとの鍵はCloudflareのPreviews Baseで管理する。端末資格、招待リンク、グループの共有鍵、アカウントや通話の保存データはCloudflareまたは試用端末で扱う。
