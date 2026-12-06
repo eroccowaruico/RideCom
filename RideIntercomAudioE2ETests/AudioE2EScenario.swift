@@ -165,6 +165,7 @@ struct AudioE2ENetworkRun {
     let transport: String
     let startsFromSavedGroup: Bool
     let startsFromSavedContact: Bool
+    let checksRapidRedial: Bool
     let rejoinsFromNewContactInvitation: Bool
     let delaysInternetRegistration: Bool
     let credentialRejectionStage: AudioE2ECredentialRejectionStage?
@@ -266,13 +267,11 @@ struct AudioE2ENetworkRun {
         transport = env["AUDIO_E2E_TRANSPORT"] ?? "local"
         startsFromSavedGroup = env["AUDIO_E2E_SAVED_GROUP_START"] == "1"
         startsFromSavedContact = env["AUDIO_E2E_SAVED_CONTACT_START"] == "1"
+        checksRapidRedial = env["AUDIO_E2E_RAPID_REDIAL"] == "1"
         rejoinsFromNewContactInvitation = env["AUDIO_E2E_REINVITE_CONTACT"] == "1"
         delaysInternetRegistration = env["AUDIO_E2E_REGISTRATION_RECOVERY"] == "1"
-        if let stage = env["AUDIO_E2E_CREDENTIAL_RECOVERY"] {
-            credentialRejectionStage = stage == "1" ? .ice : try XCTUnwrap(
-                AudioE2ECredentialRejectionStage(rawValue: stage))
-        } else {
-            credentialRejectionStage = nil
+        credentialRejectionStage = try env["AUDIO_E2E_CREDENTIAL_RECOVERY"].map { stage in
+            stage == "1" ? .ice : try XCTUnwrap(AudioE2ECredentialRejectionStage(rawValue: stage))
         }
         checksCredentialContinuation = env["AUDIO_E2E_CREDENTIAL_CONTINUATION"] == "1"
         waitsForInternet = env["AUDIO_E2E_UNANSWERED_INTERNET"] == "1"

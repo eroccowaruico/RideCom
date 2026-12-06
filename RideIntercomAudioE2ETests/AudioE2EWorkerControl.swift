@@ -97,20 +97,21 @@ struct AudioE2EPairStages {
     private var peerCleanupResponseSent = false
 
     mutating func ready(
-        _ request: AudioE2EWorkerHTTP.Request, peers: Set<String>, initialRecoveryComplete: Bool, run: String
+        _ request: AudioE2EWorkerHTTP.Request, peers: Set<String>, cleanupComplete: Bool, run: String
     ) throws -> Bool {
         guard request.method == "POST", let id = request.body["participantId"] as? String,
               peers.contains(id), let stage = request.body["stage"] as? String, (1...80).contains(stage.count)
         else { throw URLError(.badServerResponse) }
         arrivals[stage, default: []].insert(id)
         guard arrivals[stage] == peers else { return false }
-        guard stage == "initial-recovery-cleanup" else { return true }
-        return initialRecoveryComplete && (id == "e2e-b-\(run.prefix(8))" || peerCleanupResponseSent)
+        guard stage == "initial-recovery-cleanup" || stage == "rapid-final-cleanup" else { return true }
+        return cleanupComplete && (id == "e2e-b-\(run.prefix(8))" || peerCleanupResponseSent)
     }
 
     mutating func noteResponse(_ request: AudioE2EWorkerHTTP.Request, ready: Bool, run: String) {
         // The host tears down the shared fixture after its test returns.
-        if ready, request.body["stage"] as? String == "initial-recovery-cleanup",
+        if ready, let stage = request.body["stage"] as? String,
+           stage == "initial-recovery-cleanup" || stage == "rapid-final-cleanup",
            request.body["participantId"] as? String == "e2e-b-\(run.prefix(8))" {
             peerCleanupResponseSent = true
         }

@@ -1,4 +1,5 @@
 import Foundation
+import RTC
 import XCTest
 @testable import RideIntercom
 
@@ -7,6 +8,7 @@ extension AudioE2ETests {
     func verifyDuplex(
         _ endpoint: AudioE2EEndpoint, invitation: URL?, routes: AudioE2ERouteFixture
     ) async throws {
+        if endpoint.run.checksRapidRedial { return try await verifyRapidDuplex(endpoint) }
         let observesAdmission = endpoint.run.dualRouteRole != nil || endpoint.run.checksInitialRecovery
         let admission = observesAdmission ? AudioE2EAdmissionTrace(viewModel: endpoint.viewModel) : nil
         if admission != nil { continueAfterFailure = true }
@@ -100,6 +102,92 @@ extension AudioE2ETests {
         try await routes.verify(test: self, pair: pair)
     }
     #endif
+}
+
+private extension AudioE2ETests {
+    @MainActor
+    func verifyRapidDuplex(_ endpoint: AudioE2EEndpoint) async throws {
+        let viewModel = endpoint.viewModel
+        let ended = try await verifyRapidRedial(endpoint)
+        let idleReference = viewModel.currentCallReference
+        print("Audio E2E: rapid end-to-start 3: \(ended.duration(to: .now))")
+        try await endpoint.join(invitation: nil)
+        XCTAssertNotEqual(viewModel.currentCallReference, idleReference)
+        let trace = NetworkAudioTrace(pipeline: viewModel.audioPipeline, decodedProbe: endpoint.audio.decodedProbe)
+        let barrier = try endpoint.makeBarrier()
+        defer { attachEndpointStatus(endpoint) }
+        let peerID = try await endpoint.waitForAuthenticatedPeer()
+        viewModel.callSession.processReceivedAudio = trace.process
+        let pair = AudioE2EPair(endpoint: endpoint, peerID: peerID, barrier: barrier)
+        try await measureNetworkScenarios(pair, trace: trace)
+        try await finishRapidRedial(endpoint)
+    }
+
+    @MainActor
+    private func verifyRapidRedial(_ endpoint: AudioE2EEndpoint) async throws -> ContinuousClock.Instant {
+        let run = endpoint.run
+        let viewModel = endpoint.viewModel
+        let url = try XCTUnwrap(endpoint.worker.url)
+        XCTAssertEqual(url.host, "127.0.0.1")
+        XCTAssertTrue(run.startsFromSavedGroup)
+        XCTAssertEqual(run.enabledRoutes, [.webRTC])
+        try await AudioE2EWorker.waitForPairStage(
+            at: url, room: endpoint.worker.room, run: run, phase: "rapid-ready", timeout: 30)
+        var previousEnd = ContinuousClock.now
+        for cycle in 1...2 {
+            if cycle > 1 { print("Audio E2E: rapid end-to-start \(cycle): \(previousEnd.duration(to: .now))") }
+            let idleReference = viewModel.currentCallReference
+            try await endpoint.join(invitation: nil)
+            let reference = viewModel.currentCallReference
+            XCTAssertNotEqual(reference, idleReference)
+            _ = try await endpoint.waitForAuthenticatedPeer()
+            print("Audio E2E: rapid call \(cycle) authenticated")
+            try await AudioE2EWorker.waitForPairStage(
+                at: url, room: endpoint.worker.room, run: run, phase: "rapid-end-\(cycle)", timeout: 15)
+            viewModel.disconnect()
+            previousEnd = .now
+            XCTAssertNil(viewModel.activeGroupID)
+            XCTAssertNotEqual(viewModel.currentCallReference, reference)
+            // The next iteration starts without waiting for transport cleanup.
+        }
+        return previousEnd
+    }
+
+    @MainActor
+    private func finishRapidRedial(_ endpoint: AudioE2EEndpoint) async throws {
+        let run = endpoint.run
+        let url = try XCTUnwrap(endpoint.worker.url)
+        try await AudioE2EWorker.waitForPairStage(
+            at: url, room: endpoint.worker.room, run: run, phase: "rapid-final-end", timeout: 15)
+        endpoint.viewModel.disconnect()
+        // Keep both app hosts alive until their asynchronous Worker exits have completed.
+        do {
+            try await AudioE2EWorker.waitForPairStage(
+                at: url, room: endpoint.worker.room, run: run, phase: "rapid-final-cleanup", timeout: 15)
+        } catch {
+            await recordRapidRedialCleanup(endpoint)
+            throw error
+        }
+        await recordRapidRedialCleanup(endpoint)
+    }
+
+    @MainActor
+    private func recordRapidRedialCleanup(_ endpoint: AudioE2EEndpoint) async {
+        guard let fixture = endpoint.worker.fixture else { return }
+        let result = await fixture.measurements()
+        let values = ["participants", "sockets", "socketsWithoutParticipant"].map {
+            "\($0)=\(result[$0] as? Int ?? -1)"
+        }
+        let requests = result["requests"] as? [String: Int] ?? [:]
+        let counts = ["join", "join-with-previous-session", "delete", "delete-unmatched"].map {
+            "\($0)=\(requests[$0, default: 0])"
+        }
+        print("Audio E2E: rapid worker final " + (values + counts).joined(separator: " "))
+        XCTAssertEqual(result["participants"] as? Int, 0)
+        XCTAssertEqual(result["sockets"] as? Int, 0)
+        XCTAssertGreaterThanOrEqual(requests["join", default: 0], 6)
+    }
+
 }
 
 extension AudioE2EEndpoint {

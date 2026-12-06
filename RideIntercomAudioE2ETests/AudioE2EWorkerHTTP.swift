@@ -6,6 +6,20 @@ import RTC
 enum AudioE2EWorkerHTTP {
     private enum Failure: Error { case invalidRequest, disconnected }
 
+    static func lease(
+        _ id: String, renewAfterSeconds: Int, answer: WebRTCSessionDescription? = nil
+    ) throws -> [String: Any] {
+        var result: [String: Any] = ["sessionId": id, "expiresAt": (Date().timeIntervalSince1970 + 120) * 1000,
+            "renewAfterSeconds": renewAfterSeconds]
+        if let answer {
+            result["sessionDescription"] = ["type": "answer", "sdp": answer.sdp]
+            result["channels"] = try encodedChannels([
+                .init(id: 2, isPublisher: true), .init(id: 6, isPublisher: true, delivery: .reliable)
+            ])
+        }
+        return result
+    }
+
     struct Request {
         let method: String
         let path: String

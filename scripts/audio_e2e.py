@@ -281,6 +281,8 @@ def main() -> int:
                              help='Start audio over the selected route from a saved group on each endpoint')
     saved_start.add_argument('--saved-contact-start', action='store_true',
                              help='Start audio over the selected route from a saved contact on each endpoint')
+    parser.add_argument('--rapid-redial', action='store_true',
+                        help='End and immediately restart the same saved Internet group twice')
     parser.add_argument('--reinvite-contact', action='store_true',
                         help='Delete and reaccept an account-addressed direct invitation before duplex WebRTC')
     parser.add_argument('--dual-route-role', choices=['a', 'b', 'both'],
@@ -364,6 +366,13 @@ def main() -> int:
     ):
         flag = '--initial-ice-recovery' if args.initial_ice_recovery else '--initial-join-recovery'
         parser.error(f'{flag} requires saved-group WebRTC smoke on two Simulators')
+    if args.rapid_redial and (
+        not args.saved_group_start or not args.two_simulators or args.transport != 'webrtc'
+        or args.matrix != 'smoke' or args.scenario or args.dual_route_role or args.background_recovery
+        or args.timed_trial or initial_recovery_mode or standalone or args.cleanup_only
+        or args.credential_recovery or args.credential_continuation or args.registration_recovery
+    ):
+        parser.error('--rapid-redial requires saved-group WebRTC smoke on two Simulators')
     if args.dual_route_role and (
         not args.saved_group_start or not args.two_simulators or args.transport == 'mixed'
         or args.matrix != 'smoke' or args.background_recovery or args.unanswered_internet
@@ -665,6 +674,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 environment['AUDIO_E2E_RECORD_LOCAL_STARTUP'] = '1'
             if args.saved_contact_start or args.registration_recovery or args.credential_recovery or args.credential_continuation:
                 environment['AUDIO_E2E_SAVED_CONTACT_START'] = '1'
+            if args.rapid_redial:
+                environment['AUDIO_E2E_RAPID_REDIAL'] = '1'
             if args.reinvite_contact:
                 environment['AUDIO_E2E_REINVITE_CONTACT'] = '1'
             if args.registration_recovery:
@@ -749,6 +760,9 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         elif recovery_wait:
             runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(),
                           'Background recovery checks restored speech; use a regular call to measure latency')
+        elif args.rapid_redial:
+            runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(),
+                          'Rapid redial checks connection, restored speech and cleanup; timing stays in measurements')
         elif args.group_peer_isolation:
             runner.record('duplex-latency', [], 'not-applicable', None, time.monotonic(),
                           'Group receive isolation checks continued sound during a setting change')

@@ -96,7 +96,8 @@ actor AudioE2EWorker {
 
     func measurements() -> [String: Any] {
         ["forwardedPackets": forwarded, "requests": requests,
-         "participants": participants.count, "sockets": sockets.count]
+         "participants": participants.count, "sockets": sockets.count,
+         "socketsWithoutParticipant": sockets.keys.filter { participants[$0] == nil }.count]
     }
     func setDropsMedia(_ enabled: Bool) { dropsMedia = enabled }
     func enableInternetSignaling() { holdsInternetSignaling = false }
@@ -129,17 +130,6 @@ actor AudioE2EWorker {
         sockets = sockets.filter { $0.value !== connection }
     }
 
-    private func lease(_ id: String, answer: WebRTCSessionDescription? = nil) throws -> [String: Any] {
-        var result: [String: Any] = ["sessionId": id, "expiresAt": (Date().timeIntervalSince1970 + 120) * 1000,
-            "renewAfterSeconds": checksInternetRecovery ? 2 : 20]
-        if let answer {
-            result["sessionDescription"] = ["type": "answer", "sdp": answer.sdp]
-            result["channels"] = try HTTP.encodedChannels([
-                .init(id: 2, isPublisher: true), .init(id: 6, isPublisher: true, delivery: .reliable)
-            ])
-        }
-        return result
-    }
     private func forward(_ message: ApplicationDataMessage, from id: String) async {
         guard !stopped, participants[id] != nil else { return }
         // Relay audio is unreliable. Reliable group control can still reach the peer.
@@ -195,8 +185,12 @@ private extension AudioE2EWorker {
                 && participants.values.contains { $0.published }
             try await HTTP.respond(connection, body: ["ready": waitingParticipantReady || otherJoined])
         case "test-pair-stage":
+            let rapidCleanup = request.body["stage"] as? String == "rapid-final-cleanup"
+            let cleanupComplete = rapidCleanup
+                ? participants.isEmpty && sockets.isEmpty && requests["join", default: 0] >= 6
+                : initialRecoveryComplete
             let ready = try pairStages.ready(
-                request, peers: allowedPeers, initialRecoveryComplete: initialRecoveryComplete, run: token)
+                request, peers: allowedPeers, cleanupComplete: cleanupComplete, run: token)
             try await HTTP.respond(connection, body: ["ready": ready])
             pairStages.noteResponse(request, ready: ready, run: token)
         case "test-internet-outage-ready", "test-internet-outage-observed":
@@ -304,7 +298,11 @@ private extension AudioE2EWorker {
         let shouldReject = rejectsInitialJoin && id == "e2e-a-\(token.prefix(8))"
             && requests["initial-join-502"] == nil
         if shouldReject { requests["initial-join-502"] = 1 }
-        if let old = participants.removeValue(forKey: id) { old.task.cancel(); await old.engine.close() }
+        if let old = participants.removeValue(forKey: id) {
+            requests["join-with-previous-session", default: 0] += 1
+            old.task.cancel()
+            await old.engine.close()
+        }
         let displayName = request.body["displayName"] as? String ?? id
         let peer = PeerDescriptor(id: .init(rawValue: id), displayName: displayName)
         let engine = makeAudioE2EWebRTCEngine(), events = engine.events
@@ -334,7 +332,8 @@ private extension AudioE2EWorker {
             try await HTTP.respond(connection, status: 502, body: ["stage": "establish_data_channel"])
             return
         }
-        try await HTTP.respond(connection, body: lease(sessionID, answer: answer))
+        let lease = try HTTP.lease(sessionID, renewAfterSeconds: checksInternetRecovery ? 2 : 20, answer: answer)
+        try await HTTP.respond(connection, body: lease)
     }
 
     private func handleSession(
@@ -342,6 +341,7 @@ private extension AudioE2EWorker {
     ) async throws -> Bool {
         guard path.count >= 2 else { throw Failure.invalidRequest }
         guard let participant = participants.values.first(where: { $0.sessionID == path[1] }) else {
+            if operation == "delete" { requests["delete-unmatched", default: 0] += 1 }
             try await HTTP.respond(connection, status: 404, body: ["error": "Session not found"])
             return false
         }
@@ -387,7 +387,7 @@ private extension AudioE2EWorker {
     }
 
     private func renew(_ participant: Participant) throws -> [String: Any] {
-        var body = try lease(participant.sessionID)
+        var body = try HTTP.lease(participant.sessionID, renewAfterSeconds: checksInternetRecovery ? 2 : 20)
         if let continuation, participant.sessionID == continuation.sessionID {
             body["continuationOnly"] = true
             body["expiresAt"] = continuation.expiresAt
