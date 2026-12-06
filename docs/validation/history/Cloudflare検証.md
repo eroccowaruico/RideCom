@@ -1390,3 +1390,9 @@ iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSY
 ```
 
 Build 3647の実機で実行した旧XCTestによる資格照会は中止し、合否未確認とした。Build 3662では、実際のTestFlightでのショートカットの起動と二者間通話が確認待ち。
+
+### 試験用招待の両端と配布IPAを照合する
+
+2026-12-06。iPhone SimulatorのSwift Testingで、招待を作るIntentの返したファイルを、招待を開くIntentへ渡した。本番相当とPreview相当の2条件で、同じ環境の別アカウントはグループを保存した。環境を取り違えた端末と同一アカウントの別端末では受取を拒否した。準備と受取の後も通話を開始しなかった。署名は試験用の環境で発行した。対象の10テストが合格し、この試験は2条件とも成功した。次回用Buildは3664。
+
+iOS Build 3662の標準Archiveを、既存のXcode書き出し設定で配布署名付きIPAにした。Appの署名、本番APNs、3種類の試験用App Intentsの登録を確認した。接続中のiPhone 12 miniにあったRideComはBuild 3647。TestFlightの配布と、実機のショートカットからの実行は未確認。控えは `.validation/testflight-invitation-intents/`。

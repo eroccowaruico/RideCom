@@ -1,3 +1,4 @@
+import AppIntents
 import Foundation
 import RTC
 import Testing
@@ -46,6 +47,52 @@ struct InternetTrialEnvironmentTests {
             _ = try await owner.runTestCallAction(.prepareGroup, groupID: UUID().uuidString, partnerID: nil)
         }
         #expect(model.groups.count == count)
+    }
+
+    @Test(arguments: [false, true])
+    func invitationIntentsRequireTheSameEnvironmentAndADifferentAccount(previewSends: Bool) async throws {
+        let production = AccountCallFixture(origin: "https://production.test")
+        let preview = AccountCallFixture(origin: "https://preview.test")
+        defer { production.disconnect(); preview.disconnect() }
+        let sendingEnvironment = previewSends ? preview : production
+        let otherEnvironment = previewSends ? production : preview
+        let sender = try sendingEnvironment.peer("trial-sender", account: "a").viewModel
+        let recipient = try sendingEnvironment.peer("trial-recipient", account: "b").viewModel
+        let other = try otherEnvironment.peer("trial-other-environment", account: "b").viewModel
+        let sameAccount = try sendingEnvironment.peer("trial-senders-other-device", account: "a").viewModel
+
+        let id = UUID()
+        let senderOwner = testOwner(for: sender)
+        let prepare = RunRideComTestActionIntent()
+        prepare.owner = senderOwner
+        prepare.action = .prepareGroup
+        prepare.groupID = id.uuidString
+        #expect(try await prepare.perform().value == "prepared")
+        #expect(sender.activeGroupID == nil)
+
+        let make = MakeRideComTestInvitationIntent()
+        make.owner = senderOwner
+        make.groupID = id.uuidString
+        let file = try #require(try await make.perform().value)
+        for blocked in [other, sameAccount] {
+            let open = OpenRideComTestInvitationIntent()
+            open.owner = testOwner(for: blocked)
+            open.invitation = file
+            await #expect(throws: CallIntentError.self) { _ = try await open.perform() }
+            #expect(blocked.groups.isEmpty)
+            #expect(blocked.activeGroupID == nil)
+        }
+        let open = OpenRideComTestInvitationIntent()
+        open.owner = testOwner(for: recipient)
+        open.invitation = file
+        #expect(try await open.perform().value == "saved")
+        #expect(recipient.regularGroups.map(\.id) == [id])
+        #expect(recipient.activeGroupID == nil)
+    }
+
+    private func testOwner(for model: IntercomViewModel) -> AppCallOwner {
+        AppCallOwner(account: model.accountSession, viewModel: model,
+                     widgetDestinationStore: .init(fileURL: nil), trialDistribution: { _ in .testDistribution })
     }
     #endif
 
