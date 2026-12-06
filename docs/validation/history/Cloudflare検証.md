@@ -1358,3 +1358,9 @@ iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSY
 署名付きiOS Build 3647をXcode標準の当日フォルダへArchiveした。AppとWidgetの署名、App・Widget・WebRTCのdSYM、切替の日本語ラベル、Watch非同梱を確認した。実TestFlight上での表示と切替、両環境での実端末登録と通話は未確認。控えは `.validation/testflight-trial-switch/`。
 
 共有main `c5d1b119` の回帰を、試験専用iPhone Simulatorでも実行した。51件が合格した。切替中の資格分離、通話中の切替拒否、ウィジェットへの試験宛先の非表示を確認した。試験専用Simulatorを回収した。控えは `.validation/testflight-trial-switch/ios-switch.log`。次回用はBuild 3649。
+
+### 本番SFUの復旧前に通話管理の保存状態を確認する
+
+2026-12-06 10:14 JST。本番で100%稼働中のWorkerバージョン `70a7545f` が参照する `SignalingRoom` を照会した。Cloudflareの一覧を末尾まで取得し、保存データありのオブジェクトが12件あることと、照会前後で稼働配置が同一であることを確認した。取得結果は件数に絞った。[Durable Objectsの一覧API](https://developers.cloudflare.com/api/resources/durable_objects/)
+
+保存データの有無から、通話中の参加者、期限切れのセッション、回収待ちのICE資格は区別できない。通常の `/api/status` は料金枠の期限内予約を数えるため、0件でも回収待ちの確認は別に必要になる。通話管理のレコードはCloudflareのSQL APIが参照できないKV領域を使う。SFU App IDの切替は回収条件を確認できるまで保留する。現在のAppに対応するSecretを確保できた場合は、同じApp IDで認証と回収を再確認する。[SQLiteストレージの制約](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)・[切替前の回収条件](../../development/Cloudflare試用手順.md#sfuの接続先を切り替える前に通話を回収する)
