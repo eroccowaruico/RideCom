@@ -24,23 +24,26 @@ struct StandardGroupMemberView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name on This Device") {
-                    TextField("Name on This Device", text: $name, prompt: Text(verbatim: current.displayName))
-                        .accessibilityIdentifier("groupMemberNameField")
-                }
-                if let message = viewModel.groupErrorMessage {
-                    Section { Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger) }
-                }
-                if viewModel.canManageRegularGroups {
-                    Section {
-                        Button("Remove from Group", role: .destructive) {
-                            pendingRemoval = PendingMemberRemoval(name: current.resolvedDisplayName) {
-                                if viewModel.removeMember(member.id, from: groupID) { dismiss() }
+                Group {
+                    Section("Name on This Device") {
+                        TextField("Name on This Device", text: $name, prompt: Text(verbatim: current.displayName))
+                            .accessibilityIdentifier("groupMemberNameField")
+                    }
+                    if let message = viewModel.groupErrorMessage {
+                        Section { Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger) }
+                    }
+                    if viewModel.canManageRegularGroups {
+                        Section {
+                            Button("Remove from Group", role: .destructive) {
+                                pendingRemoval = PendingMemberRemoval(name: current.resolvedDisplayName) {
+                                    if viewModel.removeMember(member.id, from: groupID) { dismiss() }
+                                }
                             }
+                            .accessibilityIdentifier("removeGroupMemberButton")
                         }
-                        .accessibilityIdentifier("removeGroupMemberButton")
                     }
                 }
+                .contentRows()
             }
             .formStyle(.grouped)
             .screenBackground(AppColorPalette.listScreenBackground)

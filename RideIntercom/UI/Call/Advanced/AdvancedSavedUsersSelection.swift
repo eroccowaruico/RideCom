@@ -18,43 +18,46 @@ struct AdvancedSavedUsersSelection: View {
 
     var body: some View {
         Form {
-            if groupID == nil {
-                Section("Group name") {
-                    TextField(
-                        "Group name", text: $selection.typedName,
-                        prompt: selection.suggestedName.map { Text(verbatim: $0) }
-                    )
-                        .accessibilityIdentifier("savedUsersGroupNameField")
-                }
-            }
-            Section("New People") { NewGroupInvitees(selection: $selection) }
-            Section {
-                ForEach(selection.users) { user in
-                    let isSelected = selection.selected.contains(user.id)
-                    Button { selection.toggle(user.id) } label: {
-                        HStack {
-                            Text(verbatim: user.resolvedDisplayName).foregroundStyle(.primary)
-                            Spacer()
-                            if isSelected { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                        }
-                        .contentShape(Rectangle())
+            Group {
+                if groupID == nil {
+                    Section("Group name") {
+                        TextField(
+                            "Group name", text: $selection.typedName,
+                            prompt: selection.suggestedName.map { Text(verbatim: $0) }
+                        )
+                            .accessibilityIdentifier("savedUsersGroupNameField")
                     }
-                    .directoryRowButtonStyle()
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                    .accessibilityIdentifier("selectUser-\(user.id)")
                 }
+                Section("New People") { NewGroupInvitees(selection: $selection) }
+                Section {
+                    ForEach(selection.users) { user in
+                        let isSelected = selection.selected.contains(user.id)
+                        Button { selection.toggle(user.id) } label: {
+                            HStack {
+                                Text(verbatim: user.resolvedDisplayName).foregroundStyle(.primary)
+                                Spacer()
+                                if isSelected { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .directoryRowButtonStyle()
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .accessibilityIdentifier("selectUser-\(user.id)")
+                    }
 
-            } header: {
-                Text("Saved Users")
-            }
-            Section {
-                Text("\(selection.memberCount) of 8 members including you")
-                if let message = selection.saveMessage {
-                    Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
-                        .accessibilityIdentifier("savedUsersErrorLabel")
-                    InvitationStorageRecoveryButton(viewModel: viewModel)
+                } header: {
+                    Text("Saved Users")
+                }
+                Section {
+                    Text("\(selection.memberCount) of 8 members including you")
+                    if let message = selection.saveMessage {
+                        Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
+                            .accessibilityIdentifier("savedUsersErrorLabel")
+                        InvitationStorageRecoveryButton(viewModel: viewModel)
+                    }
                 }
             }
+            .contentRows()
         }
         .screenBackground(AppColorPalette.listScreenBackground)
         .navigationTitle(LocalizedStringKey(groupID == nil ? "New Group" : "Invite Members"))

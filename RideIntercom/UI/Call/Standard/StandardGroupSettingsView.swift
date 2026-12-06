@@ -20,85 +20,89 @@ struct StandardGroupSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let group {
-                    Section("Name") {
-                        TextField("Group name", text: Binding(get: { name ?? group.name }, set: { name = $0 }),
-                                  prompt: Text(verbatim: membersName))
-                            .accessibilityIdentifier("groupSettingsNameField")
-                    }
-                    Section {
-                        if viewModel.canManageRegularGroups {
-                            Button { invitingMembers = true } label: {
-                                HStack(spacing: AppSpacing.medium) {
-                                    PendingAvatar(diameter: 28)
-                                    Text("Invite Members")
+                Group {
+                    if let group {
+                        Section("Name") {
+                            TextField("Group name", text: Binding(get: { name ?? group.name }, set: { name = $0 }),
+                                      prompt: Text(verbatim: membersName))
+                                .accessibilityIdentifier("groupSettingsNameField")
+                        }
+                        Section {
+                            if viewModel.canManageRegularGroups {
+                                Button { invitingMembers = true } label: {
+                                    HStack(spacing: AppSpacing.medium) {
+                                        PendingAvatar(diameter: 28)
+                                        Text("Invite Members")
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(.rect)
                                 }
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(.rect)
+                                .buttonStyle(.borderless)
+                                .disabled(group.members.count >= IntercomGroup.maximumMemberCount)
+                                .accessibilityIdentifier("groupSettingsAddMembersButton")
                             }
-                            .buttonStyle(.borderless)
-                            .disabled(group.members.count >= IntercomGroup.maximumMemberCount)
-                            .accessibilityIdentifier("groupSettingsAddMembersButton")
-                        }
-                        HStack(spacing: AppSpacing.medium) {
-                            DestinationAvatar(isGroup: false, diameter: 28).accessibilityHidden(true)
-                            Text("You")
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("groupSettingsSelf")
-                        ForEach(Array(group.members.dropFirst())) { member in
-                            // The tap opens the member's own page; the swipe removes them.
-                            Button {
-                                if let person = viewModel.personForGroupInvitation(
-                                    memberID: member.id, groupID: groupID) {
-                                    invitationPerson = person
-                                } else {
-                                    editingMember = member
-                                }
-                            } label: {
-                                HStack(spacing: AppSpacing.medium) {
-                                    if member.id.hasPrefix(GroupMember.pendingInvitePrefix) {
-                                        PendingAvatar(diameter: 28).accessibilityHidden(true)
+                            HStack(spacing: AppSpacing.medium) {
+                                DestinationAvatar(isGroup: false, diameter: 28).accessibilityHidden(true)
+                                Text("You")
+                            }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("groupSettingsSelf")
+                            ForEach(Array(group.members.dropFirst())) { member in
+                                // The tap opens the member's own page; the swipe removes them.
+                                Button {
+                                    if let person = viewModel.personForGroupInvitation(
+                                        memberID: member.id, groupID: groupID) {
+                                        invitationPerson = person
                                     } else {
-                                        DestinationAvatar(isGroup: false, diameter: 28).accessibilityHidden(true)
+                                        editingMember = member
                                     }
-                                    VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
-                                        Text(verbatim: member.resolvedDisplayName).lineLimit(2)
-                                        if let invitation = StandardGroupInvitationStatus(
-                                            viewModel: viewModel,
-                                            memberID: member.id,
-                                            groupID: groupID
-                                        ) {
-                                            invitation
-                                                .font(.subheadline).foregroundStyle(.secondary)
-                                                .accessibilityIdentifier("groupSettingsInvitationState-\(member.id)")
+                                } label: {
+                                    HStack(spacing: AppSpacing.medium) {
+                                        if member.id.hasPrefix(GroupMember.pendingInvitePrefix) {
+                                            PendingAvatar(diameter: 28).accessibilityHidden(true)
+                                        } else {
+                                            DestinationAvatar(isGroup: false, diameter: 28).accessibilityHidden(true)
                                         }
+                                        VStack(alignment: .leading, spacing: AppSpacing.extraSmall) {
+                                            Text(verbatim: member.resolvedDisplayName).lineLimit(2)
+                                            if let invitation = StandardGroupInvitationStatus(
+                                                viewModel: viewModel,
+                                                memberID: member.id,
+                                                groupID: groupID
+                                            ) {
+                                                invitation
+                                                    .font(.subheadline).foregroundStyle(.secondary)
+                                                    .accessibilityIdentifier(
+                                                        "groupSettingsInvitationState-\(member.id)")
+                                            }
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                                            .foregroundStyle(.tertiary).accessibilityHidden(true)
                                     }
-                                    Spacer()
-                                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                                        .foregroundStyle(.tertiary).accessibilityHidden(true)
+                                    .frame(minHeight: 44)
+                                    .contentShape(.rect)
                                 }
-                                .frame(minHeight: 44)
-                                .contentShape(.rect)
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("groupSettingsMember-\(member.id)")
+                                .groupMemberRowActions(member, groupID: groupID, viewModel: viewModel,
+                                                       pending: $pendingRemoval) {
+                                    EmptyView()
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("groupSettingsMember-\(member.id)")
-                            .groupMemberRowActions(member, groupID: groupID, viewModel: viewModel,
-                                                   pending: $pendingRemoval) {
-                                EmptyView()
-                            }
+                        } header: {
+                            Text("Members")
                         }
-                    } header: {
-                        Text("Members")
+                        GroupRemovalSection(viewModel: viewModel, group: group, onRemoved: { dismiss() })
+                        if let message = viewModel.groupErrorMessage {
+                            Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
+                                .accessibilityIdentifier("groupSettingsError")
+                        }
+                    } else {
+                        ContentUnavailableView("This group is no longer available.", systemImage: "person.3")
                     }
-                    GroupRemovalSection(viewModel: viewModel, group: group, onRemoved: { dismiss() })
-                    if let message = viewModel.groupErrorMessage {
-                        Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
-                            .accessibilityIdentifier("groupSettingsError")
-                    }
-                } else {
-                    ContentUnavailableView("This group is no longer available.", systemImage: "person.3")
                 }
+                .contentRows()
             }
             .formStyle(.grouped)
             .screenBackground(AppColorPalette.listScreenBackground)

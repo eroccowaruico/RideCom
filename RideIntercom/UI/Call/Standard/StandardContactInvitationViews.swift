@@ -78,39 +78,42 @@ struct StandardContactInvitationDetail: View {
 
     var body: some View {
         Form {
-            Section {
-                VStack(spacing: AppSpacing.small) {
-                    PendingAvatar(diameter: 56)
-                    Text(outgoing ? "Contact Invitation" : "Invitation from \(person)")
-                        .font(.subheadline).foregroundStyle(Color.secondary)
-                    Text(verbatim: person).font(.title2.bold()).multilineTextAlignment(.center)
-                    stateAndAction
-                    if let message = viewModel.contactInvitationMessage { sentence(LocalizedStringKey(message)) }
+            Group {
+                Section {
+                    VStack(spacing: AppSpacing.small) {
+                        PendingAvatar(diameter: 56)
+                        Text(outgoing ? "Contact Invitation" : "Invitation from \(person)")
+                            .font(.subheadline).foregroundStyle(Color.secondary)
+                        Text(verbatim: person).font(.title2.bold()).multilineTextAlignment(.center)
+                        stateAndAction
+                        if let message = viewModel.contactInvitationMessage { sentence(LocalizedStringKey(message)) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, AppSpacing.small)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, AppSpacing.small)
-            }
-            if isAwaitingAcceptance {
-                Section("Name on this device") {
-                    TextField("Name on this device", text: $name, prompt: Text(verbatim: record.nickname ?? ""))
-                        .submitLabel(.done)
-                        .onSubmit(saveName)
-                        .accessibilityIdentifier("contactInvitationNameField")
+                if isAwaitingAcceptance {
+                    Section("Name on this device") {
+                        TextField("Name on this device", text: $name, prompt: Text(verbatim: record.nickname ?? ""))
+                            .submitLabel(.done)
+                            .onSubmit(saveName)
+                            .accessibilityIdentifier("contactInvitationNameField")
+                    }
+                }
+                // A received invitation shows the name the inviter chose for themselves, read only.
+                if let ownName = viewModel.contactInvitationOwnName(for: record) {
+                    Section("Their Own Name") {
+                        Text(verbatim: ownName).foregroundStyle(Color.secondary)
+                            .accessibilityIdentifier("contactInvitationOwnName")
+                    }
+                }
+                Section {
+                    Button(outgoing ? "Cancel Invitation" : "Delete This Person", role: .destructive) {
+                        confirmsCancellation = true
+                    }
+                        .accessibilityIdentifier("cancelPendingContactInvitationButton")
                 }
             }
-            // A received invitation shows the name the inviter chose for themselves, read only.
-            if let ownName = viewModel.contactInvitationOwnName(for: record) {
-                Section("Their Own Name") {
-                    Text(verbatim: ownName).foregroundStyle(Color.secondary)
-                        .accessibilityIdentifier("contactInvitationOwnName")
-                }
-            }
-            Section {
-                Button(outgoing ? "Cancel Invitation" : "Delete This Person", role: .destructive) {
-                    confirmsCancellation = true
-                }
-                    .accessibilityIdentifier("cancelPendingContactInvitationButton")
-            }
+            .contentRows()
         }
         .formStyle(.grouped)
         .alert(outgoing ? "Cancel This Invitation?" : "Delete \(person)?", isPresented: $confirmsCancellation) {

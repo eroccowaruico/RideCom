@@ -25,35 +25,38 @@ struct StandardUserSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name on This Device") {
-                    TextField("Name on This Device", text: $name, prompt: Text(verbatim: current.displayName))
-                        .accessibilityIdentifier("savedUserNameField")
-                }
-                // Their own name, its own group as in the design: read only, in the secondary color.
-                if current.isRegistered { Section("Their Own Name") {
-                    Text(verbatim: current.displayName).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("savedUserOriginalName")
-                }
-                }
-                StandardContactNameConfirmation(viewModel: viewModel, person: current,
-                    allowsConfirmation: !hasUncommittedNameEdit, onResolved: { useShared in
-                        name = useShared ? "" : (current.localName ?? "")
-                        nameChoiceSaved = true
-                    })
-                StandardContactReplyStatus(viewModel: viewModel, personID: user.id)
-                if let message = viewModel.groupErrorMessage {
-                    Section { Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger) }
-                }
-                Section {
-                    Button("Delete User", role: .destructive) {
-                        pendingDelete = .init(name: current.resolvedDisplayName, destination: .user(user.id),
-                                              viewModel: viewModel) {
-                            if viewModel.removeSavedUser(user.id) { dismiss() }
-                        }
+                Group {
+                    Section("Name on This Device") {
+                        TextField("Name on This Device", text: $name, prompt: Text(verbatim: current.displayName))
+                            .accessibilityIdentifier("savedUserNameField")
                     }
-                        .disabled(!viewModel.canEditSavedGroups)
-                        .accessibilityIdentifier("deleteUserButton")
+                    // Their own name, its own group as in the design: read only, in the secondary color.
+                    if current.isRegistered { Section("Their Own Name") {
+                        Text(verbatim: current.displayName).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("savedUserOriginalName")
+                    }
+                    }
+                    StandardContactNameConfirmation(viewModel: viewModel, person: current,
+                        allowsConfirmation: !hasUncommittedNameEdit, onResolved: { useShared in
+                            name = useShared ? "" : (current.localName ?? "")
+                            nameChoiceSaved = true
+                        })
+                    StandardContactReplyStatus(viewModel: viewModel, personID: user.id)
+                    if let message = viewModel.groupErrorMessage {
+                        Section { Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger) }
+                    }
+                    Section {
+                        Button("Delete User", role: .destructive) {
+                            pendingDelete = .init(name: current.resolvedDisplayName, destination: .user(user.id),
+                                                  viewModel: viewModel) {
+                                if viewModel.removeSavedUser(user.id) { dismiss() }
+                            }
+                        }
+                            .disabled(!viewModel.canEditSavedGroups)
+                            .accessibilityIdentifier("deleteUserButton")
+                    }
                 }
+                .contentRows()
             }
             .formStyle(.grouped)
             .screenBackground(AppColorPalette.listScreenBackground)

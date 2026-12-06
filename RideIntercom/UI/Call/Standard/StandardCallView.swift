@@ -16,13 +16,16 @@ struct StandardCallView: View {
             if compactHeight, dynamicTypeSize.isAccessibilitySize, let group = viewModel.selectedGroup {
                 VStack(spacing: 0) {
                     List {
-                        Section {
-                            accessibleCompactHero(group)
+                        Group {
+                            Section {
+                                accessibleCompactHero(group)
+                            }
+                            CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab, excludesSelected: true)
+                            CallStorageSection(viewModel: viewModel)
+                            detailSections(group)
+                            CallErrorSection(viewModel: viewModel, offersDirectInvitationRecovery: true)
                         }
-                        CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab, excludesSelected: true)
-                        CallStorageSection(viewModel: viewModel)
-                        detailSections(group)
-                        CallErrorSection(viewModel: viewModel, offersDirectInvitationRecovery: true)
+                        .contentRows()
                     }
                     .frame(maxHeight: .infinity)
                     .clipped()
@@ -48,10 +51,13 @@ struct StandardCallView: View {
                         compactHeight ? length * 0.45 : min(length, AppSize.callColumnMaxWidth)
                     }
                     List {
-                        CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab, excludesSelected: true)
-                        CallStorageSection(viewModel: viewModel)
-                        detailSections(group)
-                        CallErrorSection(viewModel: viewModel, offersDirectInvitationRecovery: true)
+                        Group {
+                            CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab, excludesSelected: true)
+                            CallStorageSection(viewModel: viewModel)
+                            detailSections(group)
+                            CallErrorSection(viewModel: viewModel, offersDirectInvitationRecovery: true)
+                        }
+                        .contentRows()
                     }
                     .accessibilityIdentifier("standardCallDetailsScroll")
                     .frame(maxWidth: AppSize.callColumnMaxWidth)
@@ -59,8 +65,12 @@ struct StandardCallView: View {
                 .padding(.horizontal, AppSpacing.screen)
             } else {
                 List {
-                    CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab, excludesSelected: true)
-                    CallStorageSection(viewModel: viewModel)
+                    // The hero and control rows keep their own glass and clear backgrounds.
+                    Group {
+                        CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab, excludesSelected: true)
+                        CallStorageSection(viewModel: viewModel)
+                    }
+                    .contentRows()
                     if let group = viewModel.selectedGroup {
                         // The glass card is its own section's row background: it lines up with the sections
                         // below, and the section's rounded clip falls on the card's edge.
@@ -77,9 +87,9 @@ struct StandardCallView: View {
                                 .listRowBackground(Color.clear)
                                 .listRowSeparator(.hidden)
                         }
-                        detailSections(group)
+                        detailSections(group).contentRows()
                     }
-                    CallErrorSection(viewModel: viewModel, offersDirectInvitationRecovery: true)
+                    CallErrorSection(viewModel: viewModel, offersDirectInvitationRecovery: true).contentRows()
                 }
                 // The hero sits right under the sheet's toolbar, as in the design sample.
                 .contentMargins(.top, AppSpacing.small, for: .scrollContent)

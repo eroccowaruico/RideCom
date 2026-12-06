@@ -56,7 +56,8 @@ struct AdvancedContactInvitationDetail: View {
     let viewModel: IntercomViewModel
     let record: ContactInvitationRecord
     var body: some View {
-        Form { AdvancedContactInvitationContent(viewModel: viewModel, record: record) }.formStyle(.grouped)
+        Form { AdvancedContactInvitationContent(viewModel: viewModel, record: record).contentRows() }
+            .formStyle(.grouped)
     }
 }
 

@@ -8,47 +8,50 @@ struct AdvancedUsersView: View {
 
     var body: some View {
         List {
-            CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab)
-            CallStorageSection(viewModel: viewModel)
-            Section {
-                if viewModel.directoryUsers.isEmpty {
-                    ContentUnavailableView("No Saved Users", systemImage: "person.2",
-                        description: Text("Invite someone, or accept an invitation to save each other."))
-                }
-                ForEach(viewModel.directoryUsers) { user in
-                    Button {
-                        if user.isRegistered {
-                            viewModel.open(.user(user.id)) { selectedTab = .call }
-                        } else {
-                            viewModel.showContactPerson(user.id)
-                        }
-                    } label: {
-                        AdvancedRecordRow(
-                            title: user.resolvedDisplayName,
-                            value: userValue(user),
-                            detail: user.isRegistered
-                                ? "Name shared by this person: \(user.displayName)"
-                                : "memberIDs [] · principal nil",
-                            state: viewModel.isInCall(with: .user(user.id))
-                                ? viewModel.callStatus(for: viewModel.activeGroupID).title : nil
-                        )
+            Group {
+                CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab)
+                CallStorageSection(viewModel: viewModel)
+                Section {
+                    if viewModel.directoryUsers.isEmpty {
+                        ContentUnavailableView("No Saved Users", systemImage: "person.2",
+                            description: Text("Invite someone, or accept an invitation to save each other."))
                     }
-                    .directoryRowButtonStyle()
-                    .accessibilityIdentifier("standardUser-\(user.id)")
-                    .destinationRowActions(.user(user.id), name: user.resolvedDisplayName, viewModel: viewModel,
-                                           settings: $settings, pending: $pendingDelete)
+                    ForEach(viewModel.directoryUsers) { user in
+                        Button {
+                            if user.isRegistered {
+                                viewModel.open(.user(user.id)) { selectedTab = .call }
+                            } else {
+                                viewModel.showContactPerson(user.id)
+                            }
+                        } label: {
+                            AdvancedRecordRow(
+                                title: user.resolvedDisplayName,
+                                value: userValue(user),
+                                detail: user.isRegistered
+                                    ? "Name shared by this person: \(user.displayName)"
+                                    : "memberIDs [] · principal nil",
+                                state: viewModel.isInCall(with: .user(user.id))
+                                    ? viewModel.callStatus(for: viewModel.activeGroupID).title : nil
+                            )
+                        }
+                        .directoryRowButtonStyle()
+                        .accessibilityIdentifier("standardUser-\(user.id)")
+                        .destinationRowActions(.user(user.id), name: user.resolvedDisplayName, viewModel: viewModel,
+                                               settings: $settings, pending: $pendingDelete)
+                    }
+                } header: {
+                    Text(verbatim: "Saved Users \(viewModel.directoryUsers.count)")
+                } footer: {
+                    Text("""
+                        Saved names may have no identity yet. Direct invitations register a person. \
+                        Removing a saved user also removes their direct group and ends a call with them. \
+                        Regular groups keep them.
+                        """)
                 }
-            } header: {
-                Text(verbatim: "Saved Users \(viewModel.directoryUsers.count)")
-            } footer: {
-                Text("""
-                    Saved names may have no identity yet. Direct invitations register a person. \
-                    Removing a saved user also removes their direct group and ends a call with them. \
-                    Regular groups keep them.
-                    """)
+                AdvancedInvitationsSection(viewModel: viewModel)
+                CallErrorSection(viewModel: viewModel)
             }
-            AdvancedInvitationsSection(viewModel: viewModel)
-            CallErrorSection(viewModel: viewModel)
+            .contentRows()
         }
         .readableScrollWidth()
         .navigationTitle("Users")
@@ -83,54 +86,58 @@ struct AdvancedGroupsView: View {
 
     var body: some View {
         List {
-            CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab)
-            CallStorageSection(viewModel: viewModel)
-            Section {
-                if viewModel.regularGroups.isEmpty {
-                    ContentUnavailableView(
-                        "No Groups Yet", systemImage: "person.3",
-                        description: Text("Create a group or open an invitation from a friend."))
-                }
-                ForEach(viewModel.regularGroups) { group in
-                    Button {
-                        viewModel.open(.group(group.id)) { selectedTab = .call }
-                    } label: {
-                        AdvancedRecordRow(title: group.name, value: groupValue(group), detail: group.id.shortRecordID,
-                                          monospacedDetail: true,
-                                          state: viewModel.isInCall(with: .group(group.id)) ? "active" : nil)
-                    }
-                    .directoryRowButtonStyle()
-                    .accessibilityIdentifier("standardGroup-\(group.id)")
-                    .destinationRowActions(.group(group.id), name: group.name, viewModel: viewModel,
-                                           settings: $settings, pending: $pendingDelete)
-                }
-            } header: {
-                Text(verbatim: "Saved Groups \(viewModel.regularGroups.count)")
-            }
-            let directGroups = viewModel.groups.filter { $0.kind == .direct }
-            if !directGroups.isEmpty {
-                // The internal groups behind one-to-one calls; members are fixed, so no row actions.
+            Group {
+                CurrentCallSection(viewModel: viewModel, selectedTab: $selectedTab)
+                CallStorageSection(viewModel: viewModel)
                 Section {
-                    ForEach(directGroups) { group in
-                        let row = AdvancedRecordRow(title: viewModel.callTitle(for: group),
-                                                    value: "Direct · \(group.members.count.memberCountText)",
-                                                    detail: group.id.shortRecordID, monospacedDetail: true,
-                                                    state: viewModel.isInCall(with: .group(group.id)) ? "active" : nil)
-                        if let userID = viewModel.savedUserID(forDirectCall: group) {
-                            Button {
-                                viewModel.open(.user(userID)) { selectedTab = .call }
-                            } label: { row }
-                            .directoryRowButtonStyle()
-                            .accessibilityIdentifier("advancedDirectGroup-\(group.id)")
-                        } else {
-                            row.accessibilityIdentifier("advancedDirectGroup-\(group.id)")
+                    if viewModel.regularGroups.isEmpty {
+                        ContentUnavailableView(
+                            "No Groups Yet", systemImage: "person.3",
+                            description: Text("Create a group or open an invitation from a friend."))
+                    }
+                    ForEach(viewModel.regularGroups) { group in
+                        Button {
+                            viewModel.open(.group(group.id)) { selectedTab = .call }
+                        } label: {
+                            AdvancedRecordRow(title: group.name, value: groupValue(group),
+                                              detail: group.id.shortRecordID, monospacedDetail: true,
+                                              state: viewModel.isInCall(with: .group(group.id)) ? "active" : nil)
                         }
+                        .directoryRowButtonStyle()
+                        .accessibilityIdentifier("standardGroup-\(group.id)")
+                        .destinationRowActions(.group(group.id), name: group.name, viewModel: viewModel,
+                                               settings: $settings, pending: $pendingDelete)
                     }
                 } header: {
-                    Text(verbatim: "Direct Groups \(directGroups.count)")
+                    Text(verbatim: "Saved Groups \(viewModel.regularGroups.count)")
                 }
+                let directGroups = viewModel.groups.filter { $0.kind == .direct }
+                if !directGroups.isEmpty {
+                    // The internal groups behind one-to-one calls; members are fixed, so no row actions.
+                    Section {
+                        ForEach(directGroups) { group in
+                            let state = viewModel.isInCall(with: .group(group.id)) ? "active" : nil
+                            let row = AdvancedRecordRow(title: viewModel.callTitle(for: group),
+                                                        value: "Direct · \(group.members.count.memberCountText)",
+                                                        detail: group.id.shortRecordID, monospacedDetail: true,
+                                                        state: state)
+                            if let userID = viewModel.savedUserID(forDirectCall: group) {
+                                Button {
+                                    viewModel.open(.user(userID)) { selectedTab = .call }
+                                } label: { row }
+                                .directoryRowButtonStyle()
+                                .accessibilityIdentifier("advancedDirectGroup-\(group.id)")
+                            } else {
+                                row.accessibilityIdentifier("advancedDirectGroup-\(group.id)")
+                            }
+                        }
+                    } header: {
+                        Text(verbatim: "Direct Groups \(directGroups.count)")
+                    }
+                }
+                CallErrorSection(viewModel: viewModel)
             }
-            CallErrorSection(viewModel: viewModel)
+            .contentRows()
         }
         .readableScrollWidth()
         .navigationTitle("Groups")

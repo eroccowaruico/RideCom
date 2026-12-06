@@ -24,45 +24,48 @@ struct StandardMemberSelection: View {
 
     var body: some View {
         Form {
-            if groupID == nil {
-                Section("Group name") {
-                    TextField(
-                        "Group name", text: $selection.typedName,
-                        prompt: selection.suggestedName.map { Text(verbatim: $0) }
-                    )
-                        .accessibilityIdentifier("savedUsersGroupNameField")
-                }
-            }
-            Section("Your Users") {
-                    NewGroupInvitees(selection: $selection)
-                    ForEach(selection.users) { user in
-                        let isSelected = selection.selected.contains(user.id)
-                        Button { selection.toggle(user.id) } label: {
-                            HStack(spacing: AppSpacing.medium) {
-                                DestinationAvatar(isGroup: false).accessibilityHidden(true)
-                                Text(verbatim: user.resolvedDisplayName).foregroundStyle(Color.primary).lineLimit(2)
-                                Spacer(minLength: AppSpacing.small)
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                                    .accessibilityHidden(true)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .accessibilityIdentifier("selectUser-\(user.id)")
+            Group {
+                if groupID == nil {
+                    Section("Group name") {
+                        TextField(
+                            "Group name", text: $selection.typedName,
+                            prompt: selection.suggestedName.map { Text(verbatim: $0) }
+                        )
+                            .accessibilityIdentifier("savedUsersGroupNameField")
                     }
+                }
+                Section("Your Users") {
+                        NewGroupInvitees(selection: $selection)
+                        ForEach(selection.users) { user in
+                            let isSelected = selection.selected.contains(user.id)
+                            Button { selection.toggle(user.id) } label: {
+                                HStack(spacing: AppSpacing.medium) {
+                                    DestinationAvatar(isGroup: false).accessibilityHidden(true)
+                                    Text(verbatim: user.resolvedDisplayName).foregroundStyle(Color.primary).lineLimit(2)
+                                    Spacer(minLength: AppSpacing.small)
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
+                                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                        .accessibilityHidden(true)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("selectUser-\(user.id)")
+                        }
 
-            }
-            if let message = selection.saveMessage {
-                Section {
-                    Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
-                        .accessibilityIdentifier("savedUsersErrorLabel")
-                    InvitationStorageRecoveryButton(viewModel: viewModel)
+                }
+                if let message = selection.saveMessage {
+                    Section {
+                        Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
+                            .accessibilityIdentifier("savedUsersErrorLabel")
+                        InvitationStorageRecoveryButton(viewModel: viewModel)
+                    }
                 }
             }
+            .contentRows()
         }
         .formStyle(.grouped)
         // The count and the one action stay below the list, reachable however long it is.

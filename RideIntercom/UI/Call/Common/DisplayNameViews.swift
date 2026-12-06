@@ -43,22 +43,27 @@ struct GroupMemberNameView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name on this device") {
-                    // Empty shows and saves the name this person shares.
-                    TextField("Name on this device", text: $name, prompt: Text(verbatim: currentMember.displayName))
-                        .accessibilityIdentifier("groupMemberNameField")
+                Group {
+                    Section("Name on this device") {
+                        // Empty shows and saves the name this person shares.
+                        TextField("Name on this device", text: $name, prompt: Text(verbatim: currentMember.displayName))
+                            .accessibilityIdentifier("groupMemberNameField")
+                    }
+                    LabeledContent("Name shared by this person", value: currentMember.displayName)
+                        .accessibilityIdentifier("groupMemberOriginalName")
+                    Button("Use Shared Name") {
+                        if viewModel.resetGroupMemberName(member.id, in: groupID) { dismiss() }
+                    }.accessibilityIdentifier("resetGroupMemberNameButton")
+                    Text("""
+                        This edit stays on this device. \
+                        People you have not invited directly remain in this group only.
+                        """)
+                        .font(.footnote)
+                    if let error = viewModel.groupErrorMessage {
+                        Text(LocalizedStringKey(error)).foregroundStyle(AppColorPalette.danger)
+                    }
                 }
-                LabeledContent("Name shared by this person", value: currentMember.displayName)
-                    .accessibilityIdentifier("groupMemberOriginalName")
-                Button("Use Shared Name") {
-                    if viewModel.resetGroupMemberName(member.id, in: groupID) { dismiss() }
-                }.accessibilityIdentifier("resetGroupMemberNameButton")
-                Text(
-                    "This edit stays on this device. People you have not invited directly remain in this group only."
-                ).font(.footnote)
-                if let error = viewModel.groupErrorMessage {
-                    Text(LocalizedStringKey(error)).foregroundStyle(AppColorPalette.danger)
-                }
+                .contentRows()
             }
             .screenBackground(AppColorPalette.listScreenBackground)
             .navigationTitle("Edit Name")
@@ -99,24 +104,27 @@ struct DisplayNameChoiceView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("e.g. Nao", text: $name)
-                        .focused($focused)
-                        #if os(iOS)
-                        .textContentType(.nickname)
-                        #endif
-                        .submitLabel(.done)
-                        .onSubmit(save)
-                        .accessibilityIdentifier("displayNameChoiceField")
-                } footer: {
-                    Text("People see this name. It does not have to be your real name.")
-                }
-                if let failure {
+                Group {
                     Section {
-                        Label(LocalizedStringKey(failure), systemImage: "exclamationmark.triangle.fill")
-                            .accessibilityIdentifier("displayNameChoiceError")
+                        TextField("e.g. Nao", text: $name)
+                            .focused($focused)
+                            #if os(iOS)
+                            .textContentType(.nickname)
+                            #endif
+                            .submitLabel(.done)
+                            .onSubmit(save)
+                            .accessibilityIdentifier("displayNameChoiceField")
+                    } footer: {
+                        Text("People see this name. It does not have to be your real name.")
+                    }
+                    if let failure {
+                        Section {
+                            Label(LocalizedStringKey(failure), systemImage: "exclamationmark.triangle.fill")
+                                .accessibilityIdentifier("displayNameChoiceError")
+                        }
                     }
                 }
+                .contentRows()
             }
             .safeAreaInset(edge: .bottom) {
                 Button(failure == nil ? "Get Started" : "Try Again", action: save)

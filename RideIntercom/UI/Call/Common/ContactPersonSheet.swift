@@ -24,7 +24,7 @@ struct ContactPersonSheet: View {
                 } else if !saved {
                     ContactPersonCreation(viewModel: viewModel, personID: personID) { saved = true }
                 } else {
-                    Form { Text("This person is no longer saved.") }.formStyle(.grouped)
+                    Form { Text("This person is no longer saved.").contentRows() }.formStyle(.grouped)
                 }
             }
             .screenBackground(AppColorPalette.listScreenBackground)
@@ -85,31 +85,34 @@ private struct ContactPersonCreation: View {
 
     var body: some View {
         Form {
-            Section {
-                TextField("Their Name", text: $name, prompt: Text(verbatim: candidate))
-                    .focused($nameFocused)
-                    .submitLabel(.done)
-                    .onSubmit { nameFocused = false }
-                    .accessibilityIdentifier("contactInvitationNameField")
-            } header: { Text("Their Name") } footer: {
-                Text(
-                    """
-                    This is your name for them. \
-                    It also appears in the invitation message you share. \
-                    If you leave it empty, it will be \(candidate).
-                    """
-                )
-            }
-            if let message = viewModel.contactInvitationMessage {
+            Group {
                 Section {
-                    Text(LocalizedStringKey(message)).accessibilityIdentifier("contactInvitationMessage")
-                    if viewModel.groupStorageIssue != nil {
-                        if let reason = viewModel.groupErrorMessage { Text(LocalizedStringKey(reason)) }
-                        Button("Reload Saved Groups") { viewModel.reloadSavedGroups() }
-                            .accessibilityIdentifier("reloadContactPersonStorageButton")
+                    TextField("Their Name", text: $name, prompt: Text(verbatim: candidate))
+                        .focused($nameFocused)
+                        .submitLabel(.done)
+                        .onSubmit { nameFocused = false }
+                        .accessibilityIdentifier("contactInvitationNameField")
+                } header: { Text("Their Name") } footer: {
+                    Text(
+                        """
+                        This is your name for them. \
+                        It also appears in the invitation message you share. \
+                        If you leave it empty, it will be \(candidate).
+                        """
+                    )
+                }
+                if let message = viewModel.contactInvitationMessage {
+                    Section {
+                        Text(LocalizedStringKey(message)).accessibilityIdentifier("contactInvitationMessage")
+                        if viewModel.groupStorageIssue != nil {
+                            if let reason = viewModel.groupErrorMessage { Text(LocalizedStringKey(reason)) }
+                            Button("Reload Saved Groups") { viewModel.reloadSavedGroups() }
+                                .accessibilityIdentifier("reloadContactPersonStorageButton")
+                        }
                     }
                 }
             }
+            .contentRows()
         }
         .formStyle(.grouped)
         .safeAreaBar(edge: .bottom) {

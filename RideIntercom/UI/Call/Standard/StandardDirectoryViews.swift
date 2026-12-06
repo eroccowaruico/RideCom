@@ -18,36 +18,39 @@ struct StandardUsersView: View {
 
     var body: some View {
         List {
-            RecentCallSection(viewModel: viewModel) { selectedTab = .call }
-            CallStorageSection(viewModel: viewModel)
-            StandardPendingInvitationsSection(viewModel: viewModel)
-            Section {
-                ForEach(users) { user in
-                    Button {
-                        if user.isRegistered {
-                            viewModel.open(.user(user.id)) { selectedTab = .call }
-                        } else {
-                            viewModel.showContactPerson(user.id)
+            Group {
+                RecentCallSection(viewModel: viewModel) { selectedTab = .call }
+                CallStorageSection(viewModel: viewModel)
+                StandardPendingInvitationsSection(viewModel: viewModel)
+                Section {
+                    ForEach(users) { user in
+                        Button {
+                            if user.isRegistered {
+                                viewModel.open(.user(user.id)) { selectedTab = .call }
+                            } else {
+                                viewModel.showContactPerson(user.id)
+                            }
+                        } label: {
+                            if user.isRegistered {
+                                DirectoryRowLabel(title: user.resolvedDisplayName, isGroup: false,
+                                    detail: user.needsNameConfirmation
+                                        ? String(localized: "Their name: \(user.displayName)") : nil,
+                                    status: viewModel.isInCall(with: .user(user.id))
+                                        ? viewModel.callStatus(for: viewModel.activeGroupID) : nil)
+                            } else {
+                                StandardInvitationRow(
+                                    name: user.resolvedDisplayName, state: "Not registered", isSending: false)
+                            }
                         }
-                    } label: {
-                        if user.isRegistered {
-                            DirectoryRowLabel(title: user.resolvedDisplayName, isGroup: false,
-                                detail: user.needsNameConfirmation
-                                    ? String(localized: "Their name: \(user.displayName)") : nil,
-                                status: viewModel.isInCall(with: .user(user.id))
-                                    ? viewModel.callStatus(for: viewModel.activeGroupID) : nil)
-                        } else {
-                            StandardInvitationRow(
-                                name: user.resolvedDisplayName, state: "Not registered", isSending: false)
-                        }
+                        .directoryRowButtonStyle()
+                        .accessibilityIdentifier("standardUser-\(user.id)")
+                        .destinationRowActions(.user(user.id), name: user.resolvedDisplayName, viewModel: viewModel,
+                                               settings: $settings, pending: $pendingDelete)
                     }
-                    .directoryRowButtonStyle()
-                    .accessibilityIdentifier("standardUser-\(user.id)")
-                    .destinationRowActions(.user(user.id), name: user.resolvedDisplayName, viewModel: viewModel,
-                                           settings: $settings, pending: $pendingDelete)
                 }
+                CallErrorSection(viewModel: viewModel)
             }
-            CallErrorSection(viewModel: viewModel)
+            .contentRows()
         }
         .screenBackground(AppColorPalette.listScreenBackground)
         .readableScrollWidth()
@@ -101,21 +104,24 @@ struct StandardGroupsView: View {
 
     var body: some View {
         List {
-            CallStorageSection(viewModel: viewModel)
-            Section {
-                ForEach(groups) { group in
-                    Button {
-                        viewModel.open(.group(group.id)) { selectedTab = .call }
-                    } label: {
-                        DirectoryGroupLabel(viewModel: viewModel, group: group)
+            Group {
+                CallStorageSection(viewModel: viewModel)
+                Section {
+                    ForEach(groups) { group in
+                        Button {
+                            viewModel.open(.group(group.id)) { selectedTab = .call }
+                        } label: {
+                            DirectoryGroupLabel(viewModel: viewModel, group: group)
+                        }
+                        .directoryRowButtonStyle()
+                        .accessibilityIdentifier("standardGroup-\(group.id)")
+                        .destinationRowActions(.group(group.id), name: group.name, viewModel: viewModel,
+                                               settings: $settings, pending: $pendingDelete)
                     }
-                    .directoryRowButtonStyle()
-                    .accessibilityIdentifier("standardGroup-\(group.id)")
-                    .destinationRowActions(.group(group.id), name: group.name, viewModel: viewModel,
-                                           settings: $settings, pending: $pendingDelete)
                 }
+                CallErrorSection(viewModel: viewModel)
             }
-            CallErrorSection(viewModel: viewModel)
+            .contentRows()
         }
         .screenBackground(AppColorPalette.listScreenBackground)
         .readableScrollWidth()

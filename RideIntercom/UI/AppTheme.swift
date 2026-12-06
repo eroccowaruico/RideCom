@@ -16,14 +16,15 @@ enum AppColorPalette {
     static let callScreenBackground = RideComColors.screenBackground(endingAt: 0.45)
     /// Lists, Settings and every Advanced screen: the change ends at 25%, so rows sit on one even color.
     static let listScreenBackground = RideComColors.screenBackground(endingAt: 0.25)
-    /// Layer 2: cards drawn by hand (Advanced, Diagnostics) match a List row, opaque.
+    /// Layer 2: List and Form rows (`contentRows()`) and cards drawn by hand (Advanced, Diagnostics), opaque.
+    /// Dark is a navy lighter than the whole backdrop, so rows stand out as white rows do in light.
     /// Layer 3: the nested surface inside a card, also opaque.
     #if os(macOS)
     static let cardSurface = Color(nsColor: .controlBackgroundColor)
     static let panelSurface = Color(nsColor: .windowBackgroundColor)
     #else
-    static let cardSurface = Color(uiColor: .secondarySystemGroupedBackground)
-    static let panelSurface = Color(uiColor: .tertiarySystemGroupedBackground)
+    static let cardSurface = Color("ContentSurface")
+    static let panelSurface = Color("PanelSurface")
     #endif
     static let cardBorder = Color.secondary.opacity(0.35)
 
@@ -184,5 +185,15 @@ extension View {
     /// The fixed backdrop behind a screen; a List or Form keeps its standard rows over it.
     func screenBackground(_ background: some ShapeStyle) -> some View {
         scrollContentBackground(.hidden).background(background)
+    }
+
+    /// Puts the List or Form rows inside on the content surface; height, separators and corners stay standard.
+    /// Without it a dark row is the system's #1C1C1E, as dark as the backdrop's navy. macOS keeps its rows.
+    func contentRows() -> some View {
+        #if os(macOS)
+        self
+        #else
+        listRowBackground(AppColorPalette.cardSurface)
+        #endif
     }
 }

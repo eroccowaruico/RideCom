@@ -337,7 +337,7 @@ AdvancedではGroups管理画面の参加者名から、StandardではGroup Sett
 
 StandardとAdvancedの接続・音声再開には標準`glassProminent`、補助操作には`glass`のButtonStyleを使う。Advancedの参加者操作と、Form内の設定コントロールを維持する。
 
-背景の上端はbackgroundTop（ライト`#CFE5F6`、ダーク`#0E2238`）。下へ向かってbackgroundBase（ライト`#EBF1F7`、ダーク`#03070D`）へ変化し、それ以降は一定の色とする。実装は`AppColorPalette`の`callScreenBackground`・`listScreenBackground`と`screenBackground(_:)`。List・Formは標準のセルのまま、背景を画面に固定する。
+背景の上端はbackgroundTop（ライト`#CFE5F6`、ダーク`#0E2238`）。下へ向かってbackgroundBase（ライト`#E2EBF5`、ダーク`#03070D`）へ変化し、それ以降は一定の色とする。実装は`AppColorPalette`の`callScreenBackground`・`listScreenBackground`と`screenBackground(_:)`で、背景を画面に固定する。
 
 | 表示先 | 背景の変化 |
 |---|---|
@@ -346,7 +346,7 @@ StandardとAdvancedの接続・音声再開には標準`glassProminent`、補助
 | 下から開くシート | 高さの25%で変化を終え、Formの標準の単色を使わない。メンバーを招待、新しいグループと招待の送信、グループの設定、相手の設定、メンバーの呼び名が対象。招待の受け取り、購入、アカウントの削除と削除中の表示も同じ扱いとする |
 | macOS | 標準のwindow背景を使い、グラデーションを使わない。[背景のグラデーション](../../../design/カラーテーマ.md#背景のグラデーション) |
 
-面は[面の重なり](../../../design/カラーテーマ.md#面の重なり)に従う。Advanced・Diagnosticsの独自カード（`appCallCardStyle`・`appDiagnosticsCardStyle`）には不透明の`cardSurface`を使う。色は`secondarySystemGroupedBackground`で、枠線は`cardBorder`。Diagnosticsの入れ子の面は不透明の`panelSurface`（`tertiarySystemGroupedBackground`）とする。どちらにもガラス・Material・薄めた色を使わない。ガラスはStandardの状態ヒーロー、ボタン、ナビゲーションだけ。通話のアクセサリの中のミュート（オフ）と切断は、OSのガラスの上に記号だけを置き、ミュート中だけDangerで塗った円に白い記号を重ねる。共通の青いtintで揃える。
+面は[面の重なり](../../../design/カラーテーマ.md#面の重なり)に従い、行と背景の差は[面と背景の差](../../../design/カラーテーマ.md#面と背景の差)の値を使う。iPhone・iPadでは、List・Formの行と、Advanced・Diagnosticsの独自カード（`appCallCardStyle`・`appDiagnosticsCardStyle`）に不透明の`cardSurface`を使う。色は名前付きColorの`ContentSurface`（ライト白、ダーク`#202936`）。行は`contentRows()`でこの色にし、高さ・区切り・角丸はOS標準のままにする。StandardのCallの状態ヒーローの行はガラス、その下の操作の行は透明のままにする。独自カードには枠線`cardBorder`を付ける。Diagnosticsの入れ子の面は不透明の`panelSurface`（`PanelSurface`。ライト`#F2F2F7`、ダーク`#2D3849`）とする。macOSの行とカードはOS標準の面を使う。どちらにもガラス・Material・薄めた色を使わない。ガラスはStandardの状態ヒーロー、ボタン、ナビゲーションだけ。通話のアクセサリの中のミュート（オフ）と切断は、OSのガラスの上に記号だけを置き、ミュート中だけDangerで塗った円に白い記号を重ねる。共通の青いtintで揃える。
 
 
 ## 新しい相手へのグループ招待

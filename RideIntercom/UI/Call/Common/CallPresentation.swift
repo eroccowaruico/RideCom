@@ -22,14 +22,17 @@ struct CallPanel: View {
             Group {
                 if let user = viewModel.accountCallWaitingForEnrollment {
                     List {
-                        Section {
-                            Text(verbatim: user.resolvedDisplayName)
-                                .font(.headline)
-                            ProgressView("Connecting")
-                            if let notice = viewModel.connectivityNotice { Text(verbatim: notice) }
+                        Group {
+                            Section {
+                                Text(verbatim: user.resolvedDisplayName)
+                                    .font(.headline)
+                                ProgressView("Connecting")
+                                if let notice = viewModel.connectivityNotice { Text(verbatim: notice) }
+                            }
+                            CallAppleEnrollmentButton(viewModel: viewModel, inList: true)
+                            CallErrorSection(viewModel: viewModel)
                         }
-                        CallAppleEnrollmentButton(viewModel: viewModel, inList: true)
-                        CallErrorSection(viewModel: viewModel)
+                        .contentRows()
                     }
                     .frame(maxWidth: AppSize.singleColumnMaxWidth)
                     .screenBackground(AppColorPalette.callScreenBackground)

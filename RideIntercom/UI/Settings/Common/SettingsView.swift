@@ -10,13 +10,16 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            if viewModel.interfaceMode == .standard {
-                StandardSettingsView(viewModel: viewModel, isEditingInternet: $isEditingInternet,
-                                     showsWatchSettings: showsWatchSettings)
-            } else {
-                AdvancedSettingsView(viewModel: viewModel, isEditingInternet: $isEditingInternet,
-                                     showsWatchSettings: showsWatchSettings, owner: owner)
+            Group {
+                if viewModel.interfaceMode == .standard {
+                    StandardSettingsView(viewModel: viewModel, isEditingInternet: $isEditingInternet,
+                                         showsWatchSettings: showsWatchSettings)
+                } else {
+                    AdvancedSettingsView(viewModel: viewModel, isEditingInternet: $isEditingInternet,
+                                         showsWatchSettings: showsWatchSettings, owner: owner)
+                }
             }
+            .contentRows()
         }
         .formStyle(.grouped)
         .screenBackground(AppColorPalette.listScreenBackground)
@@ -25,7 +28,10 @@ struct SettingsView: View {
         .sheet(isPresented: $isEditingInternet) {
             NavigationStack {
                 Form {
-                    InternetAppleSignInSection(viewModel: viewModel)
+                    Group {
+                        InternetAppleSignInSection(viewModel: viewModel)
+                    }
+                    .contentRows()
                 }
                 .formStyle(.grouped)
                 .screenBackground(AppColorPalette.listScreenBackground)

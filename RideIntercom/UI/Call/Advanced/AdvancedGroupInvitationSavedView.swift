@@ -9,36 +9,40 @@ struct AdvancedGroupInvitationSavedView: View {
     var body: some View {
         let people = viewModel.groupInvitationPeople(group.id, including: selectedUsers)
         Form {
-            Section {
-                LabeledContent {
-                    Text(verbatim: group.id.uuidString.lowercased()).font(.caption.monospaced()).textSelection(.enabled)
-                        .accessibilityIdentifier("savedInvitationGroupID")
-                } label: { Text(verbatim: "id") }
-                LabeledContent {
-                    Text(verbatim: group.name).accessibilityIdentifier("savedInvitationGroupName")
-                } label: { Text(verbatim: "name") }
-            } header: { Text(verbatim: "IntercomGroup") }
-            if !people.isEmpty {
+            Group {
                 Section {
-                    ForEach(people) { row in
-                        NavigationLink {
-                            AdvancedContactPersonDetail(
-                                viewModel: viewModel, person: row.person, presentationPersonID: row.id)
-                        } label: {
-                            AdvancedRecordRow(
-                                title: row.person.resolvedDisplayName,
-                                value: "isRegistered \(row.person.isRegistered)",
-                                detail: "id " + row.person.id.uuidString.lowercased(),
-                                monospacedDetail: true
-                            )
+                    LabeledContent {
+                        Text(verbatim: group.id.uuidString.lowercased()).font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("savedInvitationGroupID")
+                    } label: { Text(verbatim: "id") }
+                    LabeledContent {
+                        Text(verbatim: group.name).accessibilityIdentifier("savedInvitationGroupName")
+                    } label: { Text(verbatim: "name") }
+                } header: { Text(verbatim: "IntercomGroup") }
+                if !people.isEmpty {
+                    Section {
+                        ForEach(people) { row in
+                            NavigationLink {
+                                AdvancedContactPersonDetail(
+                                    viewModel: viewModel, person: row.person, presentationPersonID: row.id)
+                            } label: {
+                                AdvancedRecordRow(
+                                    title: row.person.resolvedDisplayName,
+                                    value: "isRegistered \(row.person.isRegistered)",
+                                    detail: "id " + row.person.id.uuidString.lowercased(),
+                                    monospacedDetail: true
+                                )
+                            }
+                            .accessibilityIdentifier("groupInvitePerson-\(row.id)")
                         }
-                        .accessibilityIdentifier("groupInvitePerson-\(row.id)")
-                    }
-                } header: { Text(verbatim: "SavedUser") }
+                    } header: { Text(verbatim: "SavedUser") }
+                }
+                if !selectedUsers.isEmpty {
+                    AdvancedRegisteredGroupInvitations(viewModel: viewModel, group: group, selectedUsers: selectedUsers)
+                }
             }
-            if !selectedUsers.isEmpty {
-                AdvancedRegisteredGroupInvitations(viewModel: viewModel, group: group, selectedUsers: selectedUsers)
-            }
+            .contentRows()
         }
         .screenBackground(AppColorPalette.listScreenBackground)
         .navigationTitle("Invitation")

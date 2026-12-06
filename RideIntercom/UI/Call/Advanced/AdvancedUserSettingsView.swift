@@ -23,50 +23,53 @@ struct AdvancedUserSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name on this device", text: $name, prompt: Text(verbatim: currentUser.displayName))
-                    .accessibilityIdentifier("savedUserNameField")
-                if currentUser.isRegistered {
-                    LabeledContent("Name shared by this person", value: currentUser.displayName)
-                        .accessibilityIdentifier("savedUserOriginalName")
-                    if !currentUser.needsNameConfirmation && currentUser.localName != nil {
-                        Button("Use Shared Name") {
-                            if viewModel.resetSavedUserName(user.id) { dismiss() }
+                Group {
+                    TextField("Name on this device", text: $name, prompt: Text(verbatim: currentUser.displayName))
+                        .accessibilityIdentifier("savedUserNameField")
+                    if currentUser.isRegistered {
+                        LabeledContent("Name shared by this person", value: currentUser.displayName)
+                            .accessibilityIdentifier("savedUserOriginalName")
+                        if !currentUser.needsNameConfirmation && currentUser.localName != nil {
+                            Button("Use Shared Name") {
+                                if viewModel.resetSavedUserName(user.id) { dismiss() }
+                            }
+                            .accessibilityIdentifier("resetUserNameButton")
+                            Text("""
+                                Your name for this person stays on this device. \
+                                Use Shared Name removes your edit and follows their name updates.
+                                """)
+                                .font(.footnote)
                         }
-                        .accessibilityIdentifier("resetUserNameButton")
-                        Text("""
-                            Your name for this person stays on this device. \
-                            Use Shared Name removes your edit and follows their name updates.
-                            """)
-                            .font(.footnote)
                     }
-                }
-                AdvancedContactNameConfirmation(viewModel: viewModel, person: currentUser,
-                    allowsConfirmation: !hasUncommittedNameEdit, onResolved: { useShared in
-                        name = useShared ? "" : (currentUser.localName ?? "")
-                        nameChoiceSaved = true
-                    })
-                ForEach(viewModel.contactPersonInvitations(user.id)) { record in
-                    AdvancedContactInvitationContent(viewModel: viewModel, record: record, personID: user.id)
-                }
-                if let call = viewModel.existingDirectCall(for: user.id), viewModel.canShareGroup(call.id) {
+                    AdvancedContactNameConfirmation(viewModel: viewModel, person: currentUser,
+                        allowsConfirmation: !hasUncommittedNameEdit, onResolved: { useShared in
+                            name = useShared ? "" : (currentUser.localName ?? "")
+                            nameChoiceSaved = true
+                        })
+                    ForEach(viewModel.contactPersonInvitations(user.id)) { record in
+                        AdvancedContactInvitationContent(viewModel: viewModel, record: record, personID: user.id)
+                    }
+                    if let call = viewModel.existingDirectCall(for: user.id), viewModel.canShareGroup(call.id) {
+                        Section {
+                            CallInvitationButton(
+                                viewModel: viewModel, group: call, accessibilityIdentifier: "userSettingsInviteButton")
+                        }
+                    }
                     Section {
-                        CallInvitationButton(
-                            viewModel: viewModel, group: call, accessibilityIdentifier: "userSettingsInviteButton")
-                    }
-                }
-                Section {
-                    Button("Delete User", systemImage: "trash", role: .destructive) {
-                        pendingDelete = .init(name: currentUser.resolvedDisplayName, destination: .user(user.id),
-                                              viewModel: viewModel) {
-                            if viewModel.removeSavedUser(user.id) { dismiss() }
+                        Button("Delete User", systemImage: "trash", role: .destructive) {
+                            pendingDelete = .init(name: currentUser.resolvedDisplayName, destination: .user(user.id),
+                                                  viewModel: viewModel) {
+                                if viewModel.removeSavedUser(user.id) { dismiss() }
+                            }
                         }
+                            .disabled(!viewModel.canEditSavedGroups)
+                            .accessibilityIdentifier("deleteUserButton")
                     }
-                        .disabled(!viewModel.canEditSavedGroups)
-                        .accessibilityIdentifier("deleteUserButton")
+                    if let message = viewModel.groupErrorMessage {
+                        Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
+                    }
                 }
-                if let message = viewModel.groupErrorMessage {
-                    Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
-                }
+                .contentRows()
             }
             .formStyle(.grouped)
             .screenBackground(AppColorPalette.listScreenBackground)

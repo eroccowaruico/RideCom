@@ -16,80 +16,85 @@ struct AdvancedGroupSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let group {
-                    Section("Name") {
-                        TextField("Group name", text: Binding(get: { name ?? group.name }, set: { name = $0 }))
-                            .accessibilityIdentifier("groupSettingsNameField")
-                    }
-                    Section {
-                        ForEach(Array(group.members.dropFirst())) { member in
-                            Group {
-                                if let invitation = viewModel.outgoingGroupInvitation(
-                                    forPendingMember: member.id, in: groupID),
-                                   viewModel.personForGroupInvitation(invitation) != nil {
-                                    Button {
-                                        if let person = viewModel.personForGroupInvitation(invitation) {
-                                            invitationPerson = person
+                Group {
+                    if let group {
+                        Section("Name") {
+                            TextField("Group name", text: Binding(get: { name ?? group.name }, set: { name = $0 }))
+                                .accessibilityIdentifier("groupSettingsNameField")
+                        }
+                        Section {
+                            ForEach(Array(group.members.dropFirst())) { member in
+                                Group {
+                                    if let invitation = viewModel.outgoingGroupInvitation(
+                                        forPendingMember: member.id, in: groupID),
+                                       viewModel.personForGroupInvitation(invitation) != nil {
+                                        Button {
+                                            if let person = viewModel.personForGroupInvitation(invitation) {
+                                                invitationPerson = person
+                                            }
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: AppSpacing.extraExtraSmall) {
+                                                Text(verbatim: member.resolvedDisplayName)
+                                                let sent = invitation.sent.map(String.init) ?? "nil"
+                                                let direction = invitation.direction.rawValue
+                                                let state = invitation.state.rawValue
+                                                Text(verbatim: "\(direction) · \(state) · sent \(sent)")
+                                                    .font(.subheadline.monospaced()).foregroundStyle(.secondary)
+                                                let expiry = Date(timeIntervalSince1970: invitation.expiresAt)
+                                                Text(verbatim: "expiresAt \(expiry.formatted(.iso8601))")
+                                                    .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                            }
+                                            .accessibilityElement(children: .combine)
                                         }
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: AppSpacing.extraExtraSmall) {
-                                            Text(verbatim: member.resolvedDisplayName)
-                                            let sent = invitation.sent.map(String.init) ?? "nil"
-                                            let direction = invitation.direction.rawValue
-                                            let state = invitation.state.rawValue
-                                            Text(verbatim: "\(direction) · \(state) · sent \(sent)")
-                                                .font(.subheadline.monospaced()).foregroundStyle(.secondary)
-                                            let expiry = Date(timeIntervalSince1970: invitation.expiresAt)
-                                            Text(verbatim: "expiresAt \(expiry.formatted(.iso8601))")
-                                                .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("groupSettingsMember-\(member.id)")
+                                    } else {
+                                        Label {
+                                            Text(member.resolvedDisplayName)
+                                        } icon: {
+                                            DestinationAvatar(isGroup: false, diameter: 28)
                                         }
-                                        .accessibilityElement(children: .combine)
+                                        .accessibilityIdentifier("groupSettingsMember-\(member.id)")
                                     }
-                                    .accessibilityIdentifier("groupSettingsMember-\(member.id)")
-                                } else {
-                                    Label {
-                                        Text(member.resolvedDisplayName)
-                                    } icon: {
-                                        DestinationAvatar(isGroup: false, diameter: 28)
+                                }
+                                .groupMemberRowActions(member, groupID: groupID, viewModel: viewModel,
+                                                       pending: $pendingRemoval) {
+                                    Button { editingMember = member } label: {
+                                        Label("Edit Name", systemImage: "pencil")
                                     }
-                                    .accessibilityIdentifier("groupSettingsMember-\(member.id)")
                                 }
                             }
-                            .groupMemberRowActions(member, groupID: groupID, viewModel: viewModel,
-                                                   pending: $pendingRemoval) {
-                                Button { editingMember = member } label: { Label("Edit Name", systemImage: "pencil") }
+                            if viewModel.canManageRegularGroups {
+                                Button("Add Members", systemImage: "person.badge.plus") { addingUsers = true }
+                                    .disabled(group.members.count >= IntercomGroup.maximumMemberCount)
+                                    .accessibilityIdentifier("groupSettingsAddMembersButton")
+                            }
+                        } header: {
+                            Text("Members")
+                        } footer: {
+                            // iPhone and iPad swipe the row (no long-press menu);
+                            // a mouse cannot swipe, so a Mac right-clicks.
+                            #if os(macOS)
+                            Text("Control-click a member for available actions.")
+                            #endif
+                        }
+                        if viewModel.canShareGroup(groupID) {
+                            Section {
+                                CallInvitationButton(
+                                    viewModel: viewModel, group: group,
+                                    accessibilityIdentifier: "groupSettingsInviteButton")
                             }
                         }
-                        if viewModel.canManageRegularGroups {
-                            Button("Add Members", systemImage: "person.badge.plus") { addingUsers = true }
-                                .disabled(group.members.count >= IntercomGroup.maximumMemberCount)
-                                .accessibilityIdentifier("groupSettingsAddMembersButton")
+                        AdvancedGroupDeliveryRecords(records: viewModel.groupInvitationDeliveries(in: groupID))
+                        GroupRemovalSection(viewModel: viewModel, group: group, onRemoved: { dismiss() })
+                        if let message = viewModel.groupErrorMessage {
+                            Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
+                                .accessibilityIdentifier("groupSettingsError")
                         }
-                    } header: {
-                        Text("Members")
-                    } footer: {
-                        // iPhone and iPad swipe the row (no long-press menu);
-                        // a mouse cannot swipe, so a Mac right-clicks.
-                        #if os(macOS)
-                        Text("Control-click a member for available actions.")
-                        #endif
+                    } else {
+                        ContentUnavailableView("This group is no longer available.", systemImage: "person.3")
                     }
-                    if viewModel.canShareGroup(groupID) {
-                        Section {
-                            CallInvitationButton(
-                                viewModel: viewModel, group: group,
-                                accessibilityIdentifier: "groupSettingsInviteButton")
-                        }
-                    }
-                    AdvancedGroupDeliveryRecords(records: viewModel.groupInvitationDeliveries(in: groupID))
-                    GroupRemovalSection(viewModel: viewModel, group: group, onRemoved: { dismiss() })
-                    if let message = viewModel.groupErrorMessage {
-                        Text(LocalizedStringKey(message)).foregroundStyle(AppColorPalette.danger)
-                            .accessibilityIdentifier("groupSettingsError")
-                    }
-                } else {
-                    ContentUnavailableView("This group is no longer available.", systemImage: "person.3")
                 }
+                .contentRows()
             }
             .formStyle(.grouped)
             .screenBackground(AppColorPalette.listScreenBackground)

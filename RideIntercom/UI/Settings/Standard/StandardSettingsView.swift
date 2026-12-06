@@ -17,7 +17,7 @@ struct StandardSettingsView: View {
         CallStatusDisplaySection(viewModel: viewModel).groupedSettingsSpacing()
         Section {
             NavigationLink {
-                Form { CommunicationPanel(viewModel: viewModel) }
+                Form { CommunicationPanel(viewModel: viewModel).contentRows() }
                     .formStyle(.grouped)
                     .screenBackground(AppColorPalette.listScreenBackground)
                     .navigationTitle("Communication")
@@ -39,39 +39,42 @@ struct StandardSettingsView: View {
         Section {
             NavigationLink("Advanced Settings for Developers") {
                 Form {
-                    Section {
-                        Label {
-                            VStack(alignment: .leading, spacing: AppSpacing.small) {
-                                Text("Do not normally change these settings")
-                                    .font(.headline)
-                                    .accessibilityIdentifier("advancedSettingsWarningTitle")
-                                Text(
-                                    """
-                                    Changing these settings can affect audio and connections. Combinations other \
-                                    than the defaults have not been tested.
-                                    """
-                                )
-                                    .accessibilityIdentifier("advancedSettingsWarning")
-                            }
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(AppColorPalette.warning)
-                        }
-                    }
-                    StandardInterfaceModeSection(viewModel: viewModel)
-                    #if os(iOS) && (DEBUG || RIDEINTERCOM_VALIDATION)
-                    if showsWatchSettings {
+                    Group {
                         Section {
-                            WatchDisconnectTimerPicker(selection: Binding(
-                                get: { viewModel.watchCallDisconnectInterval },
-                                set: { viewModel.setCallDisconnectInterval($0, usingWatch: true) }
-                            ))
-                        } header: {
-                            Text(verbatim: "Apple Watch")
+                            Label {
+                                VStack(alignment: .leading, spacing: AppSpacing.small) {
+                                    Text("Do not normally change these settings")
+                                        .font(.headline)
+                                        .accessibilityIdentifier("advancedSettingsWarningTitle")
+                                    Text(
+                                        """
+                                        Changing these settings can affect audio and connections. Combinations other \
+                                        than the defaults have not been tested.
+                                        """
+                                    )
+                                        .accessibilityIdentifier("advancedSettingsWarning")
+                                }
+                            } icon: {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(AppColorPalette.warning)
+                            }
                         }
+                        StandardInterfaceModeSection(viewModel: viewModel)
+                        #if os(iOS) && (DEBUG || RIDEINTERCOM_VALIDATION)
+                        if showsWatchSettings {
+                            Section {
+                                WatchDisconnectTimerPicker(selection: Binding(
+                                    get: { viewModel.watchCallDisconnectInterval },
+                                    set: { viewModel.setCallDisconnectInterval($0, usingWatch: true) }
+                                ))
+                            } header: {
+                                Text(verbatim: "Apple Watch")
+                            }
+                        }
+                        #endif
+                        StandardInternetConnectionSection(viewModel: viewModel, isEditing: $isEditingInternet)
                     }
-                    #endif
-                    StandardInternetConnectionSection(viewModel: viewModel, isEditing: $isEditingInternet)
+                    .contentRows()
                 }
                 .formStyle(.grouped)
                 .screenBackground(AppColorPalette.listScreenBackground)

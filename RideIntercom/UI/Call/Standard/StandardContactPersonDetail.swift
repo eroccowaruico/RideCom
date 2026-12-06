@@ -10,53 +10,56 @@ struct StandardContactPersonDetail: View {
 
     var body: some View {
         Form {
-            Section {
-                VStack(spacing: AppSpacing.small) {
-                    if currentPerson.isRegistered {
-                        DestinationAvatar(isGroup: false, diameter: 56)
-                    } else {
-                        PendingAvatar(diameter: 56)
-                    }
-                    Text(verbatim: currentPerson.resolvedDisplayName).font(.title2.bold())
-                        .accessibilityIdentifier("contactPersonSavedName")
-                    Text(currentPerson.isRegistered ? "Registered" : "Not registered").font(.headline)
-                        .accessibilityIdentifier("contactPersonRegistrationState")
-                    if !currentPerson.isRegistered {
-                        if let invitation = viewModel.contactPersonInvitationForSharing(presentationPersonID) {
-                            Text(LocalizedStringKey(viewModel.contactInvitationStateWord(for: invitation)))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .accessibilityIdentifier("contactPersonOutgoingInvitationState")
-                        }
-                        Text("You can call each other after they register.")
-                    }
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, AppSpacing.small)
-            }
-            StandardContactNameConfirmation(viewModel: viewModel, person: currentPerson)
-            if currentPerson.isRegistered {
-                Section("Their Own Name") { Text(verbatim: currentPerson.displayName).foregroundStyle(.secondary) }
-            }
-            if let invitation = viewModel.contactPersonInvitations(presentationPersonID).first(where: {
-                $0.invitedGroupID != nil && $0.state != .cancelled
-            }),
-               let group = viewModel.groups.first(where: { $0.id == invitation.invitedGroupID }) {
+            Group {
                 Section {
-                    if invitation.direction == .incoming {
-                        Text("Group saved: \(group.name)")
-                    } else {
-                        Text("Group invitation: \(group.name)")
+                    VStack(spacing: AppSpacing.small) {
+                        if currentPerson.isRegistered {
+                            DestinationAvatar(isGroup: false, diameter: 56)
+                        } else {
+                            PendingAvatar(diameter: 56)
+                        }
+                        Text(verbatim: currentPerson.resolvedDisplayName).font(.title2.bold())
+                            .accessibilityIdentifier("contactPersonSavedName")
+                        Text(currentPerson.isRegistered ? "Registered" : "Not registered").font(.headline)
+                            .accessibilityIdentifier("contactPersonRegistrationState")
+                        if !currentPerson.isRegistered {
+                            if let invitation = viewModel.contactPersonInvitationForSharing(presentationPersonID) {
+                                Text(LocalizedStringKey(viewModel.contactInvitationStateWord(for: invitation)))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("contactPersonOutgoingInvitationState")
+                            }
+                            Text("You can call each other after they register.")
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, AppSpacing.small)
+                }
+                StandardContactNameConfirmation(viewModel: viewModel, person: currentPerson)
+                if currentPerson.isRegistered {
+                    Section("Their Own Name") { Text(verbatim: currentPerson.displayName).foregroundStyle(.secondary) }
+                }
+                if let invitation = viewModel.contactPersonInvitations(presentationPersonID).first(where: {
+                    $0.invitedGroupID != nil && $0.state != .cancelled
+                }),
+                   let group = viewModel.groups.first(where: { $0.id == invitation.invitedGroupID }) {
+                    Section {
+                        if invitation.direction == .incoming {
+                            Text("Group saved: \(group.name)")
+                        } else {
+                            Text("Group invitation: \(group.name)")
+                        }
                     }
                 }
+                StandardContactReplyStatus(viewModel: viewModel, personID: presentationPersonID)
+                Section {
+                    Button("Edit Name") { editsName = true }.accessibilityIdentifier("editContactPersonNameButton")
+                }
+                if let message = viewModel.contactInvitationMessage {
+                    Section { Text(LocalizedStringKey(message)).accessibilityIdentifier("contactInvitationMessage") }
+                }
             }
-            StandardContactReplyStatus(viewModel: viewModel, personID: presentationPersonID)
-            Section {
-                Button("Edit Name") { editsName = true }.accessibilityIdentifier("editContactPersonNameButton")
-            }
-            if let message = viewModel.contactInvitationMessage {
-                Section { Text(LocalizedStringKey(message)).accessibilityIdentifier("contactInvitationMessage") }
-            }
+            .contentRows()
         }
         .formStyle(.grouped)
         .safeAreaBar(edge: .bottom) {

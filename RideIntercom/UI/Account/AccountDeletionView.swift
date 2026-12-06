@@ -12,67 +12,70 @@ struct AccountDeletionView: View {
 
     var body: some View {
         Form {
-            Section {
-                Text("Delete your account?").font(.title2).accessibilityAddTraits(.isHeader)
-                Text(
-                    """
-                    This ends your call and permanently removes your saved users, groups, settings \
-                    and keys from this device. This cannot be undone.
-                    """
-                )
-                Text(
-                    """
-                    If a saved Internet account is found, all device registrations at that service \
-                    are deleted. Copies on other devices and information shared with friends \
-                    remain. Deletion does not cancel purchases or subscriptions.
-                    """
-                )
-            }
-            if loaded {
-                if access != nil {
-                    Section("Verify with Apple to delete") {
-                        Text("Continue with the same Apple Account to also remove its authorization for RideCom.")
-                        if let authorization { DeletionAppleVerification(authorization: authorization) }
-                    }
-                } else {
-                    Section {
-                        Text(
-                            """
-                            Internet calling is not connected on this device. Only this device's \
-                            data will be deleted. Any Internet registration on another device is \
-                            unaffected.
-                            """
-                        )
-                    }
-                }
-                if access?.requiresAppleVerification == true {
+            Group {
+                Section {
+                    Text("Delete your account?").font(.title2).accessibilityAddTraits(.isHeader)
                     Text(
                         """
-                        Internet access has been signed out. Verify with Apple to delete the saved \
-                        account; signing out did not delete it.
+                        This ends your call and permanently removes your saved users, groups, settings \
+                        and keys from this device. This cannot be undone.
                         """
                     )
-                } else {
-                    Section {
-                        Button(
-                            LocalizedStringKey(
-                                access == nil ? "Delete Data on This Device" : "Delete Without Apple Verification"),
-                            role: .destructive
-                        ) {
-                            confirmsManualDeletion = true
+                    Text(
+                        """
+                        If a saved Internet account is found, all device registrations at that service \
+                        are deleted. Copies on other devices and information shared with friends \
+                        remain. Deletion does not cancel purchases or subscriptions.
+                        """
+                    )
+                }
+                if loaded {
+                    if access != nil {
+                        Section("Verify with Apple to delete") {
+                            Text("Continue with the same Apple Account to also remove its authorization for RideCom.")
+                            if let authorization { DeletionAppleVerification(authorization: authorization) }
                         }
-                        .disabled(authorization?.isBusy == true)
-                        .accessibilityIdentifier("deleteWithoutAppleButton")
+                    } else {
+                        Section {
+                            Text(
+                                """
+                                Internet calling is not connected on this device. Only this device's \
+                                data will be deleted. Any Internet registration on another device is \
+                                unaffected.
+                                """
+                            )
+                        }
+                    }
+                    if access?.requiresAppleVerification == true {
                         Text(
                             """
-                            Without verification, remove RideCom from Sign in with Apple in your \
-                            Apple Account settings yourself.
+                            Internet access has been signed out. Verify with Apple to delete the saved \
+                            account; signing out did not delete it.
                             """
-                        ).font(.footnote)
+                        )
+                    } else {
+                        Section {
+                            Button(
+                                LocalizedStringKey(
+                                    access == nil ? "Delete Data on This Device" : "Delete Without Apple Verification"),
+                                role: .destructive
+                            ) {
+                                confirmsManualDeletion = true
+                            }
+                            .disabled(authorization?.isBusy == true)
+                            .accessibilityIdentifier("deleteWithoutAppleButton")
+                            Text(
+                                """
+                                Without verification, remove RideCom from Sign in with Apple in your \
+                                Apple Account settings yourself.
+                                """
+                            ).font(.footnote)
+                        }
                     }
                 }
+                if let message { Section { Text(LocalizedStringKey(message)); Button("Try Again", action: load) } }
             }
-            if let message { Section { Text(LocalizedStringKey(message)); Button("Try Again", action: load) } }
+            .contentRows()
         }
         .screenBackground(AppColorPalette.listScreenBackground)
         .navigationTitle("Delete Account")

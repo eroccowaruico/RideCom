@@ -17,7 +17,7 @@ struct ContactInvitationSheet: View {
                         StandardContactInvitationDetail(viewModel: viewModel, record: record)
                     }
                 } else {
-                    Form { Text("This invitation is no longer available.") }.formStyle(.grouped)
+                    Form { Text("This invitation is no longer available.").contentRows() }.formStyle(.grouped)
                 }
             }
             .screenBackground(AppColorPalette.listScreenBackground)
@@ -101,22 +101,27 @@ struct ContactInvitationAcceptanceView: View {
                     }
                 } else {
                     Form {
-                        Section {
-                            Text(preview.inviterName).font(.title2)
-                            Text(
-                                """
-                                Registering saves this person to Users. \
-                                Declining closes this invitation \
-                                without saving or notifying them. Your current call stays connected.
-                                """
-                            )
-                            if let groupName = preview.invitedGroupName {
-                                Text("Registering also adds \(groupName) to Groups.").accessibilityIdentifier(
-                                    "invitedGroupPreview")
+                        Group {
+                            Section {
+                                Text(preview.inviterName).font(.title2)
+                                Text(
+                                    """
+                                    Registering saves this person to Users. \
+                                    Declining closes this invitation \
+                                    without saving or notifying them. Your current call stays connected.
+                                    """
+                                )
+                                if let groupName = preview.invitedGroupName {
+                                    Text("Registering also adds \(groupName) to Groups.").accessibilityIdentifier(
+                                        "invitedGroupPreview")
+                                }
+                                if let message = viewModel.contactInvitationMessage {
+                                    Text(LocalizedStringKey(message))
+                                }
+                                InvitationStorageRecoveryButton(viewModel: viewModel)
                             }
-                            if let message = viewModel.contactInvitationMessage { Text(LocalizedStringKey(message)) }
-                            InvitationStorageRecoveryButton(viewModel: viewModel)
                         }
+                        .contentRows()
                     }
                     .formStyle(.grouped)
                     .accessibilityIdentifier("contactInvitationPreview")

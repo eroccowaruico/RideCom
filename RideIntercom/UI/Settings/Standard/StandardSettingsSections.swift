@@ -173,13 +173,16 @@ private struct StandardDisplayNameEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") {
-                    TextField("Name", text: $name, prompt: Text("e.g. Nao"))
-                        #if os(iOS)
-                        .textContentType(.nickname)
-                        #endif
-                        .accessibilityIdentifier("localDisplayNameField")
+                Group {
+                    Section("Name") {
+                        TextField("Name", text: $name, prompt: Text("e.g. Nao"))
+                            #if os(iOS)
+                            .textContentType(.nickname)
+                            #endif
+                            .accessibilityIdentifier("localDisplayNameField")
+                    }
                 }
+                .contentRows()
             }
             .formStyle(.grouped)
             .screenBackground(AppColorPalette.listScreenBackground)

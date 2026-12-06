@@ -10,24 +10,28 @@ struct AdvancedContactPersonDetail: View {
 
     var body: some View {
         Form {
-            Section {
-                field("id", currentPerson.id.uuidString.lowercased())
-                field("displayName", currentPerson.displayName)
-                LabeledContent("localName") {
-                    Text(verbatim: currentPerson.localName ?? "nil").font(.caption.monospaced())
-                        .accessibilityIdentifier("contactPersonSavedName")
+            Group {
+                Section {
+                    field("id", currentPerson.id.uuidString.lowercased())
+                    field("displayName", currentPerson.displayName)
+                    LabeledContent("localName") {
+                        Text(verbatim: currentPerson.localName ?? "nil").font(.caption.monospaced())
+                            .accessibilityIdentifier("contactPersonSavedName")
+                    }
+                    field("memberIDs", currentPerson.memberIDs.joined(separator: ", "))
+                    field("principal", currentPerson.principal?.userID ?? "nil")
+                    Button("User Settings") { editsName = true }.accessibilityIdentifier("editContactPersonNameButton")
+                } header: { Text(verbatim: "SavedUser") }
+                AdvancedContactNameConfirmation(viewModel: viewModel, person: currentPerson)
+                ForEach(viewModel.contactPersonInvitations(presentationPersonID)) { record in
+                    AdvancedContactInvitationContent(viewModel: viewModel, record: record,
+                                                     personID: presentationPersonID)
                 }
-                field("memberIDs", currentPerson.memberIDs.joined(separator: ", "))
-                field("principal", currentPerson.principal?.userID ?? "nil")
-                Button("User Settings") { editsName = true }.accessibilityIdentifier("editContactPersonNameButton")
-            } header: { Text(verbatim: "SavedUser") }
-            AdvancedContactNameConfirmation(viewModel: viewModel, person: currentPerson)
-            ForEach(viewModel.contactPersonInvitations(presentationPersonID)) { record in
-                AdvancedContactInvitationContent(viewModel: viewModel, record: record, personID: presentationPersonID)
+                if let message = viewModel.contactInvitationMessage {
+                    Section { Text(LocalizedStringKey(message)).accessibilityIdentifier("contactInvitationMessage") }
+                }
             }
-            if let message = viewModel.contactInvitationMessage {
-                Section { Text(LocalizedStringKey(message)).accessibilityIdentifier("contactInvitationMessage") }
-            }
+            .contentRows()
         }
         .formStyle(.grouped)
         .safeAreaBar(edge: .bottom) {
