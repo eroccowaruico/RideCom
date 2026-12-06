@@ -350,6 +350,8 @@ extension ContactReplyTests {
     private func reopenLegacyRemoval(author: AppTestSupport.Harness, groupID: UUID) throws {
         var previous = author.groupStore.snapshot
         previous.version = 14
+        previous.contactInvitationSequence = 0
+        for index in previous.contactInvitations.indices { previous.contactInvitations[index].issueSequence = nil }
         for group in previous.groups.indices { previous.groups[group].contactRegistration = nil }
         let index = try #require(previous.groups.firstIndex { $0.id == groupID })
         previous.groups[index].removedMembers?[0].priorInvitationIDs = nil

@@ -250,8 +250,10 @@ extension AccountDirectCallTests {
         expectRemovedLinksRejected([unopened, reshared], on: reopened)
     }
 
-    @Test(arguments: [false, true])
-    func pendingPeopleInvitationCannotRestoreAContactDeletedAfterItWasShared(legacyInvitation: Bool) throws {
+    @Test(arguments: [false, true], [false, true])
+    func pendingPeopleInvitationCannotRestoreAContactDeletedAfterItWasShared(
+        legacyInvitation: Bool, attachesGroup: Bool
+    ) throws {
         let fixture = AccountCallFixture(); defer { fixture.disconnect() }
         let sender = try fixture.peer("alice-phone", account: "a")
         let former = try fixture.peer("bob-phone", account: "b").viewModel
@@ -261,9 +263,17 @@ extension AccountDirectCallTests {
         _ = try confirmPeopleRegistration(originalRegistration, from: model, to: former)
         let formerID = try #require(model.savedRemoteUsers.first?.id)
 
-        let pending = try #require(model.makeContactInviteURL())
+        let groupID = attachesGroup ? UUID() : nil
+        let pending: URL
+        if let groupID {
+            pending = try prepareGroupPeopleInvitation(from: model, groupID: groupID).url
+        } else {
+            pending = try #require(model.makeContactInviteURL())
+        }
         let token = try GroupInviteTokenCodec.decodeJoinURL(pending, contactBootstrap: true)
         let id = try #require(token.directInvitation?.context.id)
+        #expect(token.invitedGroup?.id == groupID)
+        #expect(model.contactInvitationRecord(id)?.issueSequence != nil)
         if legacyInvitation {
             var older = sender.groupStore.snapshot
             older.version = 32
@@ -291,9 +301,43 @@ extension AccountDirectCallTests {
         try reopened.receiveContactReplyURL(unrelatedReply)
         #expect(reopened.savedRemoteUsers.map(\.principal) == [unrelated.localAccountPrincipal])
 
-        let fresh = try beginPeopleRegistration(from: reopened, to: former)
+        try confirmFreshPeopleInvitation(from: reopened, to: former, groupID: groupID, preserving: unrelated)
+    }
+
+    private func confirmFreshPeopleInvitation(
+        from reopened: IntercomViewModel, to former: IntercomViewModel, groupID: UUID?,
+        preserving unrelated: IntercomViewModel
+    ) throws {
+        let fresh: UUID
+        if let groupID {
+            let share = try prepareGroupPeopleInvitation(from: reopened, groupID: groupID)
+            try former.acceptContactInviteURL(share.url)
+            fresh = share.id
+        } else {
+            fresh = try beginPeopleRegistration(from: reopened, to: former)
+        }
         _ = try confirmPeopleRegistration(fresh, from: reopened, to: former)
         #expect(reopened.savedRemoteUsers.contains { $0.principal == former.localAccountPrincipal })
+        if let groupID {
+            let group = try #require(reopened.regularGroups.first { $0.id == groupID })
+            let members = Set(group.members.map(\.id))
+            #expect(members.contains(former.localMemberIdentity.memberID))
+            #expect(members.contains(unrelated.localMemberIdentity.memberID))
+        }
+    }
+
+    private func prepareGroupPeopleInvitation(
+        from sender: IntercomViewModel, groupID: UUID
+    ) throws -> PreparedContactInvitationShare {
+        sender.contactSessionFactory = { RecordingCallSession() }
+        let draft = GroupInvitationDraft(name: "New rider", suggestedName: "Rider")
+        let creating = !sender.regularGroups.contains { $0.id == groupID }
+        let saved = sender.saveGroupInvitations(
+            groupID: groupID, creating: creating, name: "Riders", selected: [], newPeople: [draft])
+        try #require(saved == groupID)
+        if creating { sender.disconnect() }
+        let person = try #require(sender.groupInvitationPeople(groupID).first { $0.id == draft.id })
+        return try sender.prepareContactPersonShare(person.person.id, expectedAccountAccessID: sender.accountAccessID)
     }
 
     private func expectRemovedLinksRejected(_ links: [URL], on model: IntercomViewModel) {

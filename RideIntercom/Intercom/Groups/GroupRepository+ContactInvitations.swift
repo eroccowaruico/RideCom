@@ -39,8 +39,7 @@ extension GroupRepository {
         }
         let payload = ContactInvitationPayload(token: token)
         try amend(snapshot) { next in
-            guard next.contactInvitationSequence < UInt64.max else { throw GroupStorageError.invalidUpdate }
-            next.contactInvitationSequence += 1
+            let issueSequence = try next.reserveContactInvitationIssueSequences(1)
             ContactInvitationRecord.expire(&next.contactInvitations, now: now)
             // The old record, its name and the new credential change at the manifest's sole commit point.
             if let id { next.contactInvitations.removeAll { $0.id == id } }
@@ -50,7 +49,7 @@ extension GroupRepository {
                     nickname: previous?.nickname
                         ?? snapshot.users.first(where: { $0.id == personID })?.resolvedDisplayName, sent: false,
                     personID: personID, invitedGroupID: token.invitedGroup?.id,
-                    issueSequence: next.contactInvitationSequence))
+                    issueSequence: issueSequence))
             try Self.reserveContactInvitationSlot(for: token.invitedGroup, replacing: previous, in: &next)
         }
     }

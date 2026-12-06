@@ -194,12 +194,15 @@ extension GroupRepository {
         ) { next in
             Self.restoreExplicitlySelectedMembers(existingMembers.selectedUsers, in: group.id, snapshot: &next)
             try self.appendGroupDeliveries(existingMembers.deliveries, to: &next)
-            for (person, token) in invitees {
+            let firstSequence = try next.reserveContactInvitationIssueSequences(invitees.count)
+            for (offset, invitee) in invitees.enumerated() {
+                let (person, token) = invitee
                 guard let context = token.directInvitation?.context else { throw GroupStorageError.invalidUpdate }
                 next.users.append(person)
                 next.contactInvitations.append(.init(id: context.id, direction: .outgoing, expiresAt: context.expiresAt,
                     credentialReference: try self.prepareKey(ContactInvitationPayload(token: token).encodedSecret()),
-                    nickname: person.resolvedDisplayName, sent: false, personID: person.id, invitedGroupID: group.id))
+                    nickname: person.resolvedDisplayName, sent: false, personID: person.id, invitedGroupID: group.id,
+                    issueSequence: firstSequence + UInt64(offset)))
             }
         }
     }
@@ -274,5 +277,17 @@ extension GroupRepository {
         // A missing or unreadable local credential may be recoverable.
         guard let saved = try credential(for: target.id) else { throw GroupStorageError.identityConflict }
         return saved.secret == target.secret
+    }
+}
+
+extension GroupSnapshot {
+    /// Reserves numbers for invitations written in the same snapshot as the new sequence.
+    mutating func reserveContactInvitationIssueSequences(_ count: Int) throws -> UInt64 {
+        guard count > 0, UInt64(count) <= UInt64.max - contactInvitationSequence else {
+            throw GroupStorageError.invalidUpdate
+        }
+        let first = contactInvitationSequence + 1
+        contactInvitationSequence += UInt64(count)
+        return first
     }
 }
