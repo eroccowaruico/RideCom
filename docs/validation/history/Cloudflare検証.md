@@ -1324,3 +1324,11 @@ App・Widget・WebRTCのdSYMと対象バイナリのUUIDの一致、Watch非同�
 2026-12-06 09:14 JST。Cloudflare GraphQLの `callsStatusAdaptive` と `callsUsageAdaptiveGroups` で、本番SFU Appを指定した。12月5日09:14:17から12月6日09:14:17まで、イベントと通信量の行はともに0件だった。
 
 同日09:00から09:12の比較では、固定Previewに入室要求2件と通信量の行があった。本番には両方の行がなかった。照会結果は件数と通信量に絞った。集計は観測期間の活動を示す。無音のまま接続が残る可能性と、Worker内の回収待ちは別に確認する。Cloudflareの30秒の無通信タイムアウトは媒体トラックに適用される。[SFUのタイムアウト](https://developers.cloudflare.com/realtime/sfu/platform/limits/#inactivity-timeout)
+
+### 固定Previewの通常サインインを専用Simulatorで試す
+
+2026-12-06。共有main `d850b242` から固定Previewを作り直した。Workers Buildsの成功と配置 `01f30c5f` を照合した。Apple登録の有効化、端末署名鍵とSFU資格の登録を確認し、短期試験資格は設定されていなかった。
+
+資格を埋め込んでいない通常Debug Build 3636を専用iPhone Simulatorで起動した。「Appleでサインイン」を押すと、OSのApple Account設定が必要だと案内された。提供された試験アカウント1件を専用端末のApple公式画面で試した。メール欄の一致は確認できた。保護欄の入力一致とApple Account設定の完了は確認できなかった。
+
+再度アプリのサインインを開くと、OSは引き続きApple Account設定を求めた。パスワードの正誤は判定していない。Appleの本人確認が完了せず、アプリの自動端末登録と入室には進めなかった。通知を拒否し、この回の専用Simulatorは試験後に回収した。
