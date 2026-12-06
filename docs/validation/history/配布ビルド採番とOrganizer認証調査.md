@@ -1080,3 +1080,14 @@ Xcodeの共有 `RideIntercom` スキームとReleaseの署名設定でiOS、macO
 | macOS | 1.0.0／3755 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 16.50.xcarchive` | 未確認 |
 
 [再登録修正の作成・検証記録](個人の削除とダイレクトグループ.md#個人登録付きグループ招待の再登録修正から署名付きarchiveを作る)
+
+## 通常換算3,080コミットの区切りでiOSとMacの署名付きArchiveを作る
+
+2026-12-06。共有main `71aad8e1` の第一親3,668件、通常換算3,090件の時点で、定期Archiveの3,080回を確認した。同じ本人の複数端末参加と連続した再発信の検証後に、共有 `RideIntercom` スキームのReleaseでiOS、macOSの順にXcode標準保存先へ直接作成した。両方でApp・Widget・WebRTCの署名とdSYMのUUIDを照合した。macOS版はarm64。iOSのカメラ参照の検査は合格した。製品ソース、署名設定、共有スキームの入力は作成前後で一致した。
+
+| プラットフォーム | Version／Build | 署名 | Xcode標準保存先 | Organizer |
+|---|---|---|---|---|
+| iOS | 1.0.0／3808 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 21.20.xcarchive` | 未確認 |
+| macOS | 1.0.0／3809 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 21.20 2.xcarchive` | 未確認 |
+
+次回用Buildは3810。TestFlightへの送信は未実施。控えは `/private/tmp/ridecom-multi-device-archive.5fBI50ty/`。[連続再発信の検証記録](../../development/history/バックログの優先順位と進捗の記録.md#同じiphone-simulatorから3回接続して最後の回収を確かめる)
