@@ -9,13 +9,6 @@ extension IntercomViewModel {
         let schedulesReceiptRetry: Bool
     }
 
-    private struct ContactDeletionRelayPeer {
-        let principal: AccountPrincipal
-        let memberID: String
-        let key: String
-        let groupID: UUID
-    }
-
     var hasPendingContactDeletionRelay: Bool {
         guard let localAccountPrincipal else { return false }
         let now = callAccessNow().timeIntervalSince1970 * 1_000
@@ -27,13 +20,15 @@ extension IntercomViewModel {
     }
 
     var canReceiveRelayedContactDeletions: Bool {
-        guard let principal = localAccountPrincipal else { return false }
-        if savedRemoteUsers.contains(where: { contactDeletionRelayPeer($0, local: principal) != nil }) { return true }
-        let formerPairs = groupRepository.contactDeletionFormerPairs
-        guard !formerPairs.isEmpty,
+        guard let principal = localAccountPrincipal,
               let signer = try? internetSettingsStore.contactDeletionSigner(memberID: localMemberIdentity.memberID)
         else { return false }
-        return formerPairs.contains { formerContactDeletionRelayAddress($0, local: principal, signer: signer) != nil }
+        if savedRemoteUsers.contains(where: { contactDeletionRelayPeer($0, local: principal, signer: signer) != nil }) {
+            return true
+        }
+        return groupRepository.contactDeletionFormerPairs.contains {
+            formerContactDeletionRelayAddress($0, local: principal, signer: signer) != nil
+        }
     }
 
     var needsContactDeletionBackgroundRefresh: Bool {
@@ -239,14 +234,10 @@ extension IntercomViewModel {
         return address
     }
 
-    private func contactDeletionRelayPeer(_ user: SavedUser, local: AccountPrincipal) -> ContactDeletionRelayPeer? {
-        guard let peer = user.principal, peer.issuer == local.issuer, peer != local,
-              user.memberIDs.count == 1, let member = user.memberIDs.first, let key = user.deviceKeys?[member]
-        else { return nil }
-        let groupID = IntercomGroup.directCallID(memberIDs: [localMemberIdentity.memberID, member])
-        guard let group = groupRepository.storedGroup(groupID), group.kind == .direct, group.accountPair == nil
-        else { return nil }
-        return .init(principal: peer, memberID: member, key: key, groupID: groupID)
+    private func contactDeletionRelayPeer(_ user: SavedUser, local: AccountPrincipal, signer: DeviceIdentitySigner)
+        -> ContactDeletionCall? {
+        guard let peer = user.principal, peer.issuer == local.issuer, peer != local else { return nil }
+        return groupRepository.contactDeletionCall(for: user, signer: signer, owner: local)
     }
 
     func refreshContactDeletionBeforeRestore(
@@ -254,7 +245,7 @@ extension IntercomViewModel {
     ) async -> Bool {
         guard let local = signer.principal,
               let user = savedRemoteUsers.first(where: { $0.principal == principal }) else { return false }
-        guard let peer = contactDeletionRelayPeer(user, local: local) else { return true }
+        guard let peer = contactDeletionRelayPeer(user, local: local, signer: signer) else { return true }
         guard let client = groupDeliveryClient,
               let access = try? internetSettingsStore.notificationAccess(memberID: signer.memberID),
               access.principal == local else { return false }
@@ -266,18 +257,19 @@ extension IntercomViewModel {
     private func receiveRelayedDeletionsFromSavedContacts(_ session: ContactDeletionRelaySession) async -> Bool {
         for user in savedRemoteUsers {
             guard contactDeletionRelayIsCurrent(session) else { return false }
-            guard let peer = contactDeletionRelayPeer(user, local: session.access.principal) else { continue }
+            guard let peer = contactDeletionRelayPeer(user, local: session.access.principal, signer: session.signer)
+            else { continue }
             guard await receiveRelayedDeletion(from: peer, session: session) else { return false }
         }
         return true
     }
 
-    private func receiveRelayedDeletion(from peer: ContactDeletionRelayPeer, session: ContactDeletionRelaySession)
-        async -> Bool {
+    private func receiveRelayedDeletion(from peer: ContactDeletionCall,
+                                        session: ContactDeletionRelaySession) async -> Bool {
         guard contactDeletionRelayIsCurrent(session) else { return false }
         let secret: String?
         do {
-            secret = try groupRepository.credential(for: peer.groupID)?.secret
+            secret = try groupRepository.credential(for: peer.id).map { peer.deletionSecret(from: $0.secret) }
         } catch {
             reportGroupStorageError(error)
             return false
@@ -286,7 +278,7 @@ extension IntercomViewModel {
             owner: peer.principal, recipient: session.access.principal,
             pairSecret: secret, senderID: peer.memberID, recipientID: session.signer.memberID) else { return true }
         return await receiveRelayedContactDeletion(
-            address, member: peer.memberID, key: peer.key, session: session)
+            address, member: peer.memberID, key: peer.deviceKey, session: session)
     }
 
     private func receiveRelayedContactDeletion(

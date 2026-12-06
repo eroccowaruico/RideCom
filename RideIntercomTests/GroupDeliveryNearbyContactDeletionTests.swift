@@ -1,10 +1,54 @@
 import Foundation
+import CryptoKit
 import RTC
 import Synchronization
 import Testing
 @testable import RideIntercom
 
 extension GroupDeliveryFlowTests {
+    @Test(.timeLimit(.minutes(1)))
+    func nearbyAccountCallDeletionKeepsTheCurrentRegularGroup() async throws {
+        let author = GroupDeliveryTestIdentity("nearby-account-delete-author")
+        let other = GroupDeliveryTestIdentity("nearby-account-delete-peer")
+        defer { author.remove(); other.remove() }
+        let issuer = P256.Signing.PrivateKey()
+        try author.authorizeFixture(userID: String(repeating: "a", count: 64), issuer: issuer)
+        try other.authorizeFixture(userID: String(repeating: "b", count: 64), issuer: issuer)
+        let sender = try author.harness(knowing: [other], onDisk: true).viewModel
+        let recipient = try other.harness(knowing: [author], onDisk: true).viewModel
+        defer { sender.stopGroupDeliverySync(); recipient.stopGroupDeliverySync(); recipient.disconnect() }
+        for (model, id) in [(sender, other.personID), (recipient, author.personID)] {
+            model.groupDeliveryClient = nil
+            model.allowsNearbyGroupDelivery = false
+            try #require(model.selectUser(id, connectIfIdle: false))
+            try #require(model.groups.count == 1 && model.groups.first?.accountPair != nil)
+        }
+
+        let regular = try IntercomGroup(name: "Regular group", members: [
+            .init(id: other.memberID, displayName: "Rider"), .init(id: author.memberID, displayName: "Peer")])
+        try recipient.groupRepository.save(recipient.groups + [regular],
+            credential: .init(groupID: regular.id, secret: "regular-group-key"))
+        recipient.reloadSavedGroups()
+        recipient.selectGroup(regular, connectIfIdle: false)
+        recipient.connectLocal()
+        try #require(recipient.activeGroupID == regular.id)
+
+        try #require(sender.removeSavedUser(other.personID))
+        try #require(sender.groupRepository.contactDeletions.count == 1)
+        for model in [sender, recipient] {
+            model.allowsNearbyGroupDelivery = true
+            model.setGroupDeliveryForeground(true)
+        }
+        await AppTestSupport.waitUntil(timeout: .seconds(12)) {
+            sender.groupRepository.contactDeletions.isEmpty && recipient.savedRemoteUsers.isEmpty
+        }
+        #expect(sender.groupRepository.contactDeletions.isEmpty)
+        #expect(recipient.savedRemoteUsers.isEmpty)
+        #expect(recipient.groups.map(\.id) == [regular.id])
+        #expect(recipient.activeGroupID == regular.id)
+        #expect(try recipient.groupRepository.credential(for: regular.id)?.secret == "regular-group-key")
+    }
+
     enum NearbyContactDeletionOrder: CaseIterable { case ordinary, responseLost, bothRemoved }
 
     @Test(.timeLimit(.minutes(1)), arguments: NearbyContactDeletionOrder.allCases)

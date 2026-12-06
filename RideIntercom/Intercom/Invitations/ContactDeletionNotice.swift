@@ -1,6 +1,18 @@
 import CryptoKit
 import Foundation
 
+struct ContactDeletionCall {
+    let id: UUID
+    let memberID: String
+    let deviceKey: String
+    let principal: AccountPrincipal?
+    let isAccountCall: Bool
+
+    func deletionSecret(from callSecret: String) -> String {
+        isAccountCall ? ContactDeletionNotice.accountCallSecret(callSecret, callID: id) : callSecret
+    }
+}
+
 /// A deletion is valid for one device pair and the call credential they saved when registering.
 nonisolated struct ContactDeletionNotice: Codable, Equatable, Identifiable, Sendable {
     static let lifetime: TimeInterval = 28 * 86_400
@@ -86,6 +98,13 @@ nonisolated struct ContactDeletionNotice: Codable, Equatable, Identifiable, Send
     static func pairKey(_ secret: String) -> SymmetricKey {
         HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: Data(secret.utf8)),
                               salt: Data("rideintercom.contact-deletion.v1".utf8), outputByteCount: 32)
+    }
+
+    static func accountCallSecret(_ secret: String, callID: UUID) -> String {
+        let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: Data(secret.utf8)),
+            salt: Data("rideintercom.contact-deletion.account-call.v1".utf8),
+            info: Data(callID.uuidString.utf8), outputByteCount: 32)
+        return key.withUnsafeBytes { IdentityEncoding.encode(Data($0)) }
     }
 }
 

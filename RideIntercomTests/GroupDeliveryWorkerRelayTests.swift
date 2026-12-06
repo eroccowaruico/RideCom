@@ -4,6 +4,89 @@ import Testing
 @testable import RideIntercom
 
 extension GroupDeliveryWorkerTests {
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    func accountDirectCallDeletionReachesTheOtherAppWithoutADevicePairCall(bothRemoved: Bool) async throws {
+        try await withWorker {
+            let author = GroupDeliveryTestIdentity("account-delete-author")
+            let other = GroupDeliveryTestIdentity("account-delete-recipient")
+            defer { author.remove(); other.remove() }
+            try await register(author)
+            try await register(other)
+            let sender = try author.harness(knowing: [other], onDisk: true).viewModel
+            let recipient = try other.harness(knowing: [author], onDisk: true).viewModel
+            defer { sender.stopGroupDeliverySync(); recipient.stopGroupDeliverySync() }
+            for (model, peerID) in [(sender, other.personID), (recipient, author.personID)] {
+                model.groupDeliveryClient = nil
+                model.allowsNearbyGroupDelivery = false
+                try #require(model.selectUser(peerID, connectIfIdle: false))
+                try #require(model.groups.count == 1 && model.groups.first?.accountPair != nil)
+            }
+            let callID = try #require(sender.selectedGroup?.id)
+            let savedKey = try #require(try sender.groupRepository.credential(for: callID))
+            try #require(try recipient.groupRepository.credential(for: callID) == savedKey)
+
+            try #require(sender.removeSavedUser(other.personID))
+            #expect(sender.savedRemoteUsers.isEmpty)
+            #expect(try sender.groupRepository.credential(for: callID) == nil)
+            try #require(sender.groupRepository.contactDeletionPublications.count == 1)
+            let publication = try #require(sender.groupRepository.contactDeletionPublications.first)
+            if bothRemoved { try #require(recipient.removeSavedUser(author.personID)) }
+            let client = InternetAccountClient(session: workerSession())
+            sender.groupDeliveryClient = client
+            recipient.groupDeliveryClient = client
+            await sender.synchronizeGroupDeliveries()
+            await recipient.synchronizeGroupDeliveries()
+            await sender.synchronizeGroupDeliveries()
+            if bothRemoved { await recipient.synchronizeGroupDeliveries() }
+            #expect(recipient.savedRemoteUsers.isEmpty)
+            #expect(try recipient.groupRepository.credential(for: callID) == nil)
+            #expect(recipient.groupRepository.contactDeletionReceipts.map(\.id) == [publication.id])
+            #expect(sender.groupRepository.contactDeletions.isEmpty)
+            #expect(sender.groupRepository.contactDeletionPublications.isEmpty)
+            #expect(recipient.groupRepository.contactDeletionPublications.isEmpty)
+            let access = try #require(try author.store.notificationAccess(memberID: author.memberID))
+            #expect(try await client.writeContactDeletion(publication, access: access) == .retired)
+        }
+    }
+
+    @Test func aDelayedAccountCallDeletionCannotRemoveAReRegisteredContact() throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let author = try fixture.peer("old-account-delete-author", account: "a")
+        let other = try fixture.peer("old-account-delete-peer", account: "b")
+        let sender = author.viewModel, recipient = other.viewModel
+        try fixture.introduce(other, to: author)
+        try fixture.introduce(author, to: other)
+        for model in [sender, recipient] {
+            model.disconnect()
+            model.allowsNearbyGroupDelivery = false
+            model.groupDeliveryClient = nil
+            model.contactSessionFactory = { RecordingCallSession() }
+            let user = try #require(model.savedRemoteUsers.first)
+            try #require(model.selectUser(user.id, connectIfIdle: false))
+            #expect(model.groups.filter { $0.kind == .direct && $0.accountPair == nil }.isEmpty)
+        }
+        let removed = try #require(sender.savedRemoteUsers.first)
+        try #require(sender.removeSavedUser(removed.id))
+        let old = try #require(sender.groupRepository.contactDeletions.first)
+        try exchangeContactInvitation(sender: sender, recipient: recipient)
+        let invitationID = try #require(recipient.pendingContactInvitations.first?.id)
+        let confirmation = try sender.contactReplyURLForSharing(
+            invitationID, expectedAccountAccessID: sender.accountAccessID)
+        try recipient.receiveContactReplyURL(confirmation)
+        let deviceCallID = IntercomGroup.directCallID(
+            memberIDs: [old.target.senderMemberID, old.target.recipientMemberID])
+        let registration = try #require(other.groupStore.snapshot.groups.first { $0.id == deviceCallID })
+        let reference = try #require(registration.credentialReference)
+        try #require(fixture.credentialStores[old.target.recipientMemberID]).delete(reference: reference)
+        #expect(try recipient.groupRepository.credential(for: deviceCallID) == nil)
+        let before = other.groupStore.snapshot
+        #expect(throws: DeviceIdentityProof.Failure.invalid) {
+            try recipient.receiveContactDeletion(old, from: old.target.senderMemberID)
+        }
+        #expect(other.groupStore.snapshot == before)
+        #expect(recipient.savedRemoteUsers.count == 1)
+    }
+
     enum ContactDeletionReception: CaseIterable { case nearbyFirst, networkRecovery, backgroundRefresh }
 
     @Test(.timeLimit(.minutes(1)), arguments: ContactDeletionReception.allCases)
