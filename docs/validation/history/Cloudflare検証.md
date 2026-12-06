@@ -1355,4 +1355,6 @@ iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSY
 
 同じTestFlightとApple Accountで試せるよう、Advancedに試験配布用の接続先を追加した。Macの回帰試験51件が成功した。通話中の切替の拒否、固定Previewでの資格と本番資格の分離、本番復帰後のAppleログイン維持を検証した。固定Previewの宛先がウィジェットとショートカットに出ず、本番復帰後に本番の宛先を再表示することも確かめた。
 
-署名付きiOS Build 3647をXcode標準の当日フォルダへArchiveした。AppとWidgetの署名、App・Widget・WebRTCのdSYM、切替の日本語ラベル、Watch非同梱を確認した。次回用はBuild 3648。実TestFlight上での表示と切替、両環境での実端末登録と通話は未確認。控えは `.validation/testflight-trial-switch/`。
+署名付きiOS Build 3647をXcode標準の当日フォルダへArchiveした。AppとWidgetの署名、App・Widget・WebRTCのdSYM、切替の日本語ラベル、Watch非同梱を確認した。実TestFlight上での表示と切替、両環境での実端末登録と通話は未確認。控えは `.validation/testflight-trial-switch/`。
+
+共有main `c5d1b119` の回帰を、試験専用iPhone Simulatorでも実行した。51件が合格した。切替中の資格分離、通話中の切替拒否、ウィジェットへの試験宛先の非表示を確認した。試験専用Simulatorを回収した。控えは `.validation/testflight-trial-switch/ios-switch.log`。次回用はBuild 3649。
