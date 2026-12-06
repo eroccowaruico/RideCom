@@ -81,16 +81,15 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
     }
 
     public func sendOffer(_ offer: WebRTCSessionDescription, to peerID: PeerID) async {
-        guard peerID == Self.sfuID, let request, sessionID == nil else { return }
+        guard !Task.isCancelled, peerID == Self.sfuID, let request, sessionID == nil else { return }
         let generation = generation
         do {
             let response = try await http(
                 request, path: "join",
-                body: [
-                    "participantId": request.call.localPeer.id.rawValue,
-                "iceLeaseID": iceLeaseID ?? "", "offer": ["type": "offer", "sdp": offer.sdp]])
+                body: ["participantId": request.call.localPeer.id.rawValue,
+                       "iceLeaseID": iceLeaseID ?? "", "offer": ["type": "offer", "sdp": offer.sdp]])
             let lease = try JSONDecoder().decode(Lease.self, from: response)
-            guard self.generation == generation else {
+            guard !Task.isCancelled, self.generation == generation else {
                 await releaseLease(request, sessionID: lease.sessionId)
                 return
             }
@@ -104,7 +103,7 @@ public actor CloudflareRealtimeSignalingClient: WebRTCSignalingClient, Authentic
             source.yield(.answer(.init(kind: .answer, sdp: description.sdp), from: Self.sfuID))
             currentLease = lease
             startRenewing(request, generation: generation)
-        } catch { await failStartup(error, generation: generation, step: "Call join") }
+        } catch { if !Task.isCancelled { await failStartup(error, generation: generation, step: "Call join") } }
     }
 
     public func startPublishing() async {

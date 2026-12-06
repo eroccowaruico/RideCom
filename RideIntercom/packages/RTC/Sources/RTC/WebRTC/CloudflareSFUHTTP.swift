@@ -85,6 +85,12 @@ extension CloudflareRealtimeSignalingClient {
         }
         // Session teardown still sends its one bounded request after the call task is cancelled.
         if method == "DELETE" { return try await Task(operation: operation).value }
+        if method == "POST", url.lastPathComponent == "join" {
+            try Task.checkCancellation()
+            // A started admission may allocate a session before its answer arrives.
+            // Keep the existing deadline so the caller can release a late session.
+            return try await Task(operation: operation).value
+        }
         return try await operation()
     }
 
