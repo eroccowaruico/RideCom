@@ -1340,3 +1340,11 @@ App・Widget・WebRTCのdSYMと対象バイナリのUUIDの一致、Watch非同�
 共有main `346955a7` の署名付きMac Debug Build 3637を用意した。この試験だけ保存先を指定し、通常のApple認証の権限を確認した。端末資格は埋め込んでいない。Macの自動画面操作に必要な権限はなかった。アプリは起動せず、本番の資格照会用プロセスは稼働を確認した。通常サインインを行える試験用Apple Accountで、自動登録と最初の入室を確認する。
 
 iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSYMの照合、通常の保存先、Watch非同梱を確認した。Organizerは未確認。次回用はBuild 3639。
+
+### 本番と固定Previewの通常登録の入口を比較する
+
+2026-12-06。共有main `c6066e74` から固定Previewを作り直し、Workers Buildsの成功と初回配置 `7fc7f7e9` を照合した。短期資格の設定はない。事前に同じWorkerの型検査と自動試験165件が合格した。
+
+09:40 JSTに、本番配置 `148de918` と固定Previewの `/api/auth/apple/challenge` へ、合成UUIDを用いた正規の登録要求を1件ずつ送った。両方ともHTTP 200であり、要求と同じ端末ID、チャレンジIDとnonceの形式、約5分の有効期間を照合した。チャレンジの保存は期限で失効し、Durable Objectのアラームで削除する。試験ではAppleの本人確認結果を送っていないため、アカウント、端末資格、通話は作成していない。
+
+応答件数と合否の控えは `.validation/apple-registration-entry/result.json`。Macは既存の通常ログインを使っていると依頼者に確認した。保存済みログインの復元後に、新しいPreviewの端末資格を発行するにはAppleによる本人確認が別途必要になる。
