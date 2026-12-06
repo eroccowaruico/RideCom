@@ -176,13 +176,16 @@ class PeriodicWorkTests(unittest.TestCase):
         self.record += "小規模バグ\t2730\t完了\tdocs/report.md\t確認\n"
         self.assertEqual(rounds(2760), ["小規模バグ@2760"])
 
-    def test_archive_switches_to_ten_after_the_scheduled_round(self) -> None:
-        for current, target in ((2630, 2670), (2669, 2670), (2670, 2680), (2680, 2690)):
+    def test_archive_keeps_existing_rounds_then_uses_twenty_commits(self) -> None:
+        for current, target in ((2630, 2670), (2669, 2670), (2670, 2680), (2680, 2690),
+                                (2980, 2990), (2990, 3000), (3000, 3020), (3019, 3020)):
             lines = gate.upcoming(2440, current + 12, self.now, (0, 12))
             self.assertIn(f"Archive: 通常換算 {target}（あと {target - current} コミット、実番号 {target + 12}）", lines)
         pending = due_rows(self.record, 2440, 2702, self.now, lambda _: "## 確認", (0, 12))
         self.assertEqual([key for key, _ in pending if key.startswith("Archive@") and int(key[8:]) >= 2630],
                          ["Archive@2630", "Archive@2670", "Archive@2680", "Archive@2690"])
+        archive_due = [key for key in self.check(2440, 3020) if key.startswith("Archive@") and int(key[8:]) >= 2980]
+        self.assertEqual(archive_due, ["Archive@2980", "Archive@2990", "Archive@3000", "Archive@3020"])
 
     def test_security_audit_keeps_existing_rounds_and_switches_to_200(self) -> None:
         previous = "全体監査\t2900\t完了\tdocs/report.md\t確認\n"

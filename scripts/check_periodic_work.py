@@ -33,9 +33,10 @@ FIRST_DAILY_RESOURCE_CHECK = datetime(2026, 12, 6, tzinfo=JST)
 FIRST_SHIFTED_SMALL_BUG_ROUND = 2945
 # Keep each previous interval, phase and last scheduled round readable in the ledger.
 PREVIOUS_CADENCE = {"バックログ": (20, 5, 3005), "Xcode": (20, 15, 3015),
-                    "コード整理": (60, 0, 3000), "コードと文書": (50, 25, 2875), "小規模バグ": (30, 0, 2910)}
+                    "コード整理": (60, 0, 3000), "コードと文書": (50, 25, 2875), "小規模バグ": (30, 0, 2910),
+                    "Archive": (10, 0, 2990)}
 CADENCE = {"重要度": (10, 0), "バックログ": (40, 25), "Xcode": (40, 5), "コード整理": (120, 0),
-           "コードと文書": (60, 45), "小規模バグ": (30, 5), "Archive": (10, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
+           "コードと文書": (60, 45), "小規模バグ": (30, 5), "Archive": (20, 0), "全体監査": (200, LAST_100_COMMIT_AUDIT)}
 
 
 def git(*args: str) -> str:
@@ -92,14 +93,14 @@ def resource_check_interval(moment: datetime) -> int:
 def next_milestone(name: str, current: int) -> int:
     if name == "小規模バグ" and current < FIRST_SMALL_BUG_ROUND:
         return FIRST_SMALL_BUG_ROUND
+    # Keep the earliest Archive schedule through ordinary commit 2670.
+    if name == "Archive" and current < 2670:
+        return next_point(current, 40, 30)
     previous = PREVIOUS_CADENCE.get(name)
     if previous and current < previous[2]:
         return next_point(current, previous[0], previous[1])
     if name == "小規模バグ" and current < FIRST_SHIFTED_SMALL_BUG_ROUND:
         return FIRST_SHIFTED_SMALL_BUG_ROUND
-    # Keep the previously scheduled Archive rounds through ordinary commit 2670.
-    if name == "Archive" and current < 2670:
-        return next_point(current, 40, 30)
     if name == "全体監査" and current < LAST_100_COMMIT_AUDIT:
         return next_point(current, RULES[name][1], 0)
     return next_point(current, *CADENCE[name])
