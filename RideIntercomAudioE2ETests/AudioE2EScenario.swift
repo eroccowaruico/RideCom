@@ -165,6 +165,7 @@ struct AudioE2ENetworkRun {
     let transport: String
     let startsFromSavedGroup: Bool
     let startsFromSavedContact: Bool
+    let rejoinsFromNewContactInvitation: Bool
     let delaysInternetRegistration: Bool
     let credentialRejectionStage: AudioE2ECredentialRejectionStage?
     let checksCredentialContinuation: Bool
@@ -217,7 +218,23 @@ struct AudioE2ENetworkRun {
         }
     }
     var groupID: UUID {
-        startsFromSavedContact ? IntercomGroup.directCallID(memberIDs: [memberID, otherMemberID]) : runID
+        if let invitationPair { return invitationPair.id }
+        return startsFromSavedContact ? IntercomGroup.directCallID(memberIDs: [memberID, otherMemberID]) : runID
+    }
+
+    var invitationPair: AccountCallPair? {
+        guard rejoinsFromNewContactInvitation else { return nil }
+        return AccountCallPair(invitationPrincipal(for: "a"), invitationPrincipal(for: "b"))
+    }
+
+    func invitationPrincipal(for role: String) -> AccountPrincipal {
+        // Both endpoints derive their test-only account scope from the same loopback relay.
+        let origin = workerURL.flatMap(URL.init(string:)).flatMap { url -> String? in
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            components?.scheme = "https"
+            return components?.url.flatMap(IdentityEncoding.origin)
+        }
+        return AccountPrincipal(issuer: origin ?? "", userID: String(repeating: role, count: 64))
     }
 
     var groupName: String {
@@ -226,7 +243,7 @@ struct AudioE2ENetworkRun {
 
     static func deadlineTone(for role: String) -> Double { role == "a" ? 600 : 1100 }
 
-    private func memberID(for role: String) -> String { "e2e-\(role)-\(identifier.prefix(8))" }
+    func memberID(for role: String) -> String { "e2e-\(role)-\(identifier.prefix(8))" }
     var enabledRoutes: Set<RouteKind> {
         if mixed || waitsForInternet || dualRouteRole == role { return [.multipeer, .webRTC] }
         return [soleRoute]
@@ -244,6 +261,7 @@ struct AudioE2ENetworkRun {
         transport = env["AUDIO_E2E_TRANSPORT"] ?? "local"
         startsFromSavedGroup = env["AUDIO_E2E_SAVED_GROUP_START"] == "1"
         startsFromSavedContact = env["AUDIO_E2E_SAVED_CONTACT_START"] == "1"
+        rejoinsFromNewContactInvitation = env["AUDIO_E2E_REINVITE_CONTACT"] == "1"
         delaysInternetRegistration = env["AUDIO_E2E_REGISTRATION_RECOVERY"] == "1"
         if let stage = env["AUDIO_E2E_CREDENTIAL_RECOVERY"] {
             credentialRejectionStage = stage == "1" ? .ice : try XCTUnwrap(
@@ -272,11 +290,21 @@ struct AudioE2ENetworkRun {
         deadlineTrial = env["AUDIO_E2E_TIMED_TRIAL"] == "1"
         dualRouteRole = env["AUDIO_E2E_DUAL_ROUTE_ROLE"]
         dualRouteStartDelay = env["AUDIO_E2E_DUAL_ROUTE_START_DELAY"].map { Int($0) ?? -1 }
+        if rejoinsFromNewContactInvitation {
+            guard let workerURL, let components = URLComponents(string: workerURL),
+                  components.scheme == "http", components.host == "127.0.0.1",
+                  let port = components.port, (1...65535).contains(port),
+                  components.user == nil, components.password == nil, components.path.isEmpty,
+                  components.query == nil, components.fragment == nil
+            else { throw URLError(.badURL) }
+        }
     }
 
     func verifyConfiguration() {
         XCTAssertTrue((0...300).contains(mutedWait))
         XCTAssertFalse(startsFromSavedGroup && startsFromSavedContact)
+        XCTAssertTrue(!rejoinsFromNewContactInvitation
+            || (startsFromSavedContact && transport == "webrtc" && invitationPair?.isValid == true))
         verifyDualRouteConfiguration()
         if standaloneDiagnostics { XCTAssertTrue(standaloneReceiver) }
         XCTAssertFalse(observesStandaloneTrialSender && (!standaloneReceiver || standaloneDiagnostics))

@@ -32,6 +32,17 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-contact-s
 
 同じ条件をXcodeで選ぶ場合は、`RideIntercomAudioE2E`の`testDuplexSpeechOverNetwork`を使う。後述の2台の設定を土台にする。両端に`AUDIO_E2E_TRANSPORT=webrtc`、`AUDIO_E2E_SAVED_CONTACT_START=1`、同じローカル中継URLを渡す。招待を受諾して保存する処理と、端末資格がない場合の案内は[アプリ試験の結果](../validation/history/Cloudflare検証.md#近距離をオフにして保存済みの相手を選び直す)を参照する。
 
+### 削除した相手の新しい招待からインターネット通話を始める
+
+```sh
+python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-contact-start \
+  --reinvite-contact --two-simulators --ephemeral --seconds 6
+```
+
+試験専用の2人に同じ発行元で確認したアカウントの端末証明と保存済みの個別通話を用意する。受け手のSimulatorで、隔離した送り主のモデルが作ったアカウント宛の招待を受諾する。相手を削除して一覧を読み直し、古い招待が拒否され、新しい招待で相手と通話の鍵が保存されることを確かめる。リンクは受け手の試験プロセス内の隔離した署名用モデルで発行する。端末間のリンクの共有はこの試験の対象外。
+
+近距離をオフにし、両端でそれぞれ保存済みの相手を選ぶ。個別通話のIDと鍵が両端で一致することを値を出さずに判定し、ローカルWebRTCで互いを認証して、相手の発話が両端の実出力へ届くことを確かめる。連続性と125 msの遅延は、既存の音声試験と同じ基準で判定する。
+
 ### MacとiPhone Simulatorで保存済みグループの発話を測る
 
 ```sh

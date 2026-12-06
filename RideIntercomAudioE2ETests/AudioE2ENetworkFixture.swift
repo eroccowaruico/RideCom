@@ -142,6 +142,9 @@ struct AudioE2ECallStorage {
         let repository = GroupRepository(store: FileGroupStore(directory: directory), credentials: credentials)
         if run.startsFromSavedContact {
             try AudioE2ESavedContact.store(for: run, in: repository, keychain: keychain, namespace: namespace)
+            if run.rejoinsFromNewContactInvitation {
+                try AudioE2ESavedContact.certify(run: run, role: run.role, settings: internetSettings)
+            }
         }
         let model = IntercomViewModel(
             accountSession: startingAccount,
@@ -168,7 +171,21 @@ struct AudioE2ECallStorage {
             audioOutputRenderer: AudioOutputStreamRenderer(configuration: .intercom, backend: audio.output)
         )
         AudioE2ECredentialRecovery.configure(model, run: run, origin: internetSettings.fixedWorkerOrigin)
+        if run.rejoinsFromNewContactInvitation {
+            try prepareReinvitedContact(run: run, receiver: model)
+        }
         return model
+    }
+
+    private func prepareReinvitedContact(run: AudioE2ENetworkRun, receiver: IntercomViewModel) throws {
+        if run.role == "b" {
+            try AudioE2ESavedContact.reaccept(run: run, on: receiver)
+        }
+        let saved = try XCTUnwrap(receiver.savedRemoteUsers.first)
+        XCTAssertTrue(receiver.existingDirectCall(for: saved.id)?.id == run.groupID,
+                      "The saved contact resolves to the pair's call")
+        let credential = try XCTUnwrap(try receiver.groupRepository.credential(for: run.groupID))
+        XCTAssertTrue(credential.secret == run.groupSecret, "The stored key matches the independently prepared peer")
     }
 
     private func prepareInternetSettings(

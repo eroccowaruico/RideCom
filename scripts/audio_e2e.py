@@ -281,6 +281,8 @@ def main() -> int:
                              help='Start audio over the selected route from a saved group on each endpoint')
     saved_start.add_argument('--saved-contact-start', action='store_true',
                              help='Start audio over the selected route from a saved contact on each endpoint')
+    parser.add_argument('--reinvite-contact', action='store_true',
+                        help='Delete and reaccept an account-addressed direct invitation before duplex WebRTC')
     parser.add_argument('--dual-route-role', choices=['a', 'b'],
                         help='Enable both routes on one endpoint of a saved-group duplex test')
     parser.add_argument('--dual-route-start-delay', type=int, metavar='SECONDS',
@@ -368,6 +370,12 @@ def main() -> int:
         or args.background_recovery is not None or args.seconds > 10
     ):
         parser.error('--record-local-startup requires saved-group Local smoke on two Simulators for 6–10 seconds')
+    if args.reinvite_contact and (
+        not args.saved_contact_start or args.transport != 'webrtc' or args.matrix != 'smoke'
+        or not args.two_simulators or args.background_recovery is not None or args.background
+        or args.credential_recovery or args.credential_continuation or args.timed_trial
+    ):
+        parser.error('--reinvite-contact requires saved-contact WebRTC smoke on two Simulators')
     if args.saved_contact_start:
         if args.transport not in ('local', 'webrtc') or standalone or args.cleanup_only:
             parser.error('--saved-contact-start requires --transport local or webrtc with the network audio test')
@@ -636,6 +644,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 environment['AUDIO_E2E_RECORD_LOCAL_STARTUP'] = '1'
             if args.saved_contact_start or args.registration_recovery or args.credential_recovery or args.credential_continuation:
                 environment['AUDIO_E2E_SAVED_CONTACT_START'] = '1'
+            if args.reinvite_contact:
+                environment['AUDIO_E2E_REINVITE_CONTACT'] = '1'
             if args.registration_recovery:
                 environment['AUDIO_E2E_REGISTRATION_RECOVERY'] = '1'
             if args.credential_recovery:
