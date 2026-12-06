@@ -1032,3 +1032,14 @@ AppとWidgetの署名、およびApp・Widget・WebRTCのdSYMのUUIDを照合し
 ```
 
 AppとWidgetの署名、両方のビルド番号、App・Widget・WebRTCと各dSYMのUUIDを照合した。Watchは同梱されておらず、AppとWidgetにCallKitとPushToTalkの動的リンクはない。採番、Archive検証、定期判定の回帰34件が合格した。Organizerの表示は未確認。控えは `.validation/archive-2990/verification.json`。
+
+## 通常換算3,000コミットの区切りでiOSとMacの署名付きArchiveを作る
+
+2026-12-06。共有main `030083af` を対象に、Xcodeの共有 `RideIntercom` スキームからiOS、macOSの順にRelease Archiveを標準の保存先へ直接作成した。両方のAppの署名を検証し、実行ファイルとdSYMのUUIDを照合した。iOS版ではWebRTCの実行ファイルとdSYMのUUIDも照合した。次回用Buildは3657。
+
+| プラットフォーム | Version／Build | 署名 | Xcode標準保存先 | Organizer |
+|---|---|---|---|---|
+| iOS | 1.0.0／3655 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 10.47.xcarchive` | 未確認 |
+| macOS | 1.0.0／3656 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 10.48.xcarchive` | 未確認 |
+
+控えは `.validation/archive-3000/verification.json`。
