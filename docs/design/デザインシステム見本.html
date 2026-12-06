@@ -14,7 +14,7 @@
 :root {
   color-scheme: light;
   --accent: #1179C0; --green: #34C77B; --aqua: #0BA59B; --warn: #FFAC33; --red: #F5484E; --idle: #8A9099;
-  --top: #CFE5F6; --base: #EBF1F7; --card: #FFFFFF; --navy: #0E2238;
+  --top: #CFE5F6; --base: #E2EBF5; --card: #FFFFFF; --navy: #0E2238;
   --label: #0B1220; --label2: rgba(60,60,67,.6); --label3: rgba(60,60,67,.3); --sep: rgba(60,60,67,.16); --fill: rgba(118,118,128,.12);
   --glass: rgba(255,255,255,.58); --glass-edge: rgba(17,121,192,.10);
   --page: #FBFCFE; --pcard: #FFFFFF; --pline: #E3E8EF; --measure: #E5484D;
@@ -22,7 +22,7 @@
 :root[data-scheme="dark"] {
   color-scheme: dark;
   --accent: #2F95DC; --green: #3CC98F; --aqua: #5BF3E2; --warn: #FFB340; --red: #FF6B6B; --idle: #7D8590;
-  --top: #0E2238; --base: #03070D; --card: #1C1C1E;
+  --top: #0E2238; --base: #03070D; --card: #202936;
   --label: #F2F6FA; --label2: rgba(235,235,245,.6); --label3: rgba(235,235,245,.3); --sep: rgba(84,84,88,.55); --fill: rgba(118,118,128,.24);
   --glass: rgba(255,255,255,.08); --glass-edge: rgba(255,255,255,.14);
   --page: #0A0E14; --pcard: #121923; --pline: #223042; --measure: #FF6B6B;
@@ -228,7 +228,7 @@ th { font-size: 11.5px; color: var(--label2); font-weight: 600; }
 
   <!-- 色 -->
   <h2 id="color">色</h2>
-  <p class="note">色のトークンはStandardとAdvancedで共通。iPhone・iPadの背景は淡い空色のグラデーション、内容は白いカード（ダークは<code>#1C1C1E</code>）。macOSはOSのアクセント色と標準のウインドウ背景を使う。状態の文字は通常の文字色にし、状態色は記号・点・塗りに付ける。<a href="カラーテーマ.md#配色の参照元">配色の参照元</a></p>
+  <p class="note">色のトークンはStandardとAdvancedで共通。iPhone・iPadの背景は淡い空色のグラデーション、内容は白いカード（ダークは紺寄りの<code>#202936</code>）。macOSはOSのアクセント色と標準のウインドウ背景を使う。状態の文字は通常の文字色にし、状態色は記号・点・塗りに付ける。<a href="カラーテーマ.md#配色の参照元">配色の参照元</a></p>
   <div class="tbl"><table>
     <thead><tr><th>トークン</th><th>ライト</th><th>ダーク</th><th>コントラストを上げる</th><th>用途</th></tr></thead>
     <tbody>
@@ -237,12 +237,23 @@ th { font-size: 11.5px; color: var(--label2); font-weight: 600; }
       <tr><td>voice <code>VoiceAqua</code></td><td><span class="chip" style="background:#0BA59B"></span>#0BA59B</td><td><span class="chip" style="background:#5BF3E2"></span>#5BF3E2</td><td><span class="chip" style="background:#06716B"></span>#06716B</td><td>声のメーター・話している人・送話中</td></tr>
       <tr><td>Warning</td><td><span class="chip" style="background:#FFAC33"></span>#FFAC33</td><td><span class="chip" style="background:#FFB340"></span>#FFB340</td><td><span class="chip" style="background:#B06A00"></span>#B06A00</td><td>待機の記号・進行表示</td></tr>
       <tr><td>Danger</td><td><span class="chip" style="background:#F5484E"></span>#F5484E</td><td><span class="chip" style="background:#FF6B6B"></span>#FF6B6B</td><td><span class="chip" style="background:#C4161C"></span>#C4161C</td><td>切断・ミュート中・失敗・削除</td></tr>
-      <tr><td>backgroundTop → Base</td><td><span class="chip" style="background:#CFE5F6"></span>#CFE5F6 → <span class="chip" style="background:#EBF1F7"></span>#EBF1F7</td><td><span class="chip" style="background:#0E2238"></span>#0E2238 → <span class="chip" style="background:#03070D"></span>#03070D</td><td>同左</td><td>画面の背景。変化は上側だけ（通話は高さの45%、一覧・設定・下から開くシートとAdvancedは25%まで。Widgetは全体）。シートもFormの標準の単色にしない。ガラスの操作が背景から浮き、行は一定の色の上でカードとの差を保つ</td></tr>
+      <tr><td>backgroundTop → Base</td><td><span class="chip" style="background:#CFE5F6"></span>#CFE5F6 → <span class="chip" style="background:#E2EBF5"></span>#E2EBF5</td><td><span class="chip" style="background:#0E2238"></span>#0E2238 → <span class="chip" style="background:#03070D"></span>#03070D</td><td>同左</td><td>画面の背景。変化は上側だけ（通話は高さの45%、一覧・設定・下から開くシートとAdvancedは25%まで。Widgetは全体）。シートもFormの標準の単色にしない。ガラスの操作が背景から浮き、行は一定の色の上でカードとの差を保つ</td></tr>
+      <tr><td>contentSurface <code>ContentSurface</code></td><td><span class="chip" style="background:#FFFFFF"></span>#FFFFFF</td><td><span class="chip" style="background:#202936"></span>#202936</td><td>同左</td><td>行・カード（層2）。ダークは背景の紺と同じ色味で、行を置く範囲の背景より明るくする</td></tr>
+      <tr><td>panelSurface <code>PanelSurface</code></td><td><span class="chip" style="background:#F2F2F7"></span>#F2F2F7</td><td><span class="chip" style="background:#2D3849"></span>#2D3849</td><td>同左</td><td>カードの中の入れ子の面・値の印（層3）</td></tr>
       <tr><td>deepNavy</td><td colspan="3"><span class="chip" style="background:#0E2238"></span>#0E2238（外観で変わらない）</td><td>ライブアクティビティの背景tint</td></tr>
     </tbody></table></div>
   <div class="row-flex">
     <div><div class="surface" style="width:320px"><div class="grp-h">背景の上の不透明のカード</div><div class="card"><div class="lrow"><span class="g">行の文字</span><span style="color:var(--accent)">リンク</span></div><div class="lrow"><span class="g sub">補助の文字（footer・補足だけ）</span></div></div></div>
       <div class="cap"><b>背景とカード</b>青い文字は白いカードに載せる。カードと背景の差は上端・下端それぞれを確認する。<a href="カラーテーマ.md#コントラストの確認値">コントラスト比</a></div></div>
+  </div>
+
+  <h3 id="surface-contrast">面と背景の差</h3>
+  <p class="note">行・カードは、走行中にひと目見ても背景と見分けられる明るさの差を持たせる（<a href="カラーテーマ.md#面と背景の差">面と背景の差</a>）。画面の切替に関係なく、ライトとダークを並べて実際の色で描く。ダークは背景の紺のグラデーションを保って行の面を明るくし、ライトは背景の下端を空色の色味で濃くする。</p>
+  <div class="row-flex">
+    <div><div class="surface" style="width:280px;--top:#CFE5F6;--base:#E2EBF5;--card:#FFFFFF;--label:#0B1220;--label2:rgba(60,60,67,.6);--sep:rgba(60,60,67,.16);--accent:#1179C0;color:var(--label)"><div class="grp-h">ライト</div><div class="card"><div class="lrow"><span class="g">ハルカ</span><span style="color:var(--accent)">招待</span></div><div class="lrow"><span class="g">ケンタ</span></div></div></div>
+      <div class="cap"><b>ライト</b>白い行と背景の比は上端1.30、下端1.20。背景に直接置く補助の文字は3.20</div></div>
+    <div><div class="surface" style="width:280px;--top:#0E2238;--base:#03070D;--card:#202936;--label:#F2F6FA;--label2:rgba(235,235,245,.6);--sep:rgba(84,84,88,.55);--accent:#2F95DC;color:var(--label)"><div class="grp-h">ダーク</div><div class="card"><div class="lrow"><span class="g">ハルカ</span><span style="color:var(--accent)">招待</span></div><div class="lrow"><span class="g">ケンタ</span></div></div></div>
+      <div class="cap"><b>ダーク</b>背景は真っ黒に見せない紺のグラデーションのまま、行を紺寄りの#202936に明るくする。ナビゲーションバーより下で1.23以上、下側で1.38。青い文字は4.51</div></div>
   </div>
 
   <h3>面の重なり</h3>
