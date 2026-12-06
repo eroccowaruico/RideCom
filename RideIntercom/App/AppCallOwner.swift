@@ -1,4 +1,7 @@
 import AuthenticationServices
+#if os(iOS)
+import CallControl
+#endif
 import Foundation
 import Observation
 #if os(macOS) && DEBUG
@@ -46,6 +49,8 @@ final class AppCallOwner: CallSurfaceActions {
     #if os(iOS)
     let savedCommunicationBackgroundRefresh = SavedCommunicationBackgroundRefresh()
     var watchBridge: WatchPhoneBridge?
+    @ObservationIgnored var preparedTestGroupCredentials: [UUID: Data] = [:]
+    @ObservationIgnored var backgroundTestCallReference: CallReference?
     #endif
 
     init(
@@ -110,6 +115,8 @@ final class AppCallOwner: CallSurfaceActions {
 
     private func retireViewModel() {
         #if os(iOS)
+        preparedTestGroupCredentials.removeAll()
+        backgroundTestCallReference = nil
         defer { savedCommunicationBackgroundRefresh.accountDidChange() }
         #endif
         backupSession?.bind(to: nil)

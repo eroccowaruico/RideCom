@@ -7,6 +7,15 @@ import Testing
 @MainActor
 struct InternetTrialEnvironmentTests {
     #if os(iOS)
+    @Test func backgroundTestIntentKeepsTheForegroundAuthenticationBoundary() {
+        #expect(RunRideComBackgroundTestActionIntent.supportedModes == .background)
+        #expect(RunRideComBackgroundTestActionIntent.authenticationPolicy == .alwaysAllowed)
+        #expect(RunRideComTestActionIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
+        #expect(MakeRideComTestInvitationIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
+        #expect(OpenRideComTestInvitationIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
+        #expect(Set(TestCallBackgroundAction.caseDisplayRepresentations.keys) == [.readRoutes, .status, .mute, .end])
+    }
+
     @Test func testActionsKeepTheLayoutAndCannotControlAnOrdinaryCall() async throws {
         let initial = AppTestSupport.makeHarness().viewModel
         let preview = AppTestSupport.makeHarness(accountSession: initial.accountSession).viewModel
@@ -19,6 +28,10 @@ struct InternetTrialEnvironmentTests {
         #expect(try await owner.runTestCallAction(.preview, groupID: nil, partnerID: nil) == "preview")
         #expect(preview.interfaceMode == .standard)
         let ordinary = try #require(preview.regularGroups.first)
+        let background = RunRideComBackgroundTestActionIntent()
+        background.owner = owner
+        background.action = .readRoutes
+        #expect(try await background.perform().value == "allRoutes")
         await #expect(throws: CallIntentError.self) {
             _ = try await owner.runTestCallAction(.removeGroup, groupID: ordinary.id.uuidString, partnerID: nil)
         }
@@ -28,17 +41,79 @@ struct InternetTrialEnvironmentTests {
         }
         #expect(!preview.regularGroups.contains { $0.id.uuidString == id })
         #expect(try await owner.runTestCallAction(.prepareGroup, groupID: id, partnerID: nil) == "prepared")
+        background.groupID = id
+        background.action = .status
         #expect(try await owner.runTestCallAction(.status, groupID: id, partnerID: nil) == "idle")
+        await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
         await #expect(throws: CallIntentError.self) {
             _ = try await owner.runTestCallAction(.startMuted, groupID: id, partnerID: nil, duration: 601)
         }
         #expect(try await owner.runTestCallAction(.startMuted, groupID: id, partnerID: nil) == "started-muted")
+        background.action = .status
+        #expect(try await background.perform().value == "waiting")
+        background.owner = testOwner(for: preview)
+        await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
+        background.owner = owner
         #expect(preview.effectiveInputMuted)
         await #expect(throws: CallIntentError.self) {
             _ = try await owner.runTestCallAction(.internetOnly, groupID: nil, partnerID: nil)
         }
-        #expect(try await owner.runTestCallAction(.end, groupID: id, partnerID: nil) == "ended")
+        #expect(try await owner.runTestCallAction(.unmute, groupID: id, partnerID: nil) == "unmuted")
+        #expect(!preview.effectiveInputMuted)
+        background.action = .mute
+        #expect(try await background.perform().value == "muted")
+        #expect(preview.effectiveInputMuted)
+        background.action = .end
+        #expect(try await background.perform().value == "ended")
         #expect(try await owner.runTestCallAction(.removeGroup, groupID: id, partnerID: nil) == "removed")
+    }
+
+    @Test func backgroundTestIntentRejectsOrdinaryStartsForTheSameNamedGroup() async throws {
+        let model = AppTestSupport.makeHarness().viewModel
+        let owner = testOwner(for: model)
+        let id = UUID()
+        let name = "RideCom Trial " + id.uuidString.prefix(8)
+        try #require(model.createTalkGroup(name: name, userIDs: [], id: id, connectIfIdle: false))
+        defer { model.disconnect() }
+
+        let background = RunRideComBackgroundTestActionIntent()
+        background.owner = owner
+        background.groupID = id.uuidString
+        #expect(try await owner.runTestCallAction(.prepareGroup, groupID: id.uuidString, partnerID: nil) == "prepared")
+        #expect(try await owner.runTestCallAction(.startMuted, groupID: id.uuidString, partnerID: nil)
+            == "started-muted")
+        background.action = .status
+        await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
+        #expect(try await owner.runTestCallAction(.end, groupID: id.uuidString, partnerID: nil) == "ended")
+
+        for startedByTrial in [false, true] {
+            if startedByTrial {
+                try #require(model.deleteGroup(id))
+                #expect(try await owner.runTestCallAction(.prepareGroup, groupID: id.uuidString, partnerID: nil)
+                    == "prepared")
+                #expect(try await owner.runTestCallAction(.startMuted, groupID: id.uuidString, partnerID: nil)
+                    == "started-muted")
+                background.action = .status
+                #expect(try await background.perform().value == "waiting")
+                #expect(try await owner.runTestCallAction(.end, groupID: id.uuidString, partnerID: nil) == "ended")
+            }
+            try #require(model.startCallFromScreen(to: .group(id), accountAccessID: model.accountAccessID))
+            let reference = model.currentCallReference
+            try #require(model.setCallMuted(false, for: reference))
+            for action: TestCallBackgroundAction in [.status, .mute, .end] {
+                background.action = action
+                await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
+            }
+            #expect(model.currentCallReference == reference)
+            #expect(!model.effectiveInputMuted)
+            model.disconnect()
+        }
+        try #require(model.deleteGroup(id))
+        try #require(model.createTalkGroup(name: name, userIDs: [], id: id, connectIfIdle: false))
+        #expect(try await owner.runTestCallAction(.startMuted, groupID: id.uuidString, partnerID: nil)
+            == "started-muted")
+        background.action = .status
+        await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
     }
 
     @Test func testActionsRejectStandardDistributionsBeforeChangingState() async {
@@ -47,6 +122,10 @@ struct InternetTrialEnvironmentTests {
                                  widgetDestinationStore: .init(fileURL: nil),
                                  trialDistribution: { _ in .standard })
         let count = model.groups.count
+        let background = RunRideComBackgroundTestActionIntent()
+        background.owner = owner
+        background.action = .readRoutes
+        await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
         await #expect(throws: CallIntentError.self) {
             _ = try await owner.runTestCallAction(.prepareGroup, groupID: UUID().uuidString, partnerID: nil)
         }
@@ -97,6 +176,16 @@ struct InternetTrialEnvironmentTests {
         #expect(try await open.perform().value == "saved")
         #expect(recipient.regularGroups.map(\.id) == [id])
         #expect(recipient.activeGroupID == nil)
+        let start = RunRideComTestActionIntent()
+        start.owner = recipientOwner
+        start.action = .startMuted
+        start.groupID = id.uuidString
+        #expect(try await start.perform().value == "started-muted")
+        let background = RunRideComBackgroundTestActionIntent()
+        background.owner = recipientOwner
+        background.action = .end
+        background.groupID = id.uuidString
+        #expect(try await background.perform().value == "ended")
     }
 
     private func testOwner(for model: IntercomViewModel) -> AppCallOwner {

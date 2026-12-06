@@ -1,6 +1,7 @@
 #if os(iOS)
 import AppIntents
 import CallControl
+import CryptoKit
 import Foundation
 import RTC
 import UniformTypeIdentifiers
@@ -43,6 +44,46 @@ struct RunRideComTestActionIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let result = try await owner.runTestCallAction(
             action, groupID: groupID, partnerID: partnerID, duration: duration)
+        return .result(value: result)
+    }
+}
+
+nonisolated enum TestCallBackgroundAction: String, AppEnum {
+    case readRoutes, status, mute, end
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "RideCom background test action"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .readRoutes: "Read communication routes", .status: "Read test call status",
+        .mute: "Mute test call", .end: "End test call"
+    ]
+
+    fileprivate var testCallAction: TestCallAction {
+        switch self {
+        case .readRoutes: .readRoutes
+        case .status: .status
+        case .mute: .mute
+        case .end: .end
+        }
+    }
+}
+
+struct RunRideComBackgroundTestActionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Run RideCom background test action"
+    static let supportedModes: IntentModes = .background
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+
+    @Parameter(title: "Action") var action: TestCallBackgroundAction
+    @Parameter(title: "Test group ID") var groupID: String?
+    @AppDependency var owner: AppCallOwner
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Run \(\.$action) in the background") {
+            \.$groupID
+        }
+    }
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let result = try await owner.runBackgroundTestCallAction(action, groupID: groupID)
         return .result(value: result)
     }
 }
@@ -96,6 +137,15 @@ struct OpenRideComTestInvitationIntent: AppIntent {
     static func exists(_ id: UUID, in model: IntercomViewModel) -> Bool {
         model.groups.contains { $0.id == id && $0.kind == .group && $0.name == name(id) }
     }
+
+    static func credentialDigest(_ id: UUID, in model: IntercomViewModel) -> Data? {
+        guard let secret = try? model.groupRepository.credential(for: id)?.secret else { return nil }
+        return credentialDigest(secret)
+    }
+
+    static func credentialDigest(_ secret: String) -> Data {
+        Data(SHA256.hash(data: Data(secret.utf8)))
+    }
 }
 
 extension AppCallOwner {
@@ -114,8 +164,28 @@ extension AppCallOwner {
                   || TestCallGroup.exists(token.groupID, in: model) else {
             throw TestCallGroup.unavailable
         }
+        let wasAlreadySaved = TestCallGroup.exists(token.groupID, in: model)
         do { try model.acceptInviteURL(url, connectIfIdle: false) } catch { throw TestCallGroup.unavailable }
-        return TestCallGroup.exists(token.groupID, in: model) ? "saved" : "waiting"
+        guard TestCallGroup.exists(token.groupID, in: model) else { return "waiting" }
+        if !wasAlreadySaved {
+            let digest = TestCallGroup.credentialDigest(token.groupSecret)
+            if TestCallGroup.credentialDigest(token.groupID, in: model) == digest {
+                preparedTestGroupCredentials[token.groupID] = digest
+            }
+        }
+        return "saved"
+    }
+
+    func runBackgroundTestCallAction(_ action: TestCallBackgroundAction, groupID: String?) async throws -> String {
+        let model = try await verifiedTrialModel()
+        if action == .readRoutes { return try await runTestConnectionAction(.readRoutes, model: model) }
+        let id = try TestCallGroup.identifier(groupID)
+        guard let reference = backgroundTestCallReference, reference.groupID == id,
+              model.matchesCurrentCall(reference), TestCallGroup.exists(id, in: model) else {
+            throw TestCallGroup.unavailable
+        }
+        if action == .status { return testGroupStatus(id, in: model) }
+        return try runActiveTestCallAction(action.testCallAction, groupID: id, model: model)
     }
 
     func runTestCallAction(
@@ -181,10 +251,14 @@ extension AppCallOwner {
     ) throws -> String {
         if action == .prepareGroup {
             let partners = try partnerID.map { [try TestCallGroup.identifier($0)] } ?? []
+            let wasAlreadySaved = TestCallGroup.exists(groupID, in: model)
             guard !model.hasAnyActiveGroupConnection,
                   model.createTalkGroup(name: TestCallGroup.name(groupID), userIDs: Set(partners),
                                         id: groupID, connectIfIdle: false) else {
                 throw TestCallGroup.unavailable
+            }
+            if !wasAlreadySaved {
+                preparedTestGroupCredentials[groupID] = TestCallGroup.credentialDigest(groupID, in: model)
             }
             return "prepared"
         }
@@ -197,6 +271,7 @@ extension AppCallOwner {
             return testGroupStatus(groupID, in: model)
         case .removeGroup:
             guard model.activeGroupID != groupID, model.deleteGroup(groupID) else { throw TestCallGroup.unavailable }
+            preparedTestGroupCredentials.removeValue(forKey: groupID)
             return "removed"
         default:
             return try runActiveTestCallAction(action, groupID: groupID, model: model)
@@ -207,12 +282,16 @@ extension AppCallOwner {
         guard (1...600).contains(duration), !model.hasAnyActiveGroupConnection,
               model.accountCallWaitingForEnrollment == nil, model.callMicrophonePermission() == .granted,
               model.setCallMuted(true, for: model.currentCallReference) else { throw TestCallGroup.unavailable }
+        let allowsBackgroundControl = preparedTestGroupCredentials[groupID].map {
+            TestCallGroup.credentialDigest(groupID, in: model) == $0
+        } ?? false
         let start = model.requestCallStart(
             to: .group(groupID), accountAccessID: model.accountAccessID,
             allowSwitchingCall: false, allowsMicrophonePrompt: false,
             disconnectDeadline: Date().addingTimeInterval(TimeInterval(duration))
         )
-        guard case .started = start else { throw TestCallGroup.unavailable }
+        guard case .started(let reference) = start else { throw TestCallGroup.unavailable }
+        backgroundTestCallReference = allowsBackgroundControl ? reference : nil
     }
 
     private func testGroupStatus(_ groupID: UUID, in model: IntercomViewModel) -> String {
