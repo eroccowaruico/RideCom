@@ -4,6 +4,7 @@ struct SignedInContentView: View {
     @Bindable var viewModel: IntercomViewModel
     /// `.call` is not a tab: it opens the call over the last list tab.
     @Binding var selectedTab: AppTab
+    var owner: AppCallOwner?
     @State private var listTab: AppTab = .users
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -43,7 +44,7 @@ struct SignedInContentView: View {
                 }.accessibilityIdentifier("diagnosticsTab")
             }
             Tab("Settings", systemImage: "gearshape", value: .settings) {
-                NavigationStack { SettingsView(viewModel: viewModel).navigationTitle("Settings") }
+                NavigationStack { SettingsView(viewModel: viewModel, owner: owner).navigationTitle("Settings") }
                     .id(viewModel.interfaceMode)
             }.accessibilityIdentifier("settingsTab")
         }

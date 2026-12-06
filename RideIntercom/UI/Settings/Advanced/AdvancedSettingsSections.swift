@@ -112,9 +112,19 @@ struct AdvancedAudioCheckPanel: View {
 struct AdvancedInternetConnectionPanel: View {
     let viewModel: IntercomViewModel
     @Binding var isEditing: Bool
+    let owner: AppCallOwner?
 
     var body: some View {
         Section {
+            if let owner, owner.showsInternetTrialEnvironment {
+                Picker("Test Connection", selection: Binding(get: { owner.internetTrialEnvironment },
+                                                               set: owner.setInternetTrialEnvironment)) {
+                    Text("Production").tag(InternetTrialEnvironment.production)
+                    Text("Preview").tag(InternetTrialEnvironment.preview)
+                }
+                .disabled(!owner.canSwitchInternetTrialEnvironment)
+                .accessibilityIdentifier("internetTrialEnvironment")
+            }
             Text(viewModel.hasInternetCredentials ? "Device token configured" : "Not configured")
                 .accessibilityIdentifier("internetConfigurationStatus")
             Button("Configure Internet Connection") { isEditing = true }

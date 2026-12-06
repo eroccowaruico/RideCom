@@ -32,8 +32,14 @@ struct RideIntercomApp: App {
         }
         #endif
         let account = AppleAccountSession.makeForCurrentProcess()
+        #if os(iOS)
+        let owner = AppCallOwner(
+            account: account, viewModel: IntercomViewModel.makeForCurrentProcess(accountSession: account),
+            makePreviewViewModel: IntercomViewModel.makeForPreviewTrial)
+        #else
         let owner = AppCallOwner(
             account: account, viewModel: IntercomViewModel.makeForCurrentProcess(accountSession: account))
+        #endif
         #if DEBUG && RIDEINTERCOM_VALIDATION
         AppleAccountFixture.stageLegacyContactInvitationIfRequested(owner.viewModel)
         #if os(iOS)

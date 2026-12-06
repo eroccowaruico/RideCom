@@ -18,7 +18,6 @@ import VADGate
 @Observable
 final class IntercomViewModel {
     let accountSession: AppleAccountSession
-    let accountUserID: String?
     let invitationAuthority: DirectInvitationAuthority
     @ObservationIgnored var contactSessionFactory: (() -> CallSession)?
     @ObservationIgnored var contactInvitationSession: ContactInvitationSession?
@@ -64,7 +63,7 @@ final class IntercomViewModel {
     var contactInvitationRevision = UUID()
     var contactInvitationPresentation: ContactInvitationPresentation?
     var contactInvitationMessage: String?
-    let accountAccessID: UUID
+    var accountContext: AccountContext
     var menuBarEnabled = false
     var liveActivityEnabled = false
     var showsGroupsTab = false
@@ -239,8 +238,7 @@ final class IntercomViewModel {
         self.requestMicrophoneAccess = startup.requestMicrophoneAccess
         self.callMicrophonePermission = startup.callMicrophonePermission
         self.accountSession = startup.accountSession
-        self.accountUserID = startup.accountUserID
-        self.accountAccessID = startup.accountAccessID
+        self.accountContext = .init(userID: startup.accountUserID, accessID: startup.accountAccessID)
         self.storeAccess = startup.storeAccess
         self.enforceCallAccess = startup.enforceCallAccess
         self.groupRepository = startup.groupRepository

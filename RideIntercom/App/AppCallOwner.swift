@@ -20,7 +20,7 @@ final class AppCallOwner: CallSurfaceActions {
         didSet {
             refreshInvitationDeliveryForegroundState()
             if systemSurfaceIsForeground {
-                backupSession?.refreshIfUnavailable()
+                if viewModel?.usesPreviewTrial != true { backupSession?.refreshIfUnavailable() }
                 viewModel?.callRelationshipBackupSync?.request()
                 viewModel?.requestDirectRestoreDeviceSync()
                 viewModel?.callRelationshipSync.resumeDirectRestore?()
@@ -35,6 +35,8 @@ final class AppCallOwner: CallSurfaceActions {
     var usersPresentationID: UUID?
     var groupsPresentationID: UUID?
     @ObservationIgnored private let makeViewModel: @MainActor (AppleAccountSession) -> IntercomViewModel?
+    @ObservationIgnored private let makePreviewViewModel: (@MainActor (AppleAccountSession) -> IntercomViewModel?)?
+    @ObservationIgnored private let trialDistribution: @MainActor (IntercomViewModel) -> StoreDistributionAccess
     @ObservationIgnored private let backupSession: CloudKitCallRelationshipBackupSession?
     @ObservationIgnored private let directRestoreDeviceClient: InternetAccountClient?
     @ObservationIgnored private var credentialRevocationObserver: NSObjectProtocol?
@@ -52,12 +54,18 @@ final class AppCallOwner: CallSurfaceActions {
         widgetDestinationStore: WidgetDestinationStore = .system,
         backupSession: CloudKitCallRelationshipBackupSession? = nil,
         directRestoreDeviceClient: InternetAccountClient? = nil,
+        makePreviewViewModel: (@MainActor (AppleAccountSession) -> IntercomViewModel?)? = nil,
+        trialDistribution: @escaping @MainActor (IntercomViewModel) -> StoreDistributionAccess = {
+            $0.storeAccess.distributionAccess
+        },
         makeViewModel: @escaping @MainActor (AppleAccountSession) -> IntercomViewModel? = IntercomViewModel
             .makeForCurrentProcess
     ) {
         widgetDestinations = WidgetDestinationPublisher(store: widgetDestinationStore)
         liveActivities = CallLiveActivityPresenter(driver: liveActivityDriver ?? SystemCallLiveActivityDriver())
         self.makeViewModel = makeViewModel
+        self.makePreviewViewModel = makePreviewViewModel
+        self.trialDistribution = trialDistribution
         self.backupSession = backupSession
         self.directRestoreDeviceClient = directRestoreDeviceClient
         self.account = account
@@ -93,6 +101,14 @@ final class AppCallOwner: CallSurfaceActions {
     private func synchronizeAccountModel() {
         guard viewModel?.accountAccessID != account.accessID || viewModel?.accountUserID != account.userID
                 || account.deletion.blocksSignIn else { return }
+        retireViewModel()
+        guard !account.storageUnavailable, !account.deletion.blocksSignIn, account.userID != nil else { return }
+        viewModel = makeViewModel(account)
+        bindCallRelationshipServices()
+        refreshInvitationDeliveryForegroundState()
+    }
+
+    private func retireViewModel() {
         #if os(iOS)
         defer { savedCommunicationBackgroundRefresh.accountDidChange() }
         #endif
@@ -104,14 +120,49 @@ final class AppCallOwner: CallSurfaceActions {
         viewModel?.stopCallAccessObservation()
         viewModel?.storeAccess.stop()
         viewModel?.disconnect()
+        viewModel?.automaticInternetEnrollment.task?.cancel()
+        viewModel?.internetCheckGeneration = UUID()
+        viewModel?.isRetired = true
         viewModel = nil
-        guard !account.storageUnavailable, !account.deletion.blocksSignIn, account.userID != nil else { return }
-        viewModel = makeViewModel(account)
+    }
+
+    var internetTrialEnvironment: InternetTrialEnvironment {
+        viewModel?.usesPreviewTrial == true ? .preview : .production
+    }
+
+    var showsInternetTrialEnvironment: Bool {
+        guard makePreviewViewModel != nil, let model = viewModel else { return false }
+        return model.usesPreviewTrial || trialDistribution(model) == .testDistribution
+    }
+
+    var canSwitchInternetTrialEnvironment: Bool {
+        guard showsInternetTrialEnvironment, let model = viewModel, model.canStartCalls,
+              model.interfaceMode == .advanced else { return false }
+        return model.activeGroupID == nil && !model.hasAnyActiveGroupConnection
+            && model.callMicrophonePermissionRequest == nil && model.automaticInternetEnrollment.waitingCall == nil
+            && model.contactInvitationSession == nil
+            && model.automaticInternetEnrollment.task == nil && !model.isCheckingInternet
+            && !model.audioCheckPhase.isInProgress
+    }
+
+    func setInternetTrialEnvironment(_ environment: InternetTrialEnvironment) {
+        guard environment != internetTrialEnvironment, canSwitchInternetTrialEnvironment,
+              let makePreviewViewModel else { return }
+        let next = environment == .preview ? makePreviewViewModel(account) : makeViewModel(account)
+        guard let next else { return }
+        retireViewModel()
+        viewModel = next
+        next.setInterfaceMode(.advanced)
         bindCallRelationshipServices()
         refreshInvitationDeliveryForegroundState()
+        Task { [weak self, weak next] in
+            guard let self, let next, viewModel === next else { return }
+            await refreshAccountForForeground()
+        }
     }
 
     private func bindCallRelationshipServices() {
+        guard viewModel?.usesPreviewTrial != true else { return }
         backupSession?.bind(to: viewModel)
         if let directRestoreDeviceClient { viewModel?.startDirectRestoreDeviceSync(using: directRestoreDeviceClient) }
     }

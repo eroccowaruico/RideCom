@@ -12,7 +12,11 @@ Standardの設定トップでは目的ごとにSectionを並べる。目的は�
 
 App Layout（`interfaceModePicker`）は2つを並べた標準の`Picker(.segmented)`（Standardは「標準／詳細」、Advancedは`Standard`／`Advanced`）。StandardのApp Layout（画面表示）には`Toggle`「グループタブを表示」（`showsGroupsTabToggle`）を置く。既定はOFF。値はアカウント別の`RideIntercom.settings.showsGroupsTab`に保存し、再起動後も使う。footerには、3人以上のグループを作成・一覧表示する設定で、オフでも1対1の接続を使えることを書く。初期値Standard、アカウント別端末設定として保持する。切替だけでは通話・選択・ミュートを変更しない。Standardはアカウント・本人の表示名・利用権、通話設定、通信経路への入口、音声入出力・VAD・録音再生チェックの順に表示し、リセットを最下部に置く。通信経路はCommunication（`communicationSettingsLink`）に有効な経路を表示し、別画面で設定する。Advanced Settings for Developers（`moreSettingsLink`）には見出し（`advancedSettingsWarningTitle`）と設定変更の注意（`advancedSettingsWarning`）、App Layout、Internet接続だけを置く。Audio Session・送信codecは[絶対ルール](../../../policies/開発方針.md#standardとadvancedの設計の絶対ルール)によりStandardに置かず、Advancedの設定だけで扱う。Internet接続は[通常サインインから自動で設定する](../通信仕様.md#通常サインインからインターネット通話の端末を登録する)。開発者向けの手動操作はここに置く。AdvancedはApp Layoutを先頭、通信経路とInternet接続を主画面に表示する。音声設定をAudio Session・Audio I/O・Voice Activity・Transmit Codec・Audio Checkの順に表示する。録音チェックの接続状態やmeterはAdvancedに限る。Sectionの見出しは両表示とも文字だけで、記号を付けない。App Layout、Internet接続、Audio Checkの各Sectionはモードごとに別の型を持つ。Standardと同じ語や部品をAdvancedで使い回さない。Standardは`StandardSettingsSections.swift`、Advancedは`AdvancedSettingsSections.swift`に置く。
 
-StandardのInternet接続では、設定済みの語と緑の印、または未設定の語を表示する。操作は「インターネット接続を設定」を置く。Advancedには端末資格の状態と設定の入口を表示する。両方の入口は同じApple接続シートを開く。
+StandardのInternet接続では、設定済みの語と緑の印、または未設定の語を表示する。操作は「インターネット通話を設定」を置く。Advancedには端末資格の状態と設定の入口を表示する。両方の入口は同じApple接続シートを開く。
+
+iPhone・iPadでは、署名済みのApp TransactionでSandbox配布を確認する。確認できた場合だけ、AdvancedのInternet Connectionの先頭に「試験用接続先」を置く。選択肢は「本番」と「プレビュー」。起動時は本番を選び、変更はその起動中に有効。通話中と接続待ちは切り替えられない。マイク許可待ち、相手登録、端末登録、サービス照会、音声チェックの間も同様とする。
+
+プレビューの端末資格がなければ「インターネット通話を設定」を開く。同じApple Accountで本人確認する。プレビューではアカウント削除ボタンを無効にする。
 
 
 Settings はアカウントのサインアウトと削除、通信経路、Audio Session、入出力、Audio Check、送信 codec、VAD、設定リセットを扱う。設定値の型、既定値、永続化は `docs/spec/App/Configuration/設定値一覧.md` を正とする。

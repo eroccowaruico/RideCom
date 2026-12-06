@@ -14,7 +14,7 @@ struct ContentView: View {
                 if viewModel.requiresAccountDataReset {
                     AccountDataResetView(viewModel: viewModel)
                 } else {
-                    SignedInContentView(viewModel: viewModel, selectedTab: $selectedTab)
+                    SignedInContentView(viewModel: viewModel, selectedTab: $selectedTab, owner: owner)
                 }
             } else {
                 AppleSignInView(account: owner.account, hasPendingInvite: pendingInviteURL != nil)
@@ -53,6 +53,9 @@ struct ContentView: View {
                 openInvitation(pendingInviteURL, in: viewModel)
                 self.pendingInviteURL = nil
             }
+        }
+        .onChange(of: owner.internetTrialEnvironment) { _, _ in
+            pendingInviteURL = nil
         }
         .onOpenURL { url in
             if url.scheme == "rideintercom", url.host == "call" { selectedTab = .call; return }

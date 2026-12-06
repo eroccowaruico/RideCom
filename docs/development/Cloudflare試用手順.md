@@ -305,9 +305,9 @@ undiciとsharpはローカル開発・検証や配備に使うNode.js側の依�
 
 Internet通話にはApple登録とSFU、通常通知にはApple登録とAPNs、TURNは中継を受け入れる場合に設定する。App・serverのコードと公開値はrepoへ置き、アカウント固有の鍵・profile・商品を外部で設定する。Apple側の設定については[OS権限と配布設定](OS権限と配布設定.md#identifierとapple-developerでの設定)。本節は実施順を示し、portalや実配置が設定済みであるとは扱わない。
 
-TestFlightに配布するAppは本番Workerを使う。固定Previewは開発署名での試用に使う。TestFlightでは同じビルドを2台に入れ、Internet通話と圏外の近距離通話から試す。通話の設定は端末登録・端末証明とSFUを先に揃える。通常通知のAPNsと、招待の背景転送用の鍵は、後続の各工程で照合する。[2端末の試用条件](../backlog/未実装課題.md#最初に試すインターネット通話と通知と招待)
+TestFlightの起動時は本番Workerを使う。iPhone・iPadではAdvancedから固定Previewを選び、同じApple Accountで通常の端末登録・通話を比較できる。固定Previewの試用前に[再作成](#固定previewを作り直せる条件)を済ませる。APNs Sandboxの試用には開発署名を使う。TestFlightでは同じビルドを2台に入れ、Internet通話と圏外の近距離通話から試す。通話の設定は端末登録・端末証明とSFUを先に揃える。通常通知のAPNsと、招待の背景転送用の鍵は、後続の各工程で照合する。[2端末の試用条件](../backlog/未実装課題.md#最初に試すインターネット通話と通知と招待)
 
-配布用Releaseは本番、開発署名のDebugは固定Previewを選ぶ。既存ビルドが参照する旧URLと新URLは[Worker URLの切り替え](../backlog/未実装課題.md#本番と固定previewのworker-urlをridecomに揃える)で扱う。Internet通話を試すときは、両端末で接続先と、その環境で使える端末資格・端末証明を確認する。揃っていれば通話を試し、不足する端末だけでApple登録や証明の取得を済ませる。初回登録の成否を調べる場合は、その結果を通話の合否と分けて記録する。[配布版とDebugの画面](../spec/App/UI/Settings.md#internet-connection)
+配布用Releaseの既定は本番、開発署名のDebugの既定は固定Preview。TestFlightで固定Previewを選んだ場合は同じ端末でも固定Previewへの登録が必要になる。既存ビルドが参照する旧URLと新URLは[Worker URLの切り替え](../backlog/未実装課題.md#本番と固定previewのworker-urlをridecomに揃える)で扱う。Internet通話を試すときは、両端末で接続先と、その環境で使える端末資格・端末証明を確認する。揃っていれば通話を試し、不足する端末だけでApple登録や証明の取得を済ませる。初回登録の成否を調べる場合は、その結果を通話の合否と分けて記録する。[配布版とDebugの画面](../spec/App/UI/Settings.md#internet-connection)
 
 2026-11-24。Cloudflareの本番ドメインは `ridecom` のproduction、固定の `preview` には `preview.workers.ridecom.yowamushi-inc.com` の割当があると管理APIで確認した。本番の新しいホストの `/health` は200、旧ホストは404。ビルドの既定値は[設定値一覧](../spec/App/Configuration/設定値一覧.md#開発用の既定接続値)を参照する。端末証明の発行元にはホスト名が含まれる。接続先が変わった端末は、新しいホストで登録を済ませる。アプリ画面で接続先を入力する操作はない。
 

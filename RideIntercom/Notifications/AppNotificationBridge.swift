@@ -80,7 +80,7 @@ final class AppNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
         return [.list]
     }
     func presentationOptions(for tap: CallNotificationTap) -> UNNotificationPresentationOptions {
-        guard let owner, let model = owner.viewModel, model.accountSession === owner.account,
+        guard let owner, let model = owner.viewModel, !model.usesPreviewTrial, model.accountSession === owner.account,
               model.hasCurrentAccountAccess, model.notifications.canReceive(tap) else { return [] }
         // A call includes waiting for peers and paused audio. Arrival never interrupts it.
         return model.hasAnyActiveGroupConnection ? [.list] : [.banner, .list, .sound]

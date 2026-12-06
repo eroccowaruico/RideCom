@@ -28,7 +28,8 @@ struct CallTargetQuery: EntityStringQuery {
 
 extension AppCallOwner {
     var callTargets: [(entity: CallTargetEntity, destination: CallDestination)] {
-        guard let model = viewModel, model.canStartCalls, model.groupStorageIssue == nil else { return [] }
+        guard let model = viewModel, !model.usesPreviewTrial, model.canStartCalls,
+              model.groupStorageIssue == nil else { return [] }
         return model.savedRemoteUsers.map {
             let entity = CallTargetEntity(
                 id: "\(model.localMemberIdentity.memberID)|user|\($0.id.uuidString)",
@@ -50,6 +51,9 @@ extension AppCallOwner {
         guard let viewModel, !account.deletion.blocksSignIn, account.userID != nil,
               viewModel.accountUserID == account.userID, viewModel.accountAccessID == account.accessID else {
             throw CallIntentError.unavailable(viewModel?.groupStorageNotice ?? "Sign in with Apple in RideCom first.")
+        }
+        guard !viewModel.usesPreviewTrial else {
+            throw CallIntentError.unavailable("Open RideCom to make calls during a Preview trial.")
         }
         return viewModel
     }

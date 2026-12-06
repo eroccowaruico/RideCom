@@ -4,6 +4,7 @@ struct AdvancedSettingsView: View {
     @Bindable var viewModel: IntercomViewModel
     @Binding var isEditingInternet: Bool
     let showsWatchSettings: Bool
+    let owner: AppCallOwner?
 
     var body: some View {
         AdvancedInterfaceModeSection(viewModel: viewModel)
@@ -15,7 +16,7 @@ struct AdvancedSettingsView: View {
         AdvancedCallNotificationStatusSection(notifications: viewModel.notifications)
         CallStatusDisplaySection(viewModel: viewModel)
         CommunicationPanel(viewModel: viewModel)
-        AdvancedInternetConnectionPanel(viewModel: viewModel, isEditing: $isEditingInternet)
+        AdvancedInternetConnectionPanel(viewModel: viewModel, isEditing: $isEditingInternet, owner: owner)
         AdvancedAudioSessionPanel(viewModel: viewModel)
         AudioIOPanel(viewModel: viewModel)
         VoiceActivityPanel(viewModel: viewModel, marksDefault: true)

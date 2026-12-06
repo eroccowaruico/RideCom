@@ -35,7 +35,7 @@ extension IntercomViewModel {
     }
 
     var permitsNotificationInternet: Bool {
-        callNotificationConnectionIssue == nil
+        !usesPreviewTrial && callNotificationConnectionIssue == nil
     }
 
     var callNotificationConnectionIssue: CallNotificationConnectionIssue? {
@@ -69,8 +69,10 @@ extension IntercomViewModel {
     /// Registers for notifications by itself when the OS allows them and lets every saved person notify you.
     func startNotifications() async {
         requestInvitationInternetReply()
-        await notifications.start()
-        sendNotificationPermissions()
+        if !usesPreviewTrial {
+            await notifications.start()
+            sendNotificationPermissions()
+        }
         await synchronizeGroupDeliveries()
     }
     /// Application data is a broadcast API. Personal grants therefore use only

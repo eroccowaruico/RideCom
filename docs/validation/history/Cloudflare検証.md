@@ -1348,3 +1348,11 @@ iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSY
 09:40 JSTに、本番配置 `148de918` と固定Previewの `/api/auth/apple/challenge` へ、合成UUIDを用いた正規の登録要求を1件ずつ送った。両方ともHTTP 200であり、要求と同じ端末ID、チャレンジIDとnonceの形式、約5分の有効期間を照合した。チャレンジの保存は期限で失効し、Durable Objectのアラームで削除する。試験ではAppleの本人確認結果を送っていないため、アカウント、端末資格、通話は作成していない。
 
 応答件数と合否の控えは `.validation/apple-registration-entry/result.json`。Macは既存の通常ログインを使っていると依頼者に確認した。保存済みログインの復元後に、新しいPreviewの端末資格を発行するにはAppleによる本人確認が別途必要になる。
+
+### TestFlightで通常の通話経路を環境別に試せるようにする
+
+2026-12-06。iPhone 12 miniの旧Build 3434は、既存のXCTestランナーで資格照会の操作まで進んだ。ランナーが新しい結果を判定できず、端末資格の合否は未確認とした。試験の前後で導入済みのBuildは3434だった。
+
+同じTestFlightとApple Accountで試せるよう、Advancedに試験配布用の接続先を追加した。Macの回帰試験51件が成功した。通話中の切替の拒否、固定Previewでの資格と本番資格の分離、本番復帰後のAppleログイン維持を検証した。固定Previewの宛先がウィジェットとショートカットに出ず、本番復帰後に本番の宛先を再表示することも確かめた。
+
+署名付きiOS Build 3647をXcode標準の当日フォルダへArchiveした。AppとWidgetの署名、App・Widget・WebRTCのdSYM、切替の日本語ラベル、Watch非同梱を確認した。次回用はBuild 3648。実TestFlight上での表示と切替、両環境での実端末登録と通話は未確認。控えは `.validation/testflight-trial-switch/`。

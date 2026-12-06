@@ -11,7 +11,7 @@ extension AppCallOwner {
     }
 
     var currentLivePresentation: CallLivePresentation? {
-        guard let model = viewModel, model.canStartCalls, model.hasAnyActiveGroupConnection,
+        guard let model = viewModel, !model.usesPreviewTrial, model.canStartCalls, model.hasAnyActiveGroupConnection,
               let reference = model.currentCallReference.displayedCall else { return nil }
         return .init(reference: reference, status: model.callStatus(for: reference.groupID),
                      isMuted: model.effectiveInputMuted, canControlMicrophone: model.canControlMicrophone)

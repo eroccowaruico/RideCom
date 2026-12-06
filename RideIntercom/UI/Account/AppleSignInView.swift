@@ -116,6 +116,7 @@ struct AccountSettingsPanel: View {
                 }
             Button("Delete Account", role: .destructive) { showsDeletion = true }
                 .accessibilityIdentifier("deleteAccountButton")
+                .disabled(viewModel.usesPreviewTrial)
                 .sheet(isPresented: $showsDeletion) { NavigationStack { AccountDeletionView(viewModel: viewModel) } }
         } header: { Text("Account") }
     }

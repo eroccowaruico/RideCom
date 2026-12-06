@@ -49,7 +49,7 @@ Apple DeveloperのCertificates, Identifiers & Profilesで、既存の登録を�
 | TestFlightと公開配布 | 配布署名を付けた段階で、実entitlementとInfoがともに `production` であることを確認する。IPAならPayload内のAppを調べ、内部テストへ直接送る場合はXcodeの配布署名と検証を使う。値が食い違う成果物は配布を保留する |
 | Releaseの開発署名試用 | development profileで試用する場合は、単一Build Settingを`development`へ明示上書きし、App Infoと署名を一緒に合わせる。公開Archiveと混同しない |
 
-APNsの実行に必要なserver設定は`NOTIFICATIONS_ENABLED`、`APNS_TOPIC`、`APNS_ENVIRONMENT`、`APNS_KEY_ID`、共通の`APPLE_TEAM_ID`。secretは`APNS_PRIVATE_KEY`と既存の`DEVICE_IDENTITY_SIGNING_KEY`である。topicはWidget/WatchではなくAppの`com.yowamushi-inc.RideIntercom.RideIntercom`とする。[通知server仕様](../spec/server/通知.md)に従い、topicは両環境へ上記の確定値を設定した。TestFlight Internal Onlyを含むTestFlightは本番Workerとproduction APNsを使う。開発署名で試す固定Previewはsandbox APNsを使う。環境別のWorker設定、通知用binding/migration、App側登録・取消が揃った後、明示された実サービス受入で確認する。通知の有効化で音声サービス・購入商品を同時に有効化しない。
+APNsの実行に必要なserver設定は`NOTIFICATIONS_ENABLED`、`APNS_TOPIC`、`APNS_ENVIRONMENT`、`APNS_KEY_ID`、共通の`APPLE_TEAM_ID`。secretは`APNS_PRIVATE_KEY`と既存の`DEVICE_IDENTITY_SIGNING_KEY`である。topicはWidget/WatchではなくAppの`com.yowamushi-inc.RideIntercom.RideIntercom`とする。[通知server仕様](../spec/server/通知.md)に従い、topicは両環境へ上記の確定値を設定した。TestFlight Internal Onlyを含むTestFlightは、既定で本番Workerとproduction APNsを使う。通話試験で固定Previewを選んでいる間は、アプリのAPNs端末登録と通知応答を停止する。開発署名で試す固定Previewはsandbox APNsを使う。環境別のWorker設定、通知用binding/migration、App側登録・取消が揃った後、明示された実サービス受入で確認する。通知の有効化で音声サービス・購入商品を同時に有効化しない。
 
 ## 商品と配布の残設定
 
@@ -73,7 +73,7 @@ Watchの埋込製品と依存ターゲットの除外は、Xcodeプロジェク�
 
 Xcodeで通常のRelease Archiveを生成し、Organizerから実際の配布先へexportした**最終artifact**を確認する。iOSは展開したPayload内、macOSは.app内のInfo.plistを使用する。
 
-TestFlightの内部・外部テストには本番用のRelease Archiveを使う。Appは本番Workerに接続し、Apple Distributionで署名したIPAのAPNs環境はproductionとする。固定Previewの試用には開発署名のDebugを使う。既存Archiveを選ぶ場合は、接続先を本番に固定した変更（`8a0dba79`）を含むコミットから作成したことを検証記録と照合する。Build 1962は接続先の固定前に作ったため、TestFlightの候補から外す。[環境別の試用手順](Cloudflare試用手順.md#利用者が行うapplecloudflareの設定と受入順)・[Build 1962の確認記録](history/バックログの優先順位と進捗の記録.md#build-1962で更新したwebrtcと配布署名を照合する)
+TestFlightの内部・外部テストには本番用のRelease Archiveを使う。Appは起動時に本番Workerへ接続し、Apple Distribution署名のIPAのAPNs環境はproductionとする。iPhone・iPadの試験配布では、Advancedで起動中だけ固定Previewへ切り替えて通話を試せる。APNs Sandboxの試用には開発署名のDebugを使う。既存Archiveを選ぶ場合は、接続先を本番に固定した変更（`8a0dba79`）を含むコミットから作成したことを検証記録と照合する。Build 1962は接続先の固定前に作ったため、TestFlightの候補から外す。[環境別の試用手順](Cloudflare試用手順.md#利用者が行うapplecloudflareの設定と受入順)・[Build 1962の確認記録](history/バックログの優先順位と進捗の記録.md#build-1962で更新したwebrtcと配布署名を照合する)
 
 TestFlightの内部・外部テストと公開配布では、書き出した成果物に含まれるWebRTCが本番用ビルドであることを確認する。[WebRTCの配布条件と照合手順](BuildWebRTC/WebRTCビルドスクリプト.md#testflightと公開版には本番用webrtcを使う)
 

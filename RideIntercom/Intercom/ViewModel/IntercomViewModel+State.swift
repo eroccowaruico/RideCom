@@ -4,8 +4,26 @@ import Foundation
 import RTC
 
 extension IntercomViewModel {
+    struct AccountContext {
+        let userID: String?
+        let accessID: UUID
+        var isRetired = false
+        var usesPreviewTrial = false
+    }
+
+    var accountUserID: String? { accountContext.userID }
+    var accountAccessID: UUID { accountContext.accessID }
+    var isRetired: Bool {
+        get { accountContext.isRetired }
+        set { accountContext.isRetired = newValue }
+    }
+    var usesPreviewTrial: Bool {
+        get { accountContext.usesPreviewTrial }
+        set { accountContext.usesPreviewTrial = newValue }
+    }
+
     var hasCurrentAccountAccess: Bool {
-        !accountSession.deletion.blocksSignIn && accountUserID != nil
+        !isRetired && !accountSession.deletion.blocksSignIn && accountUserID != nil
             && accountSession.userID == accountUserID && accountSession.accessID == accountAccessID
     }
     var canStartCalls: Bool { hasCurrentAccountAccess && !requiresAccountDataReset }

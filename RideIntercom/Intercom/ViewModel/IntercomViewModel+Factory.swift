@@ -15,9 +15,20 @@ extension IntercomViewModel {
     private static let processAudioSessionManager = SessionManager.AudioSessionManager()
 
     static func makeForCurrentProcess(accountSession: AppleAccountSession) -> IntercomViewModel? {
+        makeForCurrentProcess(accountSession: accountSession, usesPreviewTrial: false)
+    }
+
+    static func makeForPreviewTrial(accountSession: AppleAccountSession) -> IntercomViewModel? {
+        makeForCurrentProcess(accountSession: accountSession, usesPreviewTrial: true)
+    }
+
+    private static func makeForCurrentProcess(
+        accountSession: AppleAccountSession, usesPreviewTrial: Bool
+    ) -> IntercomViewModel? {
         guard let userID = accountSession.userID else { return nil }
         let base = Bundle.main.object(forInfoDictionaryKey: "StorageNamespace") as? String ?? "RideIntercom"
-        let namespace = AppleAccountSession.storageNamespace(base: base, userID: userID)
+        let namespace = AppleAccountSession.storageNamespace(
+            base: usesPreviewTrial ? base + ".PreviewTrial" : base, userID: userID)
         guard let defaults = UserDefaults(suiteName: namespace) else { return nil }
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(namespace, isDirectory: true).appendingPathComponent("Groups", isDirectory: true)
@@ -43,7 +54,8 @@ extension IntercomViewModel {
             store: groupStore, credentials: KeychainGroupCredentialStore(namespace: namespace)
         )
         let (callSession, internetSettingsStore) = callInfrastructure(
-            namespace: namespace, userID: userID, localIdentity: localMemberIdentityStore)
+            namespace: namespace, userID: userID, localIdentity: localMemberIdentityStore,
+            usesPreviewTrial: usesPreviewTrial)
         let model = IntercomViewModel(
             accountSession: accountSession,
             callAccessNow: callAccessNow,
@@ -53,16 +65,11 @@ extension IntercomViewModel {
             internetSettingsStore: internetSettingsStore,
             localMemberIdentityStore: localMemberIdentityStore,
             invitationAuthority: DirectInvitationAuthority(keychain: SystemKeychainSecretStore(), namespace: namespace),
-            requestMicrophoneAccess: {
-                let granted = await AVAudioApplication.requestRecordPermission()
-                if let denied = MicrophonePermissionLog.denied(AVAudioApplication.shared.recordPermission) {
-                    AppLoggers.app.notice("app.permission.microphone.denied", metadata: denied)
-                }
-                return granted
-            },
+            requestMicrophoneAccess: requestSystemMicrophoneAccess,
             callMicrophonePermission: systemCallMicrophonePermission,
             audioSessionManager: processAudioSessionManager
         )
+        model.usesPreviewTrial = usesPreviewTrial
         model.prepareProcessServices(callSession: callSession)
         return model
     }
@@ -89,8 +96,13 @@ extension IntercomViewModel {
     }
 
     private static func callInfrastructure(
-        namespace: String, userID: String, localIdentity: UserDefaultsLocalMemberIdentityStore
+        namespace: String, userID: String, localIdentity: UserDefaultsLocalMemberIdentityStore,
+        usesPreviewTrial: Bool
     ) -> (CallSession?, InternetConnectionSettingsStore) {
+        if usesPreviewTrial {
+            return (nil, InternetConnectionSettingsStore.makeForCurrentProcess(
+                namespace: namespace, usesPreviewTrial: true))
+        }
         #if DEBUG && RIDEINTERCOM_VALIDATION && targetEnvironment(simulator)
         if let trial = TrialTransmissionDeadline.loopbackInfrastructure(namespace: namespace) { return trial }
         if NotificationResponseFixture.usesLoopbackWorker,
@@ -130,6 +142,14 @@ extension IntercomViewModel {
         }
         groupDeliveryPathMonitor = monitor
         monitor.start(queue: .main)
+    }
+
+    private static func requestSystemMicrophoneAccess() async -> Bool {
+        let granted = await AVAudioApplication.requestRecordPermission()
+        if let denied = MicrophonePermissionLog.denied(AVAudioApplication.shared.recordPermission) {
+            AppLoggers.app.notice("app.permission.microphone.denied", metadata: denied)
+        }
+        return granted
     }
 
     private static func systemCallMicrophonePermission() -> CallMicrophonePermission {

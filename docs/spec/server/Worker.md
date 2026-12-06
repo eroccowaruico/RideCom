@@ -314,7 +314,7 @@ TURN資格は受け取った端末から別用途へ持ち出され得る。参�
 
 `server/wrangler.toml`のWorker名はCloudflareの`ridecom`と一致させる。Productionはtop-levelの`vars` / `durable_objects`、プレビューは`previews.vars` / `previews.durable_objects`を使用する。プレビューは通常変数とDO bindingをProductionから継承せず、DO namespaceもプレビューごとに分離される。top-levelの既存のmigration `v1`〜`v4`を保持する。
 
-TestFlightで配布したAppは、本番Workerとproduction APNsを使う。固定Previewは開発署名とsandbox APNsによる開発試用に使う。[配布環境の要求](../../requirements/製品要求.md#購入復元共有と公開条件)
+TestFlightで配布したAppは、起動時に本番Workerとproduction APNsを使う。iPhone・iPadの試験配布がAdvancedから固定Previewを選んだ場合は、その起動中だけ固定Previewの通話と端末登録を使う。APNs Sandboxの開発試用は開発署名で行う。[配布環境の要求](../../requirements/製品要求.md#購入復元共有と公開条件)
 
 固定PreviewのSFU App IDとTURN Key IDは `previews.vars` に記載する。Previews BaseのシークレットはPreview作成時に取り込まれる。既存の固定Previewに追加・更新するシークレットは、そのPreviewを対象に登録する。GitHub連携ではmainの配置コマンドと固定Previewの配置コマンドを分ける。[CloudflareのPreview設定](https://developers.cloudflare.com/workers/previews/configuration/#secrets)
 

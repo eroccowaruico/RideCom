@@ -60,6 +60,9 @@ extension AppCallOwner {
     func observeWidgetDestinations() {
         let snapshot = withObservationTracking {
             _ = systemSurfaceIsForeground // Retry a failed publication on foreground return.
+            guard viewModel?.usesPreviewTrial != true else {
+                return WidgetDestinationSnapshot(destinations: [])
+            }
             let targets = callTargets
             let destinations = targets.map { target in
                 WidgetCallDestination(id: target.entity.id, name: target.entity.name,

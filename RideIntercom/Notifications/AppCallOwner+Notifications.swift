@@ -3,7 +3,8 @@ import RTC
 
 extension AppCallOwner {
     func groupInvitationRecipient(for tap: GroupInvitationTap) -> IntercomViewModel? {
-        guard let model = viewModel, model.accountSession === account, model.hasCurrentAccountAccess,
+        guard let model = viewModel, !model.usesPreviewTrial, model.accountSession === account,
+              model.hasCurrentAccountAccess,
               let access = try? model.internetSettingsStore.notificationAccess(
                 memberID: model.localMemberIdentity.memberID),
               access.principal.userID == tap.recipientID else { return nil }
@@ -31,7 +32,8 @@ extension AppCallOwner {
     /// Only the notification response callback calls this method, never arrival.
     @discardableResult
     func respondToCallNotification(_ tap: CallNotificationTap) async -> Bool {
-        guard let model = viewModel, model.hasCurrentAccountAccess, model.accountSession === account,
+        guard let model = viewModel, !model.usesPreviewTrial, model.hasCurrentAccountAccess,
+              model.accountSession === account,
               model.notifications.canReceive(tap) else { return false }
         let accessID = model.accountAccessID
         model.callNotificationConnectionNotice = nil

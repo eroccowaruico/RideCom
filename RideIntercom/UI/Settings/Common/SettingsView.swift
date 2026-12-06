@@ -5,6 +5,7 @@ import UIKit
 
 struct SettingsView: View {
     @Bindable var viewModel: IntercomViewModel
+    var owner: AppCallOwner?
     @State private var isEditingInternet = false
 
     var body: some View {
@@ -14,7 +15,7 @@ struct SettingsView: View {
                                      showsWatchSettings: showsWatchSettings)
             } else {
                 AdvancedSettingsView(viewModel: viewModel, isEditingInternet: $isEditingInternet,
-                                     showsWatchSettings: showsWatchSettings)
+                                     showsWatchSettings: showsWatchSettings, owner: owner)
             }
         }
         .formStyle(.grouped)
