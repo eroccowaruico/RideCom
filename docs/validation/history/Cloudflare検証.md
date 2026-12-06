@@ -1695,3 +1695,16 @@ Build 3772の標準macOS合成試験8件が合格した。Standardが相手の�
 Build 3773の近距離での通常発信では、両端が接続し、相手1名を認証した。両方向の合成発話が実出力に届き、連続性も合格した。観測区間の接続失敗は0回。遅延は許容10 msの加算後に125.00／127.67 msと表示された。前者は丸め前に125 msを超え、遅延判定は両方向で不合格だった。専用Simulator 2台の音声設定を復元し、両台を回収した。次回用Buildは3774。控えは `/private/tmp/ridecom-bonjour-local-e2e/`。
 
 同じ作業で、別の相手が再発信前の待機中でも、先の接続の待機通知だけで発信候補に入ることを合成試験で確認した。修正後は受け取ったサービス名だけを再評価する。探索の更新と従来の再試行は引き続き全候補を評価する。局所の修正前1件が想定箇所で失敗し、修正後の近距離制御と経路復旧の13件は合格した。この回帰は候補選択の確認で、実機の無線切替は未確認。次回用Buildは3776。
+
+### Bonjourの代替候補修正から署名付きArchiveを作る
+
+2026-12-06。共有main `272106b8` から、共有 `RideIntercom` スキームとReleaseの署名設定でiOS、macOSの順に標準保存先へ直接作成した。
+
+両方でApp・Widget・WebRTCの署名とdSYMのUUIDを照合した。macOS版はarm64。iOSのカメラ参照検査に合格した。製品ソース、署名、共有スキームの入力は作成前後で一致した。次回用Buildは3778。控えは `.validation/bonjour-alternate-archive-272106b8/`。
+
+| プラットフォーム | Version／Build | Xcode標準保存先 |
+|---|---|---|
+| iOS | 1.0.0／3776 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 18.08.xcarchive` |
+| macOS | 1.0.0／3777 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 18.09.xcarchive` |
+
+Organizerの一覧表示、TestFlightへの送信、実機での同名Bonjour接続先の変化は未確認。
