@@ -1593,3 +1593,12 @@ iOS 27.2 Simulatorの共有スキームで、通話開始・終了、インタ�
 第2経路を開始する処理から優先経路を外し、優先経路は既存の再試行で準備が終わってから再開するようにした。局所試験は、準備中に第2経路だけが開始され、準備後に優先経路が一度だけ再開することを確かめる。同じRTCセッション、継続期限とミュートを保ち、終了した通話に古い開始要求を渡さない。実機の接続・切断の反復が同じ原因で起きたかは未確認。[RTCの経路仕様](../../spec/packages/RTC.md#混在通話と経路)
 
 共有の試験入口でRTC 176件とNative WebRTC 7件が合格した。Native試験では実QUICとWebRTCを使い、開始時と通話途中の媒体遮断を確認した。同期ゲートに待ち時間の上限を加えた最終版では、該当するRTCの4件と、macOSの通話操作・終了に関する22件が合格した。次回用Buildは3749。控えは `.validation/route-fallback-retry-aac08737/`。
+
+### 優先経路の再試行修正から署名付きArchiveを作る
+
+2026-12-06。共有main `bc839af0` から共有 `RideIntercom` スキームのRelease署名で、iOS、macOSの順にXcodeの標準保存先へ直接作成した。両方でApp・Widget・WebRTCの署名とdSYMのUUIDを照合し、iOSのカメラ参照検査に合格した。作成中に別の検証履歴が共有されたが、製品ソース、署名、共有スキームの入力は一致した。次回用Buildは3751。Organizerの一覧表示とTestFlightへの送信は未確認。控えは `.validation/fallback-retry-archive-bc839af0/`。
+
+| プラットフォーム | Version／Build | Xcode標準保存先 |
+|---|---|---|
+| iOS | 1.0.0／3749 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 16.33.xcarchive` |
+| macOS | 1.0.0／3750 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 16.34.xcarchive` |
