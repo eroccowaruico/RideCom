@@ -1576,3 +1576,12 @@ iOS 27.2 Simulatorの共有スキームで、通話開始・終了、インタ�
 混在条件では、Bは5.470秒でWebRTCが利用可能になり、8.611秒でグループ認証が成立した。AのWebRTCは8.589秒、グループ認証は10.221秒で成立した。Standardの表示状態が会話中になる時刻の差は24 msだった。
 
 本番で通話が止まる段階は、既存の両端接続試験でWebRTC経路を、試験用グループの `progress` でグループ認証、本人確認、利用許可、音声準備と媒体開始を観測して確かめる。媒体開始後の実再生は音声試験で確認する。保存済みの端末資格とメンバーIDが異なる場合の再登録修正 `2a315b40` と、接続拒否で終わった画面に理由と再接続の操作を残す修正 `e0301054` は個別に検証済み。実機で報告された反復と両端待機の原因は未特定。[両端接続試験](../../development/自動検証.md#mac-debugとiphone-testflightで本番の両端入室を確かめる)・[試験用通話の進行確認](../../spec/App/システム表示と通話操作.md#試験配布版を画面操作なしで試す)
+
+### 比較試験後の共有ソースから署名付きArchiveを作る
+
+2026-12-06。共有main `5020d81f` から共有 `RideIntercom` スキームのRelease署名で、iOS、macOSの順にXcodeの標準保存先へ直接作成した。同じ本人の別端末へ確認済みの個人削除を反映する修正 `78848afe` を含む。両方でApp・Widget・WebRTCの署名とdSYMのUUIDを照合し、iOSのカメラ参照検査に合格した。製品ソース、署名、共有スキームの入力は作成前後で一致した。次回用Buildは3748。Organizerの表示とTestFlightへの送信は未確認。控えは `.validation/standard-route-archive-5020d81f/`。
+
+| プラットフォーム | Version／Build | Xcode標準保存先 |
+|---|---|---|
+| iOS | 1.0.0／3746 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 16.22.xcarchive` |
+| macOS | 1.0.0／3747 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 16.23.xcarchive` |
