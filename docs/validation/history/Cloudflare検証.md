@@ -1364,3 +1364,11 @@ iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSY
 2026-12-06 10:14 JST。本番で100%稼働中のWorkerバージョン `70a7545f` が参照する `SignalingRoom` を照会した。Cloudflareの一覧を末尾まで取得し、保存データありのオブジェクトが12件あることと、照会前後で稼働配置が同一であることを確認した。取得結果は件数に絞った。[Durable Objectsの一覧API](https://developers.cloudflare.com/api/resources/durable_objects/)
 
 保存データの有無から、通話中の参加者、期限切れのセッション、回収待ちのICE資格は区別できない。通常の `/api/status` は料金枠の期限内予約を数えるため、0件でも回収待ちの確認は別に必要になる。通話管理のレコードはCloudflareのSQL APIが参照できないKV領域を使う。SFU App IDの切替は回収条件を確認できるまで保留する。現在のAppに対応するSecretを確保できた場合は、同じApp IDで認証と回収を再確認する。[SQLiteストレージの制約](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)・[切替前の回収条件](../../development/Cloudflare試用手順.md#sfuの接続先を切り替える前に通話を回収する)
+
+### 本番SFUのSecret再登録後にMacから入室する
+
+2026-12-06。共有mainの `server/wrangler.toml` と本番Workerの稼働設定で、依頼者が指定した本番SFU App IDとTURN Key IDの両方が一致した。10:26 JSTのダッシュボード更新後、10:27 JSTのWrangler配置でも両方のIDは一致し、SFUとTURNのSecretは登録されていた。鍵の値は読み取っていない。
+
+署名済みのMac Debug Build 3652で、10:29 JSTに本番へミュートのまま単独入室した。検証開始から7.88秒でWebRTCの接続完了を観測した。接続時は配置 `67e4f06f`、Workerバージョン `1e870ffe` で、TURNが有効だった。入室には有効なTURN資格の発行が必要な構成だった。実際に選ばれたICE経路は計測していない。10:30 JSTに後続の配置が稼働した。
+
+検証開始から91.03秒で試験通話の自動切断を観測した。試験用の招待キャッシュを回収し、Macの資格照会を復帰した。相手を招いた双方向音声、TURN中継の選択、本番通知の端末到着と「接続」は未確認。控えは `.validation/mac-sfu-after-secret.FxdkZR/live-summary.json`。次回用Buildは3653。
