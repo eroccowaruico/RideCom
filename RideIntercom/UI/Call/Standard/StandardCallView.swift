@@ -298,7 +298,7 @@ extension StandardCallView {
         let detail = status == .audioPaused ? viewModel.audioPauseError ?? status.detail : status.detail
         return (
             String(localized: .init(stringLiteral: status.title)),
-            detail.map { String(localized: .init(stringLiteral: $0)) }
+            viewModel.endedInternetCallNotice ?? detail.map { String(localized: .init(stringLiteral: $0)) }
         )
     }
 

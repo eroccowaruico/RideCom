@@ -32,6 +32,12 @@ extension IntercomViewModel {
         return internetCallSetupNotice
     }
 
+    var endedInternetCallNotice: String? {
+        guard isCurrentCallSelected, !hasAnyActiveGroupConnection,
+              let failure = internetTransportFailure, case .blocked = failure else { return nil }
+        return failure.notice
+    }
+
     var internetCallSetupNotice: String? {
         guard internetSettingsStore.permitsServiceAccess, enabledRTCTransportRoutes.contains(.webRTC) else {
             return nil

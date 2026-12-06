@@ -91,10 +91,12 @@ struct SignedInContentView: View {
             if listTab == .groups { listTab = .users }
             if selectedTab == .groups { selectedTab = .users }
         }
-        // Ending the call returns to the list; there is no screen just for reconnecting.
+        // A blocked attempt keeps its reason and Connect action in the open call panel.
         .onChange(of: viewModel.hasAnyActiveGroupConnection) { wasActive, isActive in
             if isActive { viewModel.callNotificationConnectionNotice = nil }
-            if wasActive && !isActive && selectedTab == .call { selectedTab = listTab }
+            if wasActive && !isActive && selectedTab == .call && viewModel.endedInternetCallNotice == nil {
+                selectedTab = listTab
+            }
         }
         .sheet(item: $viewModel.contactInvitationPresentation) { presentation in
             switch presentation {

@@ -113,15 +113,56 @@ struct CallLifecycleTests {
         testHarness.viewModel.selectGroup(IntercomSeedData.recentGroups[0])
         testHarness.viewModel.handleTransportEvent(
             .serviceBlocked(.manualRecovery("End the existing Internet call, then try again.")))
+        #expect(testHarness.viewModel.endedInternetCallNotice == nil)
         testHarness.viewModel.handleTransportEvent(.linkFailed(willRetry: false))
         #expect(testHarness.viewModel.connectionState == .idle)
         #expect(!testHarness.viewModel.canDisconnectCall)
-        #expect(testHarness.viewModel.connectivityNotice != nil)
+        #expect(testHarness.viewModel.endedInternetCallNotice == "End the existing Internet call, then try again.")
         testHarness.viewModel.connectLocal()
+        #expect(testHarness.viewModel.endedInternetCallNotice == nil)
         #expect(testHarness.viewModel.internetFailureDetail == nil)
         #expect(testHarness.viewModel.connectivityNotice == nil)
         #expect(testHarness.viewModel.connectionState != .idle)
         testHarness.viewModel.disconnect()
+    }
+
+    @Test func endedInternetCallNoticeBelongsToTheFailedDestination() {
+        let model = AppTestSupport.makeHarness(hasInternetCallCredential: true).viewModel
+        model.enabledRTCTransportRoutes = [.webRTC]
+        model.selectGroup(IntercomSeedData.recentGroups[0])
+        model.handleTransportEvent(.serviceBlocked(.manualRecovery("Reconnect Internet manually.")))
+        model.handleTransportEvent(.linkFailed(willRetry: false))
+        #expect(model.endedInternetCallNotice != nil)
+        model.selectGroup(IntercomSeedData.recentGroups[1], connectIfIdle: false)
+        #expect(model.endedInternetCallNotice == nil)
+        model.disconnect()
+    }
+
+    @Test(arguments: [true, false])
+    func normalCallEndDoesNotShowAnEndedInternetCallNotice(explicitEnd: Bool) {
+        let model = AppTestSupport.makeHarness(hasInternetCallCredential: true).viewModel
+        model.enabledRTCTransportRoutes = [.webRTC]
+        model.selectGroup(IntercomSeedData.recentGroups[0])
+        model.handleTransportEvent(.serviceBlocked(.manualRecovery("Reconnect Internet manually.")))
+        if explicitEnd {
+            #expect(model.endCall(model.currentCallReference))
+        } else {
+            model.handleTransportEvent(.disconnected)
+        }
+        #expect(!model.hasAnyActiveGroupConnection)
+        #expect(model.endedInternetCallNotice == nil)
+    }
+
+    @Test func recoverableInternetFailureDoesNotShowAnEndedCallNotice() {
+        let model = AppTestSupport.makeHarness(hasInternetCallCredential: true).viewModel
+        model.enabledRTCTransportRoutes = [.webRTC]
+        model.selectGroup(IntercomSeedData.recentGroups[0])
+        model.handleTransportEvent(.serviceError("Unavailable"))
+        model.handleTransportEvent(.linkFailed(willRetry: true))
+        #expect(model.connectionState == .reconnectingOffline)
+        #expect(model.hasAnyActiveGroupConnection)
+        #expect(model.endedInternetCallNotice == nil)
+        model.disconnect()
     }
 
     @Test func blockedInternetDoesNotSuppressIndependentLocalRecovery() {
