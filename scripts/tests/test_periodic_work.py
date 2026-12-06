@@ -187,6 +187,18 @@ class PeriodicWorkTests(unittest.TestCase):
         archive_due = [key for key in self.check(2440, 3020) if key.startswith("Archive@") and int(key[8:]) >= 2980]
         self.assertEqual(archive_due, ["Archive@2980", "Archive@2990", "Archive@3000", "Archive@3020"])
 
+    def test_archive_needs_both_platforms_in_its_own_record(self) -> None:
+        self.record += "Archive\t2990\t完了\tdocs/report.md\t確認\nArchive\t3000\t完了\tdocs/report.md\t今回\n"
+        ios = "| iOS | 1.0 / 42 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/Phone.xcarchive` | 未確認 |\n"
+        mac = "| macOS | 1.0 / 43 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/Mac.xcarchive` | 未確認 |\n"
+        for evidence in (ios, ios + "## 別の回\n" + mac, ios + mac.replace("検証済み", "失敗"),
+                         ios + mac.replace("Mac.xcarchive", "Phone.xcarchive"), ios + mac):
+            with self.subTest(evidence=evidence):
+                pending = dict(due_rows(self.record, 2440, 3000, self.now,
+                                        lambda _, evidence=evidence: f"## 確認\n## 今回\n{evidence}"))
+                self.assertNotIn("Archive@2990", pending)
+                self.assertEqual("Archive@3000" in pending, evidence != ios + mac)
+
     def test_security_audit_keeps_existing_rounds_and_switches_to_200(self) -> None:
         previous = "全体監査\t2900\t完了\tdocs/report.md\t確認\n"
         self.record += previous

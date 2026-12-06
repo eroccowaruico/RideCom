@@ -29,6 +29,7 @@ LAST_100_COMMIT_AUDIT = 2900
 # Earlier priority rounds keep their original evidence format.
 FIRST_INDEPENDENT_PRIORITY_ROUND = 2960
 FIRST_PRIORITY_SWITCH_RECORD = 2980
+FIRST_DUAL_PLATFORM_ARCHIVE = 3000
 FIRST_DAILY_RESOURCE_CHECK = datetime(2026, 12, 6, tzinfo=JST)
 FIRST_SHIFTED_SMALL_BUG_ROUND = 2945
 # Keep each previous interval, phase and last scheduled round readable in the ledger.
@@ -151,15 +152,21 @@ def print_unshared_build_notice(shared_build: int, project: str, excluded: int) 
         print("複数の重要度確認を通過します。検証済みの単位を共有し、次に着手する前に全件を確認してください。")
 
 
-def priority_review_id(document: str, heading: str, point: str, *, require_switch_record: bool = False) -> str | None:
-    """Find the start decision inside this round's cited section."""
+def record_section(document: str, heading: str) -> list[str]:
     headings = list(re.finditer(r"^(#{1,6}) +(.+)$", document, re.MULTILINE))
     for index, match in enumerate(headings):
         if match[2] != heading:
             continue
         end = next((item.start() for item in headings[index + 1:] if len(item[1]) <= len(match[1])),
                    len(document))
-        section = document[match.end():end].splitlines()
+        return document[match.end():end].splitlines()
+    return []
+
+
+def priority_review_id(document: str, heading: str, point: str, *, require_switch_record: bool = False) -> str | None:
+    """Find the start decision inside this round's cited section."""
+    section = record_section(document, heading)
+    if section:
         rows = [line.strip().strip("|").split("|") for line in section if line.startswith("| 独立着手判定 |")]
         if len(rows) != 1:
             return None
@@ -178,6 +185,23 @@ def priority_review_id(document: str, heading: str, point: str, *, require_switc
             return fields[2]
         return None
     return None
+
+
+def archives_verified(document: str, heading: str) -> bool:
+    archives = {}
+    for line in record_section(document, heading):
+        if not line.startswith(("| iOS |", "| macOS |")):
+            continue
+        fields = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(fields) != 5:
+            return False
+        platform, build, signing, path, organizer = fields
+        path = path.strip("`")
+        if (platform in archives or not build or signing != "検証済み" or not organizer
+                or not path.startswith("~/Library/Developer/Xcode/Archives/") or not path.endswith(".xcarchive")):
+            return False
+        archives[platform] = path
+    return archives.keys() == {"iOS", "macOS"} and len(set(archives.values())) == 2
 
 
 def due_rows(record: str, build: int, commits: int, now: datetime,
@@ -204,6 +228,9 @@ def due_rows(record: str, build: int, commits: int, now: datetime,
                 state = "独立着手判定待ち"
             else:
                 priority_reviews.add(review)
+        if (name == "Archive" and state == "完了" and int(point) >= FIRST_DUAL_PLATFORM_ARCHIVE
+                and not archives_verified(evidence, heading)):
+            state = "iOS・macOSのArchive記録待ち"
         rows[name][point] = state
     pending = []
     for name, (axis, step) in RULES.items():
