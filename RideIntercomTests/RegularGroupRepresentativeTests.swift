@@ -78,9 +78,9 @@ struct RegularGroupRepresentativeTests {
         fixture.harness.callSession.authenticate(representatives + ["00-tablet"])
         try fixture.deliver(fixture.signer("00-tablet", account: lastAccount))
         #expect(viewModel.groups[0].members.map(\.id) == roster)
-        #expect(viewModel.callAccessAdmittedMemberships == admitted)
+        #expect(admitted.allSatisfy { viewModel.callAccessAdmittedMemberships[$0.key] == $0.value })
+        #expect(viewModel.callAccessAdmittedMemberships[.init(rawValue: "00-tablet")] != nil)
         #expect(viewModel.peerProfiles[lastRepresentative]?.challenge == oldChallenge)
-        #expect(viewModel.peerProfiles["00-tablet"]?.verified == nil)
 
         // Even more candidates than the bounded temporary budget may not evict
         // an already verified, still-connected representative.
@@ -101,8 +101,8 @@ struct RegularGroupRepresentativeTests {
         for (id, account) in zip(phones, accounts) { try fixture.deliver(fixture.signer(id, account: account)) }
         for (id, account) in zip(tablets, accounts) { try fixture.deliver(fixture.signer(id, account: account)) }
         #expect(Set(viewModel.groups[0].members.map(\.id)) == Set(["local"] + phones))
-        #expect(Set(viewModel.callAccessAdmittedMemberships.keys.map(\.rawValue)) == Set(phones))
-        #expect(tablets.allSatisfy { viewModel.peerProfiles[$0]?.verified == nil })
+        #expect(Set(viewModel.currentRepresentativeProfiles.keys) == Set(phones))
+        #expect(Set(viewModel.callAccessAdmittedMemberships.keys.map(\.rawValue)) == Set(phones + tablets))
         #expect(viewModel.savedUsers.isEmpty)
         #expect(try viewModel.internetSettingsStore.notificationPermissions().isEmpty)
     }
@@ -126,7 +126,7 @@ struct RegularGroupRepresentativeTests {
         #expect(viewModel.callAccessAdmittedMemberships[.init(rawValue: "phone")] == replacementMembership)
     }
 
-    @Test func samePersonWaitsForActiveRepresentativeThenReplacesAfterFreshChallenge() throws {
+    @Test func samePersonSharesMediaThenReplacesRepresentativeAfterFreshChallenge() throws {
         let fixture = try RegularRepresentativeFixture(); defer { fixture.stop() }
         let viewModel = fixture.harness.viewModel, first = try fixture.signer("phone"),
             second = try fixture.signer("tablet")
@@ -138,7 +138,7 @@ struct RegularGroupRepresentativeTests {
         fixture.harness.callSession.authenticate(["phone", "tablet"])
         let pending = try fixture.profile(second)
         try fixture.deliver(pending)
-        #expect(viewModel.peerProfiles["tablet"]?.verified == nil)
+        #expect(viewModel.callAccessAdmittedMemberships[.init(rawValue: "tablet")] != nil)
         #expect(viewModel.groups[0].members.map(\.id) == ["local", "phone"])
         let count = fixture.harness.callSession.sentApplicationDataMessages.count
         fixture.harness.callSession.authenticate(["tablet"])
@@ -178,7 +178,7 @@ struct RegularGroupRepresentativeTests {
         #expect(viewModel.currentCallReference == reference)
         #expect(viewModel.savedRemoteUsers.first?.memberIDs == ["tablet"])
         fixture.harness.callSession.authenticate(["phone", "tablet"]); try fixture.deliver(second)
-        #expect(viewModel.peerProfiles["tablet"]?.verified == nil)
+        #expect(viewModel.callAccessAdmittedMemberships[.init(rawValue: "tablet")] != nil)
         fixture.harness.callSession.authenticate(["tablet"]); try fixture.deliver(second)
         #expect(viewModel.groups[0].members.map(\.id) == ["local", "tablet"])
         #expect(viewModel.savedRemoteUsers.first?.memberIDs == ["tablet"])

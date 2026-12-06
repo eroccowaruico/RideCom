@@ -42,30 +42,27 @@ extension IntercomViewModel {
         }
     }
 
-    func setRemotePeer(_ peerID: String, isTalking: Bool, voiceLevel: Float? = nil) {
-        var peakLevel: Float?
-        if let voiceLevel {
-            let clampedLevel = min(1, max(0, voiceLevel))
-            peakLevel = remoteVoicePeakWindows[peerID, default: VoicePeakWindow()].record(clampedLevel)
-        } else if !isTalking {
-            remoteVoicePeakWindows.removeValue(forKey: peerID)
-        }
+    func isRemoteMemberTalking(_ memberID: String, excluding peerID: String? = nil) -> Bool {
+        remoteVoiceReceivedAt.keys.contains { $0 != peerID && mediaRepresentativeID(for: $0) == memberID }
+    }
 
-        withMember(peerID) { member in
-            member.isTalking = isTalking
-            if let voiceLevel {
-                member.voiceLevel = min(1, max(0, voiceLevel))
-                member.voicePeakLevel = peakLevel ?? 0
-            } else if !isTalking {
-                member.silence()
-            }
-        }
+    func silenceRemotePeer(_ peerID: String, representedBy previousRepresentativeID: String? = nil) {
+        remoteVoiceReceivedAt.removeValue(forKey: peerID)
+        remoteVoicePeakWindows.removeValue(forKey: peerID)
+        let memberID = previousRepresentativeID ?? mediaRepresentativeID(for: peerID)
+        guard !isRemoteMemberTalking(memberID) else { return }
+        withMember(memberID) { $0.silence() }
+    }
+
+    func isRemoteVoiceMeterSilenced(for member: GroupMember) -> Bool {
+        member.isMuted && !isRemoteMemberTalking(member.id, excluding: member.id)
     }
 
     func setRemotePeerMuteState(peerID: String, isMuted: Bool) {
+        let anotherDeviceIsTalking = isRemoteMemberTalking(peerID, excluding: peerID)
         withMember(peerID) { member in
             member.isMuted = isMuted
-            if isMuted { member.silence() }
+            if isMuted && !anotherDeviceIsTalking { member.silence() }
         }
     }
 
@@ -78,7 +75,7 @@ extension IntercomViewModel {
     }
 
     func markPlayedAudioFrame(peerID: String) {
-        withMember(peerID) { member in
+        withMember(mediaRepresentativeID(for: peerID)) { member in
             member.playedAudioFrameCount += 1
             member.queuedAudioFrameCount = max(0, member.queuedAudioFrameCount - 1)
         }

@@ -263,7 +263,7 @@ extension IntercomViewModel {
     }
 
     func remoteOutputVolume(for peerID: String) -> Float {
-        remoteOutputVolumes[peerID] ?? Self.defaultRemoteOutputVolume
+        remoteOutputVolumes[mediaRepresentativeID(for: peerID)] ?? Self.defaultRemoteOutputVolume
     }
 
     func setRemoteOutputVolume(peerID: String, volume: Float) {

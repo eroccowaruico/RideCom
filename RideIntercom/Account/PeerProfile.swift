@@ -56,6 +56,7 @@ struct PeerProfileState {
     var membershipID: UUID?
     var challenge = UUID()
     var verified: VerifiedPeerProfile?
+    var mediaRepresentativeID: String?
     var nextRequestAt: TimeInterval = 0
     var requestInterval: TimeInterval = 1
     var remoteChallenge: UUID?

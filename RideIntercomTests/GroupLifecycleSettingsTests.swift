@@ -157,10 +157,11 @@ extension AppTests.GroupLifecycleTests {
         let harness = AppTestSupport.makeHarness()
         harness.viewModel.selectGroup(harness.viewModel.groups[0])
         let count = harness.groupStore.saveCount
+        harness.viewModel.remoteVoiceReceivedAt["member-108"] = Date().timeIntervalSince1970
         for _ in 0..<200 {
             harness.viewModel.setLocalVoiceLevel(0.2)
             harness.viewModel.setVoiceActive(true)
-            harness.viewModel.setRemotePeer("member-108", isTalking: true, voiceLevel: 0.3)
+            harness.viewModel.applyReceivedVoiceMemberState(peerID: "member-108", voiceLevel: 0.3)
             harness.viewModel.markPlayedAudioFrame(peerID: "member-108")
         }
         #expect(harness.groupStore.saveCount == count)

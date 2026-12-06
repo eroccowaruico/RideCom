@@ -100,11 +100,14 @@ extension IntercomViewModel {
     func applyReceivedVoiceMemberState(peerID: String, voiceLevel: Float) {
         let clampedLevel = min(1, max(0, voiceLevel))
         let peakLevel = remoteVoicePeakWindows[peerID, default: VoicePeakWindow()].record(clampedLevel)
-        let isTalking = remoteVoiceReceivedAt[peerID] != nil
-        withMember(peerID) { member in
-            member.isTalking = isTalking
-            member.voiceLevel = clampedLevel
-            member.voicePeakLevel = peakLevel
+        let memberID = mediaRepresentativeID(for: peerID)
+        let anotherDeviceIsTalking = isRemoteMemberTalking(memberID, excluding: peerID)
+        withMember(memberID) { member in
+            member.isTalking = remoteVoiceReceivedAt[peerID] != nil || anotherDeviceIsTalking
+            if clampedLevel > 0 || !anotherDeviceIsTalking {
+                member.voiceLevel = clampedLevel
+                member.voicePeakLevel = peakLevel
+            }
             member.receivedAudioPacketCount += 1
             member.queuedAudioFrameCount += 1
         }
@@ -114,16 +117,14 @@ extension IntercomViewModel {
         let connectedPeerIDSet = Set(connectedPeerIDs)
         let disconnectedPeerIDs = authenticatedPeerIDs.filter { !connectedPeerIDSet.contains($0) }
         authenticatedPeerIDs.removeAll { !connectedPeerIDSet.contains($0) }
-        peerProfiles = peerProfiles.filter { connectedPeerIDSet.contains($0.key) }
-        retryWaitingRepresentativeProfiles(afterDeparture: !disconnectedPeerIDs.isEmpty)
+        updatePeerProfilesAfterDeparture(peerProfiles.filter { connectedPeerIDSet.contains($0.key) })
 
         for peerID in disconnectedPeerIDs {
             do { try audioPipeline.stopReceivePeer(peerID) } catch {
                 audioErrorMessage = "Could not release the rider's audio. Reconnect to reset audio."
             }
-            remoteVoiceReceivedAt.removeValue(forKey: peerID)
+            silenceRemotePeer(peerID)
             remoteRuntimeStatuses.removeValue(forKey: peerID)
-            setRemotePeer(peerID, isTalking: false)
         }
     }
 }

@@ -12,13 +12,14 @@ extension RegularGroupRepresentativeTests {
         let removed = try fixture.signer("phone")
         let secondDevice = try fixture.signer("tablet")
         let remaining = try fixture.signer("remaining", account: "c")
-        fixture.harness.callSession.authenticate(["phone", "remaining"])
-        try fixture.deliver(removed); try fixture.deliver(remaining)
-        #expect(Set(viewModel.callAccessAdmittedMemberships.keys.map(\.rawValue)) == ["phone", "remaining"])
+        fixture.harness.callSession.authenticate(["phone", "tablet", "remaining"])
+        try fixture.deliver(removed); try fixture.deliver(secondDevice); try fixture.deliver(remaining)
+        #expect(Set(viewModel.callAccessAdmittedMemberships.keys.map(\.rawValue)) == ["phone", "tablet", "remaining"])
         let call = viewModel.currentCallReference
         #expect(viewModel.removeMember("phone", from: fixture.groupID))
         #expect(viewModel.currentCallReference == call)
         #expect(Set(viewModel.callAccessAdmittedMemberships.keys.map(\.rawValue)) == ["remaining"])
+        #expect(viewModel.peerProfiles["tablet"] == nil)
         viewModel.disconnect()
         viewModel.reloadSavedGroups()
         viewModel.selectGroup(try #require(viewModel.groups.first { $0.id == fixture.groupID }))
@@ -215,12 +216,13 @@ extension RegularGroupRepresentativeTests {
         #expect(viewModel.groupStorageIssue != nil)
     }
 
-    @Test func pendingSecondDeviceCannotSponsorOrKeepEstablishedConversationAlive() throws {
+    @Test func additionalDeviceUsesEstablishedAccessWithoutSponsoringOrKeepingTheConversationAlive() throws {
         let fixture = try RegularRepresentativeFixture(enforce: true); defer { fixture.stop() }
         let viewModel = fixture.harness.viewModel
         fixture.harness.callSession.authenticate(["phone"]); try fixture.deliver(fixture.signer("phone"))
         fixture.harness.callSession.authenticate(["phone", "tablet"]); try fixture.deliver(fixture.signer("tablet"))
-        #expect(viewModel.peerProfiles["tablet"]?.verified == nil)
+        #expect(viewModel.peerProfiles["tablet"]?.verified != nil)
+        #expect(viewModel.callAccessAdmittedMemberships.isEmpty)
         let status = SharedCallAccess(groupID: fixture.groupID, recipientMemberID: "local",
             challenge: try #require(viewModel.peerProfiles["tablet"]?.challenge), revision: 1, hasActiveRight: true,
             activeUntil: nil, mediaReady: true, isEstablished: true, lastSponsoredStart: nil)
@@ -228,12 +230,15 @@ extension RegularGroupRepresentativeTests {
         viewModel.receiveCallAccess(
             peerID: "tablet",
             message: .init(namespace: SharedCallAccess.namespace, payload: try JSONEncoder().encode(signed)))
-        #expect(viewModel.peerProfiles["tablet"]?.callAccess == nil)
+        #expect(viewModel.peerProfiles["tablet"]?.callAccess == signed)
         #expect(!viewModel.canPrepareCallMedia)
+        #expect(viewModel.callAccessAdmittedMemberships.isEmpty)
         _ = viewModel.callAccessState.establish(now: 100, sponsored: true, remoteEstablished: false, mediaReady: true)
         #expect(viewModel.callAccessState.isEstablished)
+        #expect(Set(viewModel.callAccessAdmittedMemberships.keys.map(\.rawValue)) == ["tablet"])
         fixture.harness.callSession.authenticate(["tablet"])
         #expect(!viewModel.callAccessState.isEstablished)
+        #expect(viewModel.peerProfiles["tablet"]?.callAccess == nil)
         #expect(viewModel.callAccessAdmittedMemberships.isEmpty)
     }
 

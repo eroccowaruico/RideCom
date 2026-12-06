@@ -207,11 +207,18 @@ extension IntercomViewModel {
             guard groups.contains(where: { $0.id == groupID && $0.kind == .group }) else { return false }
             return deleteGroup(groupID, receipt: receipt)
         }
-        let removed: Set<String>
+        var removed: Set<String>
         do {
             removed = try groupRepository.removeGroupMember(
                 memberID, from: groupID, receipt: receipt, now: callAccessNow().timeIntervalSince1970)
         } catch { reportGroupStorageError(error); return false }
+        if activeGroupID == groupID, let record = groupRepository.snapshot?.groups.first(where: { $0.id == groupID }) {
+            removed.formUnion(peerProfiles.compactMap { id, state in
+                guard let identity = state.verified?.identity,
+                      record.excludesMember(id, principal: identity.principal) else { return nil }
+                return id
+            })
+        }
         refreshStoredAccountCall(groupID)
         refreshGroupStorageStatus()
         groupErrorMessage = nil

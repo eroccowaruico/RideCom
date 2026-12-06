@@ -7,8 +7,7 @@ import SessionManager
 extension IntercomViewModel {
     func expireRemoteTalkers(now: TimeInterval = Date().timeIntervalSince1970) {
         for (peerID, lastVoiceAt) in remoteVoiceReceivedAt where now - lastVoiceAt >= remoteTalkerTimeout {
-            setRemotePeer(peerID, isTalking: false)
-            remoteVoiceReceivedAt.removeValue(forKey: peerID)
+            silenceRemotePeer(peerID)
         }
     }
 
@@ -93,10 +92,10 @@ extension IntercomViewModel {
             opusBitRate: opusBitRate,
             overallOutputVolume: overallOutputVolume,
             isOutputMuted: isOutputMuted,
-            peerOutputVolumes: remoteOutputVolumes,
+            peerOutputVolumes: mediaSettings(remoteOutputVolumes),
             transmitSoundIsolationEnabled: isSoundIsolationEnabled,
             receiveMixSoundIsolationEnabled: receiveMixSoundIsolationEnabled,
-            peerSoundIsolationEnabled: remoteSoundIsolationEnabled,
+            peerSoundIsolationEnabled: mediaSettings(remoteSoundIsolationEnabled),
             maximumBufferedDuration: 0.2,
             receiveMaximumBufferedDuration: AppAudioPipelineConfiguration.callReceiveMaximumBufferedDuration,
             receivePlayoutDelay: AppAudioPipelineConfiguration.callReceivePlayoutDelay
@@ -154,18 +153,49 @@ extension IntercomViewModel {
         }
     }
 
+    func keepRepresentativeAudioSettings(
+        from previous: [String: AccountDeviceBinding], to current: [String: AccountDeviceBinding]
+    ) {
+        let volume = remoteOutputVolumes
+        let isolation = remoteSoundIsolationEnabled
+        let replacements = previous.compactMap { id, binding -> (String, String)? in
+            guard id != localMemberIdentity.memberID, current[id] == nil,
+                  let replacement = current.first(where: { $0.value.principal == binding.principal }),
+                  replacement.key != localMemberIdentity.memberID else { return nil }
+            return (id, replacement.key)
+        }
+        guard !replacements.isEmpty else { return }
+        for (previousID, currentID) in replacements {
+            remoteOutputVolumes.removeValue(forKey: previousID)
+            remoteSoundIsolationEnabled.removeValue(forKey: previousID)
+            remoteOutputVolumes[currentID] = volume[previousID]
+            remoteSoundIsolationEnabled[currentID] = isolation[previousID]
+        }
+        updateAudioPipelineOutputSettings()
+        updateAudioPipelineEffectSettings()
+    }
+
+    private func mediaSettings<Value>(_ settings: [String: Value]) -> [String: Value] {
+        var projected = settings
+        for (id, state) in peerProfiles {
+            guard let representative = state.mediaRepresentativeID else { continue }
+            projected[id] = settings[representative]
+        }
+        return projected
+    }
+
     func updateAudioPipelineOutputSettings() {
         audioPipeline.updateOutput(
             overallVolume: overallOutputVolume,
             isMuted: isOutputMuted,
-            peerOutputVolumes: remoteOutputVolumes
+            peerOutputVolumes: mediaSettings(remoteOutputVolumes)
         )
     }
 
     func updateAudioPipelineEffectSettings() {
         do {
             try audioPipeline.updateSoundIsolation(transmit: isSoundIsolationEnabled,
-                receiveMix: receiveMixSoundIsolationEnabled, peers: remoteSoundIsolationEnabled)
+                receiveMix: receiveMixSoundIsolationEnabled, peers: mediaSettings(remoteSoundIsolationEnabled))
         } catch {
             audioErrorMessage = "Audio effect configuration failed"
             stopAudioPipeline()

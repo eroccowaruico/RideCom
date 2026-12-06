@@ -64,7 +64,7 @@ extension GroupRepository {
     }
 
     @discardableResult
-    func receiveProfile(_ profile: VerifiedPeerProfile, connectedMemberIDs: Set<String> = []) throws -> Bool {
+    func receiveProfile(_ profile: VerifiedPeerProfile, connectedMemberIDs connected: Set<String> = []) throws -> Bool {
         let name = profile.displayName, memberID = profile.identity.memberID, groupID = profile.groupID
         guard let snapshot else { throw IntercomGroupError.storageUnavailable }
         guard memberID != localMemberID, IntercomGroup.isValidName(name),
@@ -81,10 +81,11 @@ extension GroupRepository {
             users[user].displayName = name
             principal = principal ?? users[user].principal
         }
-        if snapshot.groups[index].excludesMember(memberID, principal: principal) { return false }
-        guard applyMemberProfile(profile, retaining: connectedMemberIDs, to: &groups[index], users: &users)
-        else { return false }
-        if groups[index] != (try snapshot.groups[index].group()) || users != snapshot.users {
+        let record = snapshot.groups[index]
+        guard !record.excludesMember(memberID, principal: principal) else { return false }
+        if record.connectedRepresentative(for: profile.identity, retaining: connected) != nil { return true }
+        guard applyMemberProfile(profile, retaining: connected, to: &groups[index], users: &users) else { return false }
+        if groups[index] != (try record.group()) || users != snapshot.users {
             try update(groups, credential: nil, users: users)
         }
         return true

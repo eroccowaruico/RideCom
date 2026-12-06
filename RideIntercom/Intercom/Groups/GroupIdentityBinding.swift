@@ -119,3 +119,16 @@ extension GroupSnapshot {
         }
     }
 }
+
+extension GroupSnapshot.Record {
+    /// A certified additional device uses the live representative without occupying its saved slot.
+    func connectedRepresentative(for identity: VerifiedDeviceProof, retaining connected: Set<String>) -> String? {
+        guard kind == .group, let principal = identity.principal,
+              !members.contains(where: { $0.id == identity.memberID }),
+              matchesInvitationDeviceKey(identity.publicKey, for: identity.memberID),
+              !excludesMember(identity.memberID, principal: principal) else { return nil }
+        return accountDevices.first { memberID, binding in
+            binding.principal == principal && connected.contains(memberID) && members.contains { $0.id == memberID }
+        }?.key
+    }
+}

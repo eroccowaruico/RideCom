@@ -60,6 +60,11 @@ extension IntercomViewModel {
 
     func callAccessPeerProfilesChanged(from previous: [String: PeerProfileState]) {
         let previousAdmission = admittedCallAccessMemberships(in: previous)
+        let previousRepresentatives = previous.compactMapValues(\.mediaRepresentativeID)
+        if previousRepresentatives != peerProfiles.compactMapValues(\.mediaRepresentativeID) {
+            updateAudioPipelineOutputSettings()
+            updateAudioPipelineEffectSettings()
+        }
         callAccessPeersChanged()
         if previousAdmission != callAccessAdmittedMemberships {
             callSession.setAudioPolicy(currentCallAudioPolicy())
@@ -144,7 +149,7 @@ extension IntercomViewModel {
         guard enforceCallAccess, canStartCalls, message.namespace == SharedCallAccess.namespace,
             message.payload.count <= 8192,
             authenticatedPeerIDs.contains(peerID), var state = peerProfiles[peerID], state.membershipID != nil,
-            let verified = currentRepresentativeProfiles[peerID]?.verified,
+            let verified = mediaProfiles(in: peerProfiles)[peerID]?.verified,
               let value = message.decodedPayload(SharedCallAccess.self, from: peerID),
               value.groupID == activeGroupID, value.recipientMemberID == localMemberIdentity.memberID,
               value.challenge == state.challenge, value.revision > (state.callAccess?.revision ?? 0),

@@ -112,7 +112,8 @@ struct RemoteParticipantRowView: View {
     }
 
     private var participantMeter: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.small) {
+        let isSilenced = viewModel.isRemoteVoiceMeterSilenced(for: member)
+        return VStack(alignment: .leading, spacing: AppSpacing.small) {
             Label {
                 Text(verbatim: "Input")
             } icon: {
@@ -122,10 +123,9 @@ struct RemoteParticipantRowView: View {
             .foregroundStyle(member.isMuted ? AppColorPalette.danger : AppColorPalette.textSecondary)
 
             VoiceMeterView(
-                level: member.isMuted ? 0 : member.voiceLevel,
-                peakLevel: member.isMuted ? 0 : member.voicePeakLevel,
-                // The implementation's values beside the bar: LEVEL n  PEAK n, or MUTED.
-                isMuted: member.isMuted
+                level: isSilenced ? 0 : member.voiceLevel,
+                peakLevel: isSilenced ? 0 : member.voicePeakLevel,
+                isMuted: isSilenced
             )
         }
         .accessibilityIdentifier("participantVoiceLevel\(index)")

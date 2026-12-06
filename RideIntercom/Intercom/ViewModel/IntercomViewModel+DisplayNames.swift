@@ -44,22 +44,41 @@ extension IntercomViewModel {
                 next[id] = PeerProfileState(membershipID: member.membershipID)
             }
         }
-        let departed = Set(peerProfiles.keys).subtracting(next.keys)
-        peerProfiles = next
-        retryWaitingRepresentativeProfiles(afterDeparture: !departed.isEmpty)
+        updatePeerProfilesAfterDeparture(next)
     }
 
-    func retryWaitingRepresentativeProfiles(afterDeparture departed: Bool) {
-        guard departed, groups.first(where: { $0.id == activeGroupID })?.kind == .group else { return }
-        for peerID in peerProfiles.keys where peerProfiles[peerID]?.verified == nil {
-            peerProfiles[peerID]?.challenge = UUID()
-            peerProfiles[peerID]?.nextRequestAt = 0
-            peerProfiles[peerID]?.requestInterval = 1
+    func updatePeerProfilesAfterDeparture(_ next: [String: PeerProfileState]) {
+        let lostMembership = peerProfiles.contains { id, state in
+            next[id] == nil || next[id]?.membershipID != state.membershipID
+        }
+        guard lostMembership, let group = groups.first(where: { $0.id == activeGroupID }), group.kind == .group else {
+            peerProfiles = next
+            return
+        }
+        let departedPrincipals = Set(currentRepresentativeProfiles.compactMap { id, state -> AccountPrincipal? in
+            guard next[id]?.membershipID != state.membershipID else { return nil }
+            return group.accountDevices[id]?.principal
+        })
+        let previous = peerProfiles
+        peerProfiles = next.mapValues { state in
+            var updated = state
+            if let verified = state.verified,
+               !departedPrincipals.contains(where: { $0 == verified.identity.principal }) { return state }
+            updated.verified = nil
+            updated.mediaRepresentativeID = nil
+            updated.callAccess = nil
+            updated.challenge = UUID()
+            updated.nextRequestAt = 0
+            updated.requestInterval = 1
+            return updated
+        }
+        for (id, state) in previous where state.mediaRepresentativeID != peerProfiles[id]?.mediaRepresentativeID {
+            silenceRemotePeer(id, representedBy: state.mediaRepresentativeID)
         }
         sendPeerProfileChallenges()
     }
 
-    /// Resolve every media/access participant against the same durable roster.
+    /// Saved representatives count as conversation participants.
     func representativeProfiles(in profiles: [String: PeerProfileState]) -> [String: PeerProfileState] {
         guard let group = groups.first(where: { $0.id == activeGroupID }), group.kind == .group else { return profiles }
         let members = Set(group.members.map(\.id))
@@ -73,6 +92,22 @@ extension IntercomViewModel {
 
     var currentRepresentativeProfiles: [String: PeerProfileState] { representativeProfiles(in: peerProfiles) }
 
+    func mediaProfiles(in profiles: [String: PeerProfileState]) -> [String: PeerProfileState] {
+        let representatives = representativeProfiles(in: profiles)
+        guard let record = groupRepository.snapshot?.groups.first(where: { $0.id == activeGroupID }),
+              record.kind == .group else { return representatives }
+        let connected = Set(representatives.compactMap { id, state in state.membershipID == nil ? nil : id })
+        let additional = profiles.filter { _, state in
+            guard state.membershipID != nil, let identity = state.verified?.identity,
+                  let representativeID = state.mediaRepresentativeID,
+                  identity.principal != localAccountPrincipal else { return false }
+            return record.connectedRepresentative(for: identity, retaining: connected) == representativeID
+        }
+        return representatives.merging(additional) { representative, _ in representative }
+    }
+
+    func mediaRepresentativeID(for peerID: String) -> String { peerProfiles[peerID]?.mediaRepresentativeID ?? peerID }
+
     static func admittedMemberships(in profiles: [String: PeerProfileState]) -> [RTC.PeerID: UUID] {
         profiles.reduce(into: [:]) { admitted, entry in
             if entry.value.verified != nil, let membership = entry.value.membershipID {
@@ -84,7 +119,7 @@ extension IntercomViewModel {
     var callAccessAdmittedMemberships: [RTC.PeerID: UUID] { admittedCallAccessMemberships(in: peerProfiles) }
 
     func admittedCallAccessMemberships(in profiles: [String: PeerProfileState]) -> [RTC.PeerID: UUID] {
-        let admitted = representativeProfiles(in: profiles).filter {
+        let admitted = mediaProfiles(in: profiles).filter {
             !enforceCallAccess
                 || (callAccessState.isEstablished
                     && ($0.value.callAccess?.mediaReady == true || $0.value.callAccess?.isEstablished == true))
@@ -193,10 +228,13 @@ extension IntercomViewModel {
                 return
             }
             let retaining = groups.first(where: { $0.id == groupID })?.kind == .group
-                ? Set(currentRepresentativeProfiles.keys).union([peerID]) : Set(authenticatedPeerIDs)
+                ? Set(currentRepresentativeProfiles.compactMap { id, state in state.membershipID == nil ? nil : id })
+                    .union([peerID]) : Set(authenticatedPeerIDs)
             guard try groupRepository.receiveProfile(verified, connectedMemberIDs: retaining) else { return }
             refreshStoredAccountCall(groupID)
             state.verified = verified
+            let group = groupRepository.snapshot?.groups.first { $0.id == groupID }
+            state.mediaRepresentativeID = group?.connectedRepresentative(for: verified.identity, retaining: retaining)
             peerProfiles[peerID] = state
             refreshGroupStorageStatus()
             refreshCallAccess()

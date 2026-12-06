@@ -121,8 +121,9 @@ extension StandardCallView {
             Spacer()
             // Only someone in the conversation has a voice to show; still and grey while quiet.
             if group.id == viewModel.activeGroupID, viewModel.authenticatedPeerIDs.contains(member.id) {
-                StandardVoiceIndicator(kind: .peer, level: member.voiceLevel, isSilenced: member.isMuted,
-                                       label: Text("\(member.resolvedDisplayName)'s voice"))
+                StandardVoiceIndicator(kind: .peer, level: member.voiceLevel,
+                    isSilenced: viewModel.isRemoteVoiceMeterSilenced(for: member),
+                    label: Text("\(member.resolvedDisplayName)'s voice"))
                     .accessibilityIdentifier("standardVoiceIndicator-\(member.id)")
             }
         }

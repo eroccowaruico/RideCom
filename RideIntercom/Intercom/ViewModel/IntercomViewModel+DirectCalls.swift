@@ -172,7 +172,8 @@ extension IntercomViewModel {
     func refreshStoredAccountCall(_ groupID: UUID) {
         guard let index = groups.firstIndex(where: { $0.id == groupID }),
               var stored = groupRepository.storedGroup(groupID) else { return }
-        let runtime = Dictionary(uniqueKeysWithValues: groups[index].members.map { ($0.id, $0) })
+        let previous = groups[index]
+        let runtime = Dictionary(uniqueKeysWithValues: previous.members.map { ($0.id, $0) })
         stored.members = stored.members.map { member in
             var result = runtime[member.id] ?? member
             result.displayName = member.displayName; result.localName = member.localName
@@ -180,6 +181,9 @@ extension IntercomViewModel {
         }
         groups[index] = stored
         if selectedGroup?.id == groupID { selectedGroup = stored }
+        if groupID == activeGroupID, previous.kind == .group, stored.kind == .group {
+            keepRepresentativeAudioSettings(from: previous.accountDevices, to: stored.accountDevices)
+        }
     }
 
     func directCallAccountRecipient(for group: IntercomGroup) -> AccountPrincipal? {
