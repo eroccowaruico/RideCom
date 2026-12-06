@@ -187,6 +187,7 @@ struct AudioE2ENetworkRun {
     let recordsLocalStartup: Bool
     let measuresDuplexLatency: Bool
     let deadlineTrial: Bool
+    let checksInitialJoinRecovery: Bool
     let dualRouteRole: String?
     let dualRouteStartDelay: Int?
 
@@ -290,6 +291,7 @@ struct AudioE2ENetworkRun {
         recordsLocalStartup = env["AUDIO_E2E_RECORD_LOCAL_STARTUP"] == "1"
         measuresDuplexLatency = env["AUDIO_E2E_DUPLEX_LATENCY"] == "1"
         deadlineTrial = env["AUDIO_E2E_TIMED_TRIAL"] == "1"
+        checksInitialJoinRecovery = env["AUDIO_E2E_INITIAL_JOIN_RECOVERY"] == "1"
         dualRouteRole = env["AUDIO_E2E_DUAL_ROUTE_ROLE"]
         dualRouteStartDelay = env["AUDIO_E2E_DUAL_ROUTE_START_DELAY"].map { Int($0) ?? -1 }
         if rejoinsFromNewContactInvitation {
@@ -308,6 +310,8 @@ struct AudioE2ENetworkRun {
         XCTAssertTrue(!rejoinsFromNewContactInvitation
             || (startsFromSavedContact && transport == "webrtc" && invitationPair?.isValid == true))
         verifyDualRouteConfiguration()
+        XCTAssertTrue(!checksInitialJoinRecovery || (startsFromSavedGroup && transport == "webrtc"
+            && scenarios.count == 1 && !recovery && dualRouteRole == nil))
         if standaloneDiagnostics { XCTAssertTrue(standaloneReceiver) }
         XCTAssertFalse(observesStandaloneTrialSender && (!standaloneReceiver || standaloneDiagnostics))
         if standaloneReceiver {

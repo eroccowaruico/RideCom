@@ -200,6 +200,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                                                '--saved-group-start', '--background-recovery', '300'],
              ['late-internet', 'background-mic-off', 'background-internet-recovered',
               'background-internet-duplex'], ['default']),
+            ('initial-join-recovery', ['--transport', 'webrtc', '--matrix', 'smoke', '--two-simulators',
+                                       '--saved-group-start', '--initial-join-recovery'], ['default'], ['default']),
             ('both-routes', ['--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start',
                              '--two-simulators', '--dual-route-role', 'both', '--dual-route-start-delay', '0'],
              ['default'], ['default']),
@@ -217,6 +219,7 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                 self.assertEqual(audio.main(), 0 if name == 'cleanup' else 1)
                 configuration = json.loads((out / 'configuration.json').read_text())
                 self.assertEqual(configuration['expectedMeasurementIDs'], expected_measurements)
+                self.assertEqual(configuration['initialJoinRecovery'], name == 'initial-join-recovery')
                 if name == 'both-routes':
                     self.assertEqual(configuration['dualRouteRole'], 'both')
                     self.assertEqual(configuration['dualRouteStartDelaySeconds'], 0)
@@ -261,6 +264,10 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             (['--dual-route-role', 'both', '--transport', 'mixed', '--matrix', 'smoke',
               '--saved-group-start', '--two-simulators'], 'requires a saved-group duplex smoke test on two Simulators'),
             (['--dual-route-start-delay', '0'], 'requires --dual-route-role and 0–30 seconds'),
+            (['--initial-join-recovery', '--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start'],
+             'requires saved-group WebRTC smoke on two Simulators'),
+            (['--initial-join-recovery', '--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start',
+              '--two-simulators', '--dual-route-role', 'both'], 'requires saved-group WebRTC smoke on two Simulators'),
         ]
         out = self.root / 'unstarted'
         for arguments, message in examples:

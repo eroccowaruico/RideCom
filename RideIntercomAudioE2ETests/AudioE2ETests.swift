@@ -185,6 +185,7 @@ final class AudioE2ETests: XCTestCase {
         let endpoint = AudioE2EEndpoint(run: run, audio: audio, worker: worker, directory: storage.directory,
                                        viewModel: viewModel)
         try await verifyDuplex(endpoint, invitation: invitation, routes: routes)
+        try await endpoint.cleanUpInitialJoinRecovery()
     }
 
     @MainActor

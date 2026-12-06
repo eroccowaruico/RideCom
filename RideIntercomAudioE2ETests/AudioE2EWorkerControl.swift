@@ -30,7 +30,8 @@ extension AudioE2ETests {
             port: UInt16(try XCTUnwrap(url.port)), run: options.identifier, room: room,
             checksInternetRecovery: options.checksInternetRecovery,
             holdsInternetSignaling: options.startsBeforeInternet, leavesICEUnanswered: options.waitsForInternet,
-            credentialRejectionStage: options.credentialRejectionStage
+            credentialRejectionStage: options.credentialRejectionStage,
+            rejectsInitialJoin: options.checksInitialJoinRecovery
         )
         try await fixture.start()
         addTeardownBlock { await fixture.stop() }
@@ -86,5 +87,19 @@ extension AudioE2EWorker {
         let (_, response) = try await URLSession.shared.data(for: request)
         let status = try XCTUnwrap((response as? HTTPURLResponse)?.statusCode)
         guard status == 200 else { throw NSError(domain: "AudioE2E.InternetOutage.\(phase)", code: status) }
+    }
+}
+
+struct AudioE2EPairStages {
+    private var arrivals: [String: Set<String>] = [:]
+
+    mutating func ready(
+        _ request: AudioE2EWorkerHTTP.Request, peers: Set<String>, initialJoinCleaned: Bool
+    ) throws -> Bool {
+        guard request.method == "POST", let id = request.body["participantId"] as? String,
+              peers.contains(id), let stage = request.body["stage"] as? String, (1...80).contains(stage.count)
+        else { throw URLError(.badServerResponse) }
+        arrivals[stage, default: []].insert(id)
+        return arrivals[stage] == peers && (stage != "initial-join-cleanup" || initialJoinCleaned)
     }
 }

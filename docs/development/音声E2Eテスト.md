@@ -69,6 +69,15 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-sta
 
 Standardが使う表示状態、利用できる経路、相手認証、通話許可、音声の準備と媒体の開始を約50 msごとに照会する。インターネット経路の拒否と自動再試行も固定語で記録する。状態が変わった時刻と、同じ通話・期限を維持したかを記録する。両端の時刻は同じホストの単調時計で比較できる。受話は相手の合成発話が実出力で再生されたかを別に判定する。
 
+### 初回の入室が一時的に失敗した通話で音声を戻す
+
+```sh
+python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-start \
+  --two-simulators --ephemeral --seconds 6 --initial-join-recovery
+```
+
+専用Simulator 2台でインターネット経路だけを使い、同じ保存済み試験グループから一度ずつ発信する。先に入室したB側が相手を待つ間に、ループバックの試験用中継はA側の最初の入室だけにHTTP 502を返す。A側の再試行とB側の待機を記録し、両端が同じ通話と終了時刻を保ったまま相手を認証し、Standardで通話中になり、実出力に相手の合成発話が届くことを確かめる。終話後に試験中継の失敗分と成功分のセッション回収を照合する。
+
 ### 端末資格を拒否された通話で再登録して音声を戻す
 
 ```sh

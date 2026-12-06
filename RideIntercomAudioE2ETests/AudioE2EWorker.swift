@@ -39,11 +39,12 @@ actor AudioE2EWorker {
     private var dropsMedia = false
     private(set) var droppedMediaPackets = 0
     private var waitingParticipantReady = false
-    private var pairStages: [String: Set<String>] = [:]
+    private var pairStages = AudioE2EPairStages()
     private var readyForInternetOutage: Set<String> = []
     private var stillObservingInternetOutage: Set<String> = []
     private var holdsInternetSignaling: Bool
     private let leavesICEUnanswered: Bool
+    private let rejectsInitialJoin: Bool
     private(set) var pendingICEPeers: Set<String> = []
     private var stopped = false
     private enum Failure: Error { case invalidRequest }
@@ -55,6 +56,7 @@ actor AudioE2EWorker {
          checksInternetRecovery: Bool = false,
          holdsInternetSignaling: Bool = false, leavesICEUnanswered: Bool = false,
          credentialRejectionStage: AudioE2ECredentialRejectionStage? = nil,
+         rejectsInitialJoin: Bool = false,
          iceServer: WebRTCIceServer = .init(urls: ["stun:127.0.0.1:9"])) throws {
         let parameters = NWParameters.tcp
         let localPort = NWEndpoint.Port(rawValue: port) ?? .any
@@ -66,6 +68,7 @@ actor AudioE2EWorker {
         self.credentialRejectionStage = credentialRejectionStage
         self.holdsInternetSignaling = holdsInternetSignaling
         self.leavesICEUnanswered = leavesICEUnanswered
+        self.rejectsInitialJoin = rejectsInitialJoin
         self.iceServer = iceServer
     }
 
@@ -197,9 +200,12 @@ private extension AudioE2EWorker {
         requests[operation, default: 0] += 1
         switch operation {
         case "test-waiting-participant":
-            try await HTTP.respond(connection, body: ["ready": waitingParticipantReady])
+            let otherJoined = rejectsInitialJoin && participants.values.contains { $0.published }
+            try await HTTP.respond(connection, body: ["ready": waitingParticipantReady || otherJoined])
         case "test-pair-stage":
-            try await handlePairStage(request, connection: connection)
+            let ready = try pairStages.ready(
+                request, peers: allowedPeers, initialJoinCleaned: initialJoinRecoveryComplete)
+            try await HTTP.respond(connection, body: ["ready": ready])
         case "test-internet-outage-ready", "test-internet-outage-observed":
             try await handleInternetOutage(request, operation: operation, connection: connection)
         case "ice", "join":
@@ -246,13 +252,9 @@ private extension AudioE2EWorker {
         return false
     }
 
-    private func handlePairStage(_ request: HTTP.Request, connection: NWConnection) async throws {
-        guard request.method == "POST", let id = request.body["participantId"] as? String,
-              allowedPeers.contains(id), let stage = request.body["stage"] as? String,
-              (1...80).contains(stage.count)
-        else { throw Failure.invalidRequest }
-        pairStages[stage, default: []].insert(id)
-        try await HTTP.respond(connection, body: ["ready": pairStages[stage] == allowedPeers])
+    private var initialJoinRecoveryComplete: Bool {
+        rejectsInitialJoin && participants.isEmpty && sockets.isEmpty && requests["join"] == 3
+            && requests["initial-join-502"] == 1 && requests["initial-join-closed"] == 1 && requests["delete"] == 2
     }
 
     private func handleInternetOutage(
@@ -299,6 +301,9 @@ private extension AudioE2EWorker {
               let offer = request.body["offer"] as? [String: String], let sdp = offer["sdp"] else {
             throw Failure.invalidRequest
         }
+        let shouldReject = rejectsInitialJoin && id == "e2e-a-\(token.prefix(8))"
+            && requests["initial-join-502"] == nil
+        if shouldReject { requests["initial-join-502"] = 1 }
         if let old = participants.removeValue(forKey: id) { old.task.cancel(); await old.engine.close() }
         let displayName = request.body["displayName"] as? String ?? id
         let peer = PeerDescriptor(id: .init(rawValue: id), displayName: displayName)
@@ -320,6 +325,14 @@ private extension AudioE2EWorker {
         ], for: peer.id)
         guard let answer = await engine.acceptOffer(.init(kind: .offer, sdp: sdp), from: peer.id) else {
             throw Failure.invalidRequest
+        }
+        if shouldReject {
+            participants[id] = nil
+            task.cancel()
+            await engine.close()
+            requests["initial-join-closed"] = 1
+            try await HTTP.respond(connection, status: 502, body: ["stage": "establish_data_channel"])
+            return
         }
         try await HTTP.respond(connection, body: lease(sessionID, answer: answer))
     }

@@ -287,6 +287,8 @@ def main() -> int:
                         help='Enable both routes on the selected endpoints of a saved-group duplex test')
     parser.add_argument('--dual-route-start-delay', type=int, metavar='SECONDS',
                         help='Synchronize call starts after fixture setup and delay endpoint b by 0–30 seconds')
+    parser.add_argument('--initial-join-recovery', action='store_true',
+                        help='Reject the first join of one endpoint with HTTP 502 before measuring duplex audio')
     parser.add_argument('--registration-recovery', action='store_true',
                         help='Start a saved call on Local, then supply the Internet registration result during the call')
     credentials = parser.add_mutually_exclusive_group()
@@ -349,6 +351,14 @@ def main() -> int:
                      'Use two Simulators and Debug for Local listener interruption.')
     if args.two_simulators and standalone:
         parser.error('--two-simulators requires a network audio test')
+    if args.initial_join_recovery and (
+        not args.saved_group_start or not args.two_simulators or args.transport != 'webrtc'
+        or args.matrix != 'smoke' or args.scenario or args.dual_route_role or args.background_recovery
+        or args.unanswered_internet or args.record_local_startup or args.timed_trial
+        or args.group_peer_isolation or standalone or args.cleanup_only
+        or args.credential_recovery or args.credential_continuation or args.registration_recovery
+    ):
+        parser.error('--initial-join-recovery requires saved-group WebRTC smoke on two Simulators')
     if args.dual_route_role and (
         not args.saved_group_start or not args.two_simulators or args.transport == 'mixed'
         or args.matrix != 'smoke' or args.background_recovery or args.unanswered_internet
@@ -474,6 +484,7 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
         'switchLimitsOnly': args.switch_limits_only, 'twoSimulators': args.two_simulators,
         'groupPeerIsolation': args.group_peer_isolation,
         'backgroundRecoveryWaitSeconds': recovery_wait, 'backgroundAfterJoining': args.background,
+        'initialJoinRecovery': args.initial_join_recovery,
         'dualRouteRole': args.dual_route_role,
         'dualRouteStartDelaySeconds': args.dual_route_start_delay,
         'expectedMeasurementIDs': measurement_ids,
@@ -636,6 +647,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 environment['AUDIO_E2E_ISOLATION_NOISE'] = '1' if isolation_noise == 'tones' else isolation_noise
             if args.saved_group_start or args.group_peer_isolation:
                 environment['AUDIO_E2E_SAVED_GROUP_START'] = '1'
+            if args.initial_join_recovery:
+                environment['AUDIO_E2E_INITIAL_JOIN_RECOVERY'] = '1'
             if args.dual_route_role:
                 environment['AUDIO_E2E_DUAL_ROUTE_ROLE'] = args.dual_route_role
             if args.dual_route_start_delay is not None:
@@ -689,7 +702,8 @@ def execute(args: argparse.Namespace, runner: Runner, resource_root: Path, cases
                 timeout += recovery_wait + 90 + 2 * cases[0]['seconds']
             timeout += args.dual_route_start_delay or 0
             run_pair(runner, commands, timeout,
-                     wait_for_first_native_setup=simulated_endpoints == 1 or args.dual_route_role is not None,
+                     wait_for_first_native_setup=(simulated_endpoints == 1
+                                                  or args.dual_route_role is not None or args.initial_join_recovery),
                      mac_control=mac_control)
             bundles: dict[str, Path] = {}
             for role, (name, products) in result_sources.items():

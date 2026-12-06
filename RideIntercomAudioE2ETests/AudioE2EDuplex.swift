@@ -7,7 +7,8 @@ extension AudioE2ETests {
     func verifyDuplex(
         _ endpoint: AudioE2EEndpoint, invitation: URL?, routes: AudioE2ERouteFixture
     ) async throws {
-        let admission = endpoint.run.dualRouteRole.map { _ in AudioE2EAdmissionTrace(viewModel: endpoint.viewModel) }
+        let observesAdmission = endpoint.run.dualRouteRole != nil || endpoint.run.checksInitialJoinRecovery
+        let admission = observesAdmission ? AudioE2EAdmissionTrace(viewModel: endpoint.viewModel) : nil
         if admission != nil { continueAfterFailure = true }
         let sampling = admission?.samplePeriodically()
         defer {
@@ -16,6 +17,7 @@ extension AudioE2ETests {
         }
         try await runDuplex(endpoint, invitation: invitation, routes: routes, admission: admission)
         admission?.verifyContinuity(peerID: endpoint.run.otherMemberID)
+        if endpoint.run.checksInitialJoinRecovery { admission?.verifyInitialJoinRecovery(role: endpoint.run.role) }
     }
 
     @MainActor
@@ -25,7 +27,7 @@ extension AudioE2ETests {
         let run = endpoint.run
         let viewModel = endpoint.viewModel
         try await endpoint.waitForFirstParticipantIfNeeded()
-        try await synchronizeAsymmetricStart(endpoint)
+        try await synchronizeStart(endpoint)
         let joiningStarted = ContinuousClock.now
         admission?.markJoinRequested()
         try await endpoint.join(invitation: invitation)
@@ -76,8 +78,13 @@ extension AudioE2ETests {
     }
 
     @MainActor
-    private func synchronizeAsymmetricStart(_ endpoint: AudioE2EEndpoint) async throws {
-        guard let delay = endpoint.run.dualRouteStartDelay else { return }
+    private func synchronizeStart(_ endpoint: AudioE2EEndpoint) async throws {
+        let run = endpoint.run
+        if run.checksInitialJoinRecovery && run.role == "a" {
+            try await AudioE2EWorker.waitForFirstParticipant(at: XCTUnwrap(endpoint.worker.url),
+                room: endpoint.worker.room, token: run.identifier, timeout: 30)
+        }
+        guard let delay = run.dualRouteStartDelay else { return }
         try await AudioE2EWorker.waitForPairStage(
             at: XCTUnwrap(endpoint.worker.url), room: endpoint.worker.room, run: endpoint.run,
             phase: "asymmetric-ready-to-join", timeout: 30
@@ -93,4 +100,14 @@ extension AudioE2ETests {
         try await routes.verify(test: self, pair: pair)
     }
     #endif
+}
+
+extension AudioE2EEndpoint {
+    @MainActor
+    func cleanUpInitialJoinRecovery() async throws {
+        guard run.checksInitialJoinRecovery else { return }
+        viewModel.disconnect()
+        try await AudioE2EWorker.waitForPairStage(at: XCTUnwrap(worker.url), room: worker.room,
+            run: run, phase: "initial-join-cleanup", timeout: 15)
+    }
 }
