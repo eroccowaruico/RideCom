@@ -1012,3 +1012,13 @@ AppとWidgetの署名、App・Widget・WebRTCの各dSYMのUUID、本番Workerの
 ```
 
 AppとWidgetの署名、App・Widget・WebRTCのdSYMのUUIDを照合した。Watch Appの同梱はなく、CallKitとPushToTalkの動的リンクもない。独立Macや本番の単独入室に使う試験用の起動経路はiOS Releaseに含まれない。定期判定、採番、Archive登録の回帰32件が合格した。Organizerの一覧表示は未確認。控えは `.validation/archive-ios-2970-em9gL0/verification.json`。
+
+## 通常換算2,980コミットの区切りで署名付きiOS Archiveを作る
+
+2026-12-06。共有main `7c01d0ee`（第一親3,554件）で、共有スキーム `RideIntercom` からiOS 1.0.0 Build 3635を作成した。標準の保存先へ直接作成した。次回用はBuild 3636。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 9.17.xcarchive
+```
+
+AppとWidgetの署名、およびApp・Widget・WebRTCのdSYMのUUIDを照合した。Watchは同梱されず、AppとWidgetにCallKitとPushToTalkの動的リンクはない。Organizerの表示は未確認。実行控えは `.validation/archive-2980/xcodebuild.log`。
