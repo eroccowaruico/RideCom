@@ -136,8 +136,11 @@ final class AppCallOwner: CallSurfaceActions {
     }
 
     var canSwitchInternetTrialEnvironment: Bool {
-        guard showsInternetTrialEnvironment, let model = viewModel, model.canStartCalls,
-              model.interfaceMode == .advanced else { return false }
+        viewModel?.interfaceMode == .advanced && canChangeTestConnection
+    }
+
+    var canChangeTestConnection: Bool {
+        guard showsInternetTrialEnvironment, let model = viewModel, model.canStartCalls else { return false }
         return model.activeGroupID == nil && !model.hasAnyActiveGroupConnection
             && model.callMicrophonePermissionRequest == nil && model.automaticInternetEnrollment.waitingCall == nil
             && model.contactInvitationSession == nil
@@ -146,19 +149,39 @@ final class AppCallOwner: CallSurfaceActions {
     }
 
     func setInternetTrialEnvironment(_ environment: InternetTrialEnvironment) {
-        guard environment != internetTrialEnvironment, canSwitchInternetTrialEnvironment,
-              let makePreviewViewModel else { return }
+        guard canSwitchInternetTrialEnvironment else { return }
+        _ = changeTestConnection(environment)
+    }
+
+    @discardableResult
+    func changeTestConnection(_ environment: InternetTrialEnvironment) -> Bool {
+        guard canChangeTestConnection, let mode = viewModel?.interfaceMode else { return false }
+        if environment == internetTrialEnvironment { return true }
+        guard let makePreviewViewModel else { return false }
         let next = environment == .preview ? makePreviewViewModel(account) : makeViewModel(account)
-        guard let next else { return }
+        guard let next else { return false }
         retireViewModel()
         viewModel = next
-        next.setInterfaceMode(.advanced)
+        next.setInterfaceMode(mode)
         bindCallRelationshipServices()
         refreshInvitationDeliveryForegroundState()
         Task { [weak self, weak next] in
             guard let self, let next, viewModel === next else { return }
             await refreshAccountForForeground()
         }
+        return true
+    }
+
+    func verifiedTrialModel() async throws -> IntercomViewModel {
+        guard let model = viewModel, model.hasCurrentAccountAccess else {
+            throw CallIntentError.unavailable("Sign in with Apple in RideCom first.")
+        }
+        if trialDistribution(model) != .testDistribution { await model.storeAccess.refresh() }
+        guard viewModel === model, model.canStartCalls, trialDistribution(model) == .testDistribution,
+              !Task.isCancelled else {
+            throw CallIntentError.unavailable("A verified RideCom test distribution is required.")
+        }
+        return model
     }
 
     private func bindCallRelationshipServices() {

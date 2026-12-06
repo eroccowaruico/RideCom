@@ -1378,3 +1378,15 @@ iOS Build 3638はXcode標準の保存先にArchiveを作成した。署名とdSY
 2026-12-06。共有main `b171e7ff` から固定Previewを作り直した。配置 `0a539ea4` で固定Preview用のSFUとTURNの参照先、両方の資格の登録、TURNの有効化を照合した。本番の配置に短期試験設定がないことも確認した。事前のWorker型検査と165件、ローカルTURNの音声試験が合格した。
 
 専用iPhone Simulatorの2人で、両端のICE経路が発話前後とも実UDP TURNを選んだ。ミュートした側は20秒待った後に相手の最初の25/25フレームを受信し、解除後の双方向の受信は各73/73フレームだった。Xcodeの試験1件が合格し、稼働セッションは前後とも0件、予約は1,200参加者秒だった。短期試験の設定を取り下げて通常構成に戻す。控えは `.validation/preview-turn-current/`。通常のAppleログイン、通知、実機をロックした状態での継続は未確認。
+
+### TestFlightの通話と相手の準備をApp Intentsから操作する
+
+2026-12-06。試験用の設定切替、資格照会、グループ準備、招待の作成と受取、通話開始・状態・ミュート・終了、試験データの削除を、画面と共通の処理に接続した。グループ準備と招待の保存では接続せず、開始を選んだ時点でミュートして試験通話に入る。[試験操作の仕様](../../spec/App/システム表示と通話操作.md#試験配布版を画面操作なしで試す)
+
+専用iPhone Simulatorで試験配布の判定、通常配布での拒否、試験グループと通常グループの区別、設定切替と通話の回帰を含むSwift Testing 9件が合格した。iOS 1.0.0 Build 3662をXcode標準の保存先へ直接Archiveし、AppとWidgetの署名、3種類のdSYM、3種類のApp Intentsの登録を確認した。次回用Buildは3663。控えは `.validation/testflight-app-intents/`。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.04.xcarchive
+```
+
+Build 3647の実機で実行した旧XCTestによる資格照会は中止し、合否未確認とした。Build 3662では、実際のTestFlightでのショートカットの起動と二者間通話が確認待ち。

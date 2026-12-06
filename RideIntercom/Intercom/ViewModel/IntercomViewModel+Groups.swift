@@ -234,7 +234,9 @@ extension IntercomViewModel {
     }
 
     @discardableResult
-    func createTalkGroup(name: String = "Talk Group", userIDs: Set<UUID> = [], id: UUID? = nil) -> Bool {
+    func createTalkGroup(
+        name: String = "Talk Group", userIDs: Set<UUID> = [], id: UUID? = nil, connectIfIdle: Bool = true
+    ) -> Bool {
         groupErrorMessage = nil
         guard canEditSavedGroups else { groupErrorMessage = groupStorageNotice; return false }
         guard requireGroupAccess() else { return false }
@@ -249,7 +251,7 @@ extension IntercomViewModel {
         if let existing = groups.first(where: { $0.id == groupID }) {
             guard existing.kind == .group, existing.name == name,
                   Set(remoteMembers.map(\.id)).isSubset(of: Set(existing.members.map(\.id))) else { return false }
-            selectGroup(existing)
+            selectGroup(existing, connectIfIdle: connectIfIdle)
             requestGroupDeliverySync(.localChange)
             return true
         }
@@ -271,7 +273,7 @@ extension IntercomViewModel {
             return false
         }
         groups.insert(newGroup, at: 0)
-        selectGroup(newGroup)
+        selectGroup(newGroup, connectIfIdle: connectIfIdle)
         requestGroupDeliverySync(.localChange)
         return true
     }

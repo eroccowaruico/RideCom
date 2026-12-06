@@ -5,6 +5,50 @@ import Testing
 
 @MainActor
 struct InternetTrialEnvironmentTests {
+    #if os(iOS)
+    @Test func testActionsKeepTheLayoutAndCannotControlAnOrdinaryCall() async throws {
+        let initial = AppTestSupport.makeHarness().viewModel
+        let preview = AppTestSupport.makeHarness(accountSession: initial.accountSession).viewModel
+        preview.usesPreviewTrial = true
+        let owner = AppCallOwner(account: initial.accountSession, viewModel: initial,
+                                 widgetDestinationStore: .init(fileURL: nil),
+                                 makePreviewViewModel: { _ in preview },
+                                 trialDistribution: { _ in .testDistribution })
+        initial.setInterfaceMode(.standard)
+        #expect(try await owner.runTestCallAction(.preview, groupID: nil, partnerID: nil) == "preview")
+        #expect(preview.interfaceMode == .standard)
+        let ordinary = try #require(preview.regularGroups.first)
+        await #expect(throws: CallIntentError.self) {
+            _ = try await owner.runTestCallAction(.removeGroup, groupID: ordinary.id.uuidString, partnerID: nil)
+        }
+        let id = UUID().uuidString
+        #expect(try await owner.runTestCallAction(.prepareGroup, groupID: id, partnerID: nil) == "prepared")
+        #expect(try await owner.runTestCallAction(.status, groupID: id, partnerID: nil) == "idle")
+        await #expect(throws: CallIntentError.self) {
+            _ = try await owner.runTestCallAction(.startMuted, groupID: id, partnerID: nil, duration: 601)
+        }
+        #expect(try await owner.runTestCallAction(.startMuted, groupID: id, partnerID: nil) == "started-muted")
+        #expect(preview.effectiveInputMuted)
+        await #expect(throws: CallIntentError.self) {
+            _ = try await owner.runTestCallAction(.internetOnly, groupID: nil, partnerID: nil)
+        }
+        #expect(try await owner.runTestCallAction(.end, groupID: id, partnerID: nil) == "ended")
+        #expect(try await owner.runTestCallAction(.removeGroup, groupID: id, partnerID: nil) == "removed")
+    }
+
+    @Test func testActionsRejectStandardDistributionsBeforeChangingState() async {
+        let model = AppTestSupport.makeHarness().viewModel
+        let owner = AppCallOwner(account: model.accountSession, viewModel: model,
+                                 widgetDestinationStore: .init(fileURL: nil),
+                                 trialDistribution: { _ in .standard })
+        let count = model.groups.count
+        await #expect(throws: CallIntentError.self) {
+            _ = try await owner.runTestCallAction(.prepareGroup, groupID: UUID().uuidString, partnerID: nil)
+        }
+        #expect(model.groups.count == count)
+    }
+    #endif
+
     @Test func previewTrialUsesItsOwnRegistrationAndRejectsOtherOrigins() throws {
         let keychain = DictionaryKeychain()
         let scope = "preview-trial-\(UUID())"

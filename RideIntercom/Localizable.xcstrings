@@ -1,6 +1,266 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Test call duration in seconds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験通話の時間（秒）"
+          }
+        }
+      }
+    },
+    "Read communication routes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通信経路を確認する"
+          }
+        }
+      }
+    },
+    "A verified RideCom test distribution is required." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RideComの試験配布版で実行してください。"
+          }
+        }
+      }
+    },
+    "Check Internet service" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットサービスを確認する"
+          }
+        }
+      }
+    },
+    "End test call" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験通話を終了する"
+          }
+        }
+      }
+    },
+    "Make RideCom test invitation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RideComの試験用招待を作る"
+          }
+        }
+      }
+    },
+    "Mute test call" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験通話をミュートする"
+          }
+        }
+      }
+    },
+    "Open RideCom test invitation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RideComの試験用招待を開く"
+          }
+        }
+      }
+    },
+    "Prepare a test group" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験用グループを準備する"
+          }
+        }
+      }
+    },
+    "Read test call status" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験通話の状態を確認する"
+          }
+        }
+      }
+    },
+    "Remove test group" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験用グループを削除する"
+          }
+        }
+      }
+    },
+    "RideCom test action" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RideComの試験操作"
+          }
+        }
+      }
+    },
+    "Run %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を実行する"
+          }
+        }
+      }
+    },
+    "Run RideCom test action" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RideComの試験操作を実行する"
+          }
+        }
+      }
+    },
+    "Saved partner ID" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登録済みの相手のID"
+          }
+        }
+      }
+    },
+    "Start a muted test call" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートで試験通話を開始する"
+          }
+        }
+      }
+    },
+    "Sync invitations" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "招待を同期する"
+          }
+        }
+      }
+    },
+    "Test group ID" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験用グループID"
+          }
+        }
+      }
+    },
+    "Test invitation file" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験用招待ファイル"
+          }
+        }
+      }
+    },
+    "The RideCom test action could not be completed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RideComの試験操作を完了できませんでした。"
+          }
+        }
+      }
+    },
+    "Unmute test call" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試験通話のミュートを解除する"
+          }
+        }
+      }
+    },
+    "Use Internet only" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットだけを使う"
+          }
+        }
+      }
+    },
+    "Use both routes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方の経路を使う"
+          }
+        }
+      }
+    },
+    "Use nearby only" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "近距離だけを使う"
+          }
+        }
+      }
+    },
+    "Use preview" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビューに切り替える"
+          }
+        }
+      }
+    },
+    "Use production" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本番に切り替える"
+          }
+        }
+      }
+    },
     "%@" : {
       "comment" : "The display representation of a call target. The first argument is the display name of the target. The second argument is the localized kind of the target.",
       "isCommentAutoGenerated" : true

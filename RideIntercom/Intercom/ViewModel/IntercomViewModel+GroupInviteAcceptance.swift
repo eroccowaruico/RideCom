@@ -11,7 +11,9 @@ struct AccountInvitationAwaitingEnrollment {
 }
 
 extension IntercomViewModel {
-    func acceptInviteURL(_ url: URL, now: TimeInterval = Date().timeIntervalSince1970) throws {
+    func acceptInviteURL(
+        _ url: URL, now: TimeInterval = Date().timeIntervalSince1970, connectIfIdle: Bool = true
+    ) throws {
         discardWaitingAccountInvitation()
         groupErrorMessage = nil
         inviteStatusMessage = nil
@@ -26,7 +28,7 @@ extension IntercomViewModel {
                 if waitForAccountInvitation(url, recipient: recipient, expiresAt: token.expiresAt) { return }
                 throw GroupInviteTokenError.accountVerificationRequired
             }
-            accepted = try applyInvite(token, now: now)
+            accepted = try applyInvite(token, now: now, connectIfIdle: connectIfIdle)
         } catch {
             let rejection = InviteRejection(error)
             AppLoggers.app.warning("app.deeplink.invite.rejected", metadata: InviteDeepLinkLog.rejected(rejection))
@@ -91,7 +93,16 @@ extension IntercomViewModel {
     }
 
     /// Returns the joined group, or nil when a crossed direct invitation keeps the existing call.
-    private func applyInvite(_ token: GroupInviteToken, now: TimeInterval) throws -> IntercomGroup? {
+    private struct InvitationAcceptance {
+        let invitation: AcceptedDirectInvitation
+        let inviterName: String
+        let now: TimeInterval
+        let connectIfIdle: Bool
+    }
+
+    private func applyInvite(
+        _ token: GroupInviteToken, now: TimeInterval, connectIfIdle: Bool
+    ) throws -> IntercomGroup? {
         guard token.isAddressed(to: localMemberIdentity.memberID, principal: localAccountPrincipal) else {
             throw GroupInviteTokenError.wrongRecipient
         }
@@ -118,20 +129,21 @@ extension IntercomViewModel {
             ?? (localMemberIdentity.memberID < token.inviterMemberID)
         let changesKey = previous?.secret != token.groupSecret
         if kind == .direct, previous != nil, changesKey, let existing, keepsLocalKey {
-            selectGroup(existing)
+            selectGroup(existing, connectIfIdle: connectIfIdle)
             groupCallIssue = .crossedDirectInvitation(groupID: existing.id)
             return nil
         }
         guard !changesKey || activeGroupID != token.groupID else {
             throw GroupInviteTokenError.activeGroupKeyChanged
         }
-        let inviterName = groupRepository.inviterName(for: token)
+        let acceptance = InvitationAcceptance(
+            invitation: accepted, inviterName: groupRepository.inviterName(for: token),
+            now: now, connectIfIdle: connectIfIdle)
         if let existing, !changesKey || token.accountPair != nil {
-            return try updateGroupFromInvite(existing, accepted: accepted, inviterName: inviterName,
-                                             replacementKey: changesKey ? token.groupSecret : nil, now: now)
+            return try updateGroupFromInvite(
+                existing, acceptance: acceptance, replacementKey: changesKey ? token.groupSecret : nil)
         }
-        return try saveGroupFromInvite(
-            token, kind: kind, accepted: accepted, inviterName: inviterName, now: now)
+        return try saveGroupFromInvite(token, kind: kind, acceptance: acceptance)
     }
 
     private func decodeInviteURL(_ url: URL, now: TimeInterval) throws -> GroupInviteToken {
@@ -146,27 +158,28 @@ extension IntercomViewModel {
     }
 
     private func updateGroupFromInvite(
-        _ existing: IntercomGroup, accepted: AcceptedDirectInvitation, inviterName: String,
-        replacementKey: String?, now: TimeInterval
+        _ existing: IntercomGroup, acceptance: InvitationAcceptance, replacementKey: String?
     ) throws -> IntercomGroup {
         do {
             try groupRepository.acceptInvitation(
-                accepted, inviterName: inviterName, retainingMemberIDs: Set(currentRepresentativeProfiles.keys),
-                replacementAccountCallKey: replacementKey, now: now)
+                acceptance.invitation, inviterName: acceptance.inviterName,
+                retainingMemberIDs: Set(currentRepresentativeProfiles.keys),
+                replacementAccountCallKey: replacementKey, now: acceptance.now)
             refreshStoredAccountCall(existing.id)
             refreshGroupStorageStatus()
         } catch { reportGroupStorageError(error); throw error }
         let joined = groups.first { $0.id == existing.id } ?? existing
         if replacementKey != nil, selectedGroup?.id == joined.id { selectedGroup = nil }
-        selectGroup(joined)
+        selectGroup(joined, connectIfIdle: acceptance.connectIfIdle)
         inviteStatusMessage = "JOINED \(existing.name)"
         return joined
     }
 
     private func saveGroupFromInvite(
-        _ token: GroupInviteToken, kind: IntercomGroup.Kind, accepted: AcceptedDirectInvitation,
-        inviterName: String, now: TimeInterval
+        _ token: GroupInviteToken, kind: IntercomGroup.Kind, acceptance: InvitationAcceptance
     ) throws -> IntercomGroup {
+        let accepted = acceptance.invitation
+        let inviterName = acceptance.inviterName
         var members = [GroupMember(id: localMemberIdentity.memberID, displayName: localMemberIdentity.displayName)]
         let ownOtherDevice = accepted.inviter.principal != nil && accepted.inviter.principal == localAccountPrincipal
         if token.inviterMemberID != localMemberIdentity.memberID && !ownOtherDevice {
@@ -196,7 +209,7 @@ extension IntercomViewModel {
         }
         do {
             try groupRepository.save(updated, credential: .init(groupID: token.groupID, secret: token.groupSecret),
-                                     acceptedInvitation: accepted, inviterName: inviterName, now: now)
+                                     acceptedInvitation: accepted, inviterName: inviterName, now: acceptance.now)
             refreshGroupStorageStatus()
         } catch {
             reportGroupStorageError(error)
@@ -204,7 +217,7 @@ extension IntercomViewModel {
         }
         groups = updated
         if selectedGroup?.id == group.id { selectedGroup = nil }
-        selectGroup(group)
+        selectGroup(group, connectIfIdle: acceptance.connectIfIdle)
         inviteStatusMessage = "JOINED \(token.groupName)"
         return group
     }
