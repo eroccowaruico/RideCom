@@ -98,3 +98,33 @@ func automaticRecoveryRespectsTheServerDelay(cancel: Bool) async throws {
     #expect(signaling.configurations.count == (cancel ? 1 : 2))
     await manager.stopConnection()
 }
+
+@Test(.timeLimit(.minutes(1)))
+func preparingWebRTCAfterRateLimitDoesNotReportAnotherDisconnect() async throws {
+    let signaling = FakeWebRTCSignalingClient(), engine = FakeWebRTCEngine()
+    let route = WebRTCInternetRoute(
+        cloudflareConfiguration: try makeCloudflareConfiguration(), signalingClient: signaling, engine: engine)
+    let recorder = RouteEventRecorder(), events = route.events
+    let listener = Task { for await event in events { recorder.append(event) } }
+    defer { listener.cancel() }
+    let call = makeRequest()
+    let rateLimited = RouteEvent.connectionRateLimited(.webRTC, retryAfter: 3)
+    let disconnected = RouteEvent.stateChanged(.webRTC, .disconnected)
+
+    await route.prepare(call)
+    await route.startConnection()
+    try await eventually { signaling.configurations.count == 1 }
+    signaling.yield(.failed("ICE preparation · HTTP 429", retryAfter: 3))
+    try await eventually { recorder.values.contains(rateLimited) }
+
+    await route.prepare(call)
+    await route.startConnection()
+    try await eventually { recorder.values.filter { $0 == .stateChanged(.webRTC, .connecting) }.count == 2 }
+    #expect(!recorder.values.contains(disconnected))
+    #expect(engine.closeCount == 2)
+    #expect(signaling.disconnectCount == 2)
+
+    await route.stopConnection()
+    try await eventually { recorder.values.contains(disconnected) }
+    #expect(recorder.values.filter { $0 == disconnected }.count == 1)
+}

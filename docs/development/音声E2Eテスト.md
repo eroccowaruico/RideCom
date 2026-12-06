@@ -78,6 +78,15 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-sta
 
 専用Simulator 2台でインターネット経路だけを使い、同じ保存済み試験グループから一度ずつ発信する。先に入室したB側が相手を待つ間に、ループバックの試験用中継はA側の最初の入室だけにHTTP 502を返す。A側の再試行とB側の待機を記録し、両端が同じ通話と終了時刻を保ったまま相手を認証し、Standardで通話中になり、実出力に相手の合成発話が届くことを確かめる。終話後に試験中継の失敗分と成功分のセッション回収を照合する。
 
+### 初回のICE準備が頻度制限された通話で音声を戻す
+
+```sh
+python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-start \
+  --two-simulators --ephemeral --seconds 6 --initial-ice-recovery
+```
+
+専用Simulator 2台でインターネット経路だけを使い、同じ保存済み試験グループから一度ずつ発信する。B側が入室した後、ループバックの試験用中継はA側の最初のICE準備だけにHTTP 429と `Retry-After: 3` を返す。次の要求まで3秒以上待ったことを中継の単調時計で確かめる。両端で同じ通話と終了時刻を保ち、相手を認証し、Standardで通話中になることを確認する。相手の合成発話が実出力に届くことと、終話後のセッション回収も判定する。
+
 ### 端末資格を拒否された通話で再登録して音声を戻す
 
 ```sh

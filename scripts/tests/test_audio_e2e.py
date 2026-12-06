@@ -200,6 +200,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                                                '--saved-group-start', '--background-recovery', '300'],
              ['late-internet', 'background-mic-off', 'background-internet-recovered',
               'background-internet-duplex'], ['default']),
+            ('initial-ice-recovery', ['--transport', 'webrtc', '--matrix', 'smoke', '--two-simulators',
+                                      '--saved-group-start', '--initial-ice-recovery'], ['default'], ['default']),
             ('initial-join-recovery', ['--transport', 'webrtc', '--matrix', 'smoke', '--two-simulators',
                                        '--saved-group-start', '--initial-join-recovery'], ['default'], ['default']),
             ('both-routes', ['--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start',
@@ -219,6 +221,7 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                 self.assertEqual(audio.main(), 0 if name == 'cleanup' else 1)
                 configuration = json.loads((out / 'configuration.json').read_text())
                 self.assertEqual(configuration['expectedMeasurementIDs'], expected_measurements)
+                self.assertEqual(configuration['initialICERecovery'], name == 'initial-ice-recovery')
                 self.assertEqual(configuration['initialJoinRecovery'], name == 'initial-join-recovery')
                 if name == 'both-routes':
                     self.assertEqual(configuration['dualRouteRole'], 'both')
@@ -264,6 +267,9 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             (['--dual-route-role', 'both', '--transport', 'mixed', '--matrix', 'smoke',
               '--saved-group-start', '--two-simulators'], 'requires a saved-group duplex smoke test on two Simulators'),
             (['--dual-route-start-delay', '0'], 'requires --dual-route-role and 0–30 seconds'),
+            (['--initial-ice-recovery', '--initial-join-recovery'], 'not allowed with argument'),
+            (['--initial-ice-recovery', '--transport', 'local', '--matrix', 'smoke',
+              '--saved-group-start', '--two-simulators'], 'requires saved-group WebRTC smoke on two Simulators'),
             (['--initial-join-recovery', '--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start'],
              'requires saved-group WebRTC smoke on two Simulators'),
             (['--initial-join-recovery', '--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start',

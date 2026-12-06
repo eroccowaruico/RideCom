@@ -7,7 +7,7 @@ extension AudioE2ETests {
     func verifyDuplex(
         _ endpoint: AudioE2EEndpoint, invitation: URL?, routes: AudioE2ERouteFixture
     ) async throws {
-        let observesAdmission = endpoint.run.dualRouteRole != nil || endpoint.run.checksInitialJoinRecovery
+        let observesAdmission = endpoint.run.dualRouteRole != nil || endpoint.run.checksInitialRecovery
         let admission = observesAdmission ? AudioE2EAdmissionTrace(viewModel: endpoint.viewModel) : nil
         if admission != nil { continueAfterFailure = true }
         let sampling = admission?.samplePeriodically()
@@ -17,7 +17,7 @@ extension AudioE2ETests {
         }
         try await runDuplex(endpoint, invitation: invitation, routes: routes, admission: admission)
         admission?.verifyContinuity(peerID: endpoint.run.otherMemberID)
-        if endpoint.run.checksInitialJoinRecovery { admission?.verifyInitialJoinRecovery(role: endpoint.run.role) }
+        if endpoint.run.checksInitialRecovery { admission?.verifyInitialRecovery(run: endpoint.run) }
     }
 
     @MainActor
@@ -80,7 +80,7 @@ extension AudioE2ETests {
     @MainActor
     private func synchronizeStart(_ endpoint: AudioE2EEndpoint) async throws {
         let run = endpoint.run
-        if run.checksInitialJoinRecovery && run.role == "a" {
+        if run.checksInitialRecovery && run.role == "a" {
             try await AudioE2EWorker.waitForFirstParticipant(at: XCTUnwrap(endpoint.worker.url),
                 room: endpoint.worker.room, token: run.identifier, timeout: 30)
         }
@@ -104,10 +104,27 @@ extension AudioE2ETests {
 
 extension AudioE2EEndpoint {
     @MainActor
-    func cleanUpInitialJoinRecovery() async throws {
-        guard run.checksInitialJoinRecovery else { return }
+    func cleanUpInitialRecovery() async throws {
+        guard run.checksInitialRecovery else { return }
+        let url = try XCTUnwrap(worker.url)
+        try await AudioE2EWorker.waitForPairStage(at: url, room: worker.room,
+            run: run, phase: "initial-recovery-end", timeout: 15)
         viewModel.disconnect()
-        try await AudioE2EWorker.waitForPairStage(at: XCTUnwrap(worker.url), room: worker.room,
-            run: run, phase: "initial-join-cleanup", timeout: 15)
+        do {
+            try await AudioE2EWorker.waitForPairStage(at: url, room: worker.room,
+                run: run, phase: "initial-recovery-cleanup", timeout: 15)
+        } catch {
+            if let fixture = worker.fixture {
+                let evidence = await fixture.measurements()
+                let counts = evidence["requests"] as? [String: Int] ?? [:]
+                for name in ["ice", "ice-cancel", "join", "delete"] {
+                    print("Audio E2E: initial recovery \(name) = \(counts[name, default: 0])")
+                }
+                for name in ["participants", "sockets"] {
+                    print("Audio E2E: initial recovery \(name) = \(evidence[name] as? Int ?? -1)")
+                }
+            }
+            throw error
+        }
     }
 }

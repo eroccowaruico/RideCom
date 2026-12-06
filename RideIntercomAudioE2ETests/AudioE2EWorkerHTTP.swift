@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Network
+import RTC
 
 enum AudioE2EWorkerHTTP {
     private enum Failure: Error { case invalidRequest, disconnected }
@@ -60,12 +61,27 @@ enum AudioE2EWorkerHTTP {
             })
         }
     }
-    static func respond(_ connection: NWConnection, status: Int = 200, body: [String: Any]) async throws {
+    static func respond(
+        _ connection: NWConnection, status: Int = 200, body: [String: Any], retryAfter: Int? = nil
+    ) async throws {
         let data = try JSONSerialization.data(withJSONObject: body)
+        let retryHeader = retryAfter.map { "Retry-After: \($0)\r\n" } ?? ""
         let header = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Bad Request")\r\n"
-            + "Content-Type: application/json\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n"
+            + retryHeader + "Content-Type: application/json\r\nContent-Length: \(data.count)\r\n"
+            + "Connection: close\r\n\r\n"
         try await send(connection, bytes: Data(header.utf8) + data)
     }
+    static func respondICE(_ connection: NWConnection, server: WebRTCIceServer) async throws {
+        var configuration: [String: Any] = ["urls": server.urls]
+        configuration["username"] = server.username
+        configuration["credential"] = server.credential
+        try await respond(connection, body: ["iceServers": [configuration]])
+    }
+
+    static func encodedChannels(_ channels: [WebRTCDataChannel]) throws -> Any {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(channels))
+    }
+
     static func upgradeToWebSocket(_ request: Request, connection: NWConnection) async throws {
         guard let key = request.headers["sec-websocket-key"] else { throw Failure.invalidRequest }
         let input = Data((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").utf8)

@@ -4,14 +4,6 @@ import RTC
 @_spi(Validation) import RTCNativeWebRTC
 import XCTest
 
-/// Test composition uses the shipped engine and permits host loopback candidates.
-func makeAudioE2EWebRTCEngine(
-    relayOnly: Bool = false, includeLoopback: Bool = true, observesAudioTiming: Bool = false
-) -> WebRTCNativeEngine {
-    WebRTCNativeEngine(iceServers: [], includeLoopback: includeLoopback, relayOnly: relayOnly,
-                       observesAudioTiming: observesAudioTiming)
-}
-
 /// Loopback-only Worker/SFU fixture. The production HTTP/WebSocket signaling
 /// client negotiates two real DTLS/SCTP connections; only the service is replaced.
 /// Audio is forwarded opaquely and never decoded or manufactured here.
@@ -45,18 +37,17 @@ actor AudioE2EWorker {
     private var holdsInternetSignaling: Bool
     private let leavesICEUnanswered: Bool
     private let rejectsInitialJoin: Bool
+    private var initialICELimit: AudioE2EInitialICELimit?
     private(set) var pendingICEPeers: Set<String> = []
     private var stopped = false
     private enum Failure: Error { case invalidRequest }
     private typealias HTTP = AudioE2EWorkerHTTP
-
     var listeningPort: UInt16? { listener.port?.rawValue }
-
     init(port: UInt16, run: String, room: String?, allowedPeers: Set<String>? = nil,
          checksInternetRecovery: Bool = false,
          holdsInternetSignaling: Bool = false, leavesICEUnanswered: Bool = false,
          credentialRejectionStage: AudioE2ECredentialRejectionStage? = nil,
-         rejectsInitialJoin: Bool = false,
+         rejectsInitialJoin: Bool = false, limitsInitialICE: Bool = false,
          iceServer: WebRTCIceServer = .init(urls: ["stun:127.0.0.1:9"])) throws {
         let parameters = NWParameters.tcp
         let localPort = NWEndpoint.Port(rawValue: port) ?? .any
@@ -69,6 +60,7 @@ actor AudioE2EWorker {
         self.holdsInternetSignaling = holdsInternetSignaling
         self.leavesICEUnanswered = leavesICEUnanswered
         self.rejectsInitialJoin = rejectsInitialJoin
+        initialICELimit = limitsInitialICE ? AudioE2EInitialICELimit() : nil
         self.iceServer = iceServer
     }
 
@@ -102,12 +94,12 @@ actor AudioE2EWorker {
         for participant in old.values { participant.task.cancel(); await participant.engine.close() }
     }
 
-    func measurements() -> [String: Any] { ["forwardedPackets": forwarded, "requests": requests] }
-
+    func measurements() -> [String: Any] {
+        ["forwardedPackets": forwarded, "requests": requests,
+         "participants": participants.count, "sockets": sockets.count]
+    }
     func setDropsMedia(_ enabled: Bool) { dropsMedia = enabled }
-
     func enableInternetSignaling() { holdsInternetSignaling = false }
-
     func markWaitingParticipantReady() { waitingParticipantReady = true }
 
     func expireCredential(for memberID: String) async throws {
@@ -137,15 +129,12 @@ actor AudioE2EWorker {
         sockets = sockets.filter { $0.value !== connection }
     }
 
-    private static func wire(_ channels: [WebRTCDataChannel]) throws -> Any {
-        try JSONSerialization.jsonObject(with: JSONEncoder().encode(channels))
-    }
     private func lease(_ id: String, answer: WebRTCSessionDescription? = nil) throws -> [String: Any] {
         var result: [String: Any] = ["sessionId": id, "expiresAt": (Date().timeIntervalSince1970 + 120) * 1000,
             "renewAfterSeconds": checksInternetRecovery ? 2 : 20]
         if let answer {
             result["sessionDescription"] = ["type": "answer", "sdp": answer.sdp]
-            result["channels"] = try Self.wire([
+            result["channels"] = try HTTP.encodedChannels([
                 .init(id: 2, isPublisher: true), .init(id: 6, isPublisher: true, delivery: .reliable)
             ])
         }
@@ -197,15 +186,19 @@ private extension AudioE2EWorker {
         let operation = parts.first == "sessions" ? parts.dropFirst(2).first ?? "delete" : parts.first ?? ""
         guard try await authorize(request, operation: operation, parts: parts, connection: connection)
         else { return false }
-        requests[operation, default: 0] += 1
+        let requestKind = initialICELimit?.observe(request, operation: operation, path: parts, run: token,
+            joined: requests["join", default: 0]) ?? operation
+        requests[requestKind, default: 0] += 1
         switch operation {
         case "test-waiting-participant":
-            let otherJoined = rejectsInitialJoin && participants.values.contains { $0.published }
+            let otherJoined = (rejectsInitialJoin || initialICELimit != nil)
+                && participants.values.contains { $0.published }
             try await HTTP.respond(connection, body: ["ready": waitingParticipantReady || otherJoined])
         case "test-pair-stage":
             let ready = try pairStages.ready(
-                request, peers: allowedPeers, initialJoinCleaned: initialJoinRecoveryComplete)
+                request, peers: allowedPeers, initialRecoveryComplete: initialRecoveryComplete, run: token)
             try await HTTP.respond(connection, body: ["ready": ready])
+            pairStages.noteResponse(request, ready: ready, run: token)
         case "test-internet-outage-ready", "test-internet-outage-observed":
             try await handleInternetOutage(request, operation: operation, connection: connection)
         case "ice", "join":
@@ -252,9 +245,14 @@ private extension AudioE2EWorker {
         return false
     }
 
-    private var initialJoinRecoveryComplete: Bool {
-        rejectsInitialJoin && participants.isEmpty && sockets.isEmpty && requests["join"] == 3
-            && requests["initial-join-502"] == 1 && requests["initial-join-closed"] == 1 && requests["delete"] == 2
+    private var initialRecoveryComplete: Bool {
+        guard participants.isEmpty, sockets.isEmpty, requests["delete"] == 2 else { return false }
+        if let initialICELimit {
+            return initialICELimit.passed && requests["join"] == 2 && requests["ice"] == 3
+                && requests["ice-cancel"] == 1
+        }
+        return rejectsInitialJoin && requests["join"] == 3
+            && requests["initial-join-502"] == 1 && requests["initial-join-closed"] == 1
     }
 
     private func handleInternetOutage(
@@ -278,7 +276,12 @@ private extension AudioE2EWorker {
     private func handleSignaling(
         _ request: HTTP.Request, operation: String, path: [String], connection: NWConnection
     ) async throws {
-        if leavesICEUnanswered, operation == "ice", request.method == "POST" {
+        if request.method == "POST", path == ["ice", "e2e-a-\(token.prefix(8))"],
+           initialICELimit?.shouldReject() == true {
+            try await AudioE2EInitialICELimit.respond(connection)
+        } else if initialICELimit != nil, operation == "ice", request.method == "DELETE" {
+            try await HTTP.respond(connection, body: [:])
+        } else if leavesICEUnanswered, operation == "ice", request.method == "POST" {
             guard let peer = path.dropFirst().first, allowedPeers.contains(peer),
                   pendingICEPeers.insert(peer).inserted else { throw Failure.invalidRequest }
             defer { pendingICEPeers.remove(peer) }
@@ -287,10 +290,7 @@ private extension AudioE2EWorker {
         } else if holdsInternetSignaling || !stillObservingInternetOutage.isEmpty {
             try await HTTP.respond(connection, status: 503, body: ["error": "fixture unavailable"])
         } else if operation == "ice" {
-            var server: [String: Any] = ["urls": iceServer.urls]
-            server["username"] = iceServer.username
-            server["credential"] = iceServer.credential
-            try await HTTP.respond(connection, body: ["iceServers": [server]])
+            try await HTTP.respondICE(connection, server: iceServer)
         } else {
             try await join(request, connection: connection)
         }
@@ -360,7 +360,7 @@ private extension AudioE2EWorker {
             let others = participants.values.filter { $0.published && $0.peer.id != participant.peer.id }
             let channels = others.flatMap { [WebRTCDataChannel(id: 4, peerID: $0.peer.id),
                 .init(id: 8, peerID: $0.peer.id, delivery: .reliable)] }
-            try await HTTP.respond(connection, body: ["channels": try Self.wire(channels)])
+            try await HTTP.respond(connection, body: ["channels": try HTTP.encodedChannels(channels)])
         case "renew":
             try await HTTP.respond(connection, body: renew(participant))
         case "signal":

@@ -83,7 +83,11 @@ final class AudioE2EAdmissionTrace {
         switch viewModel.internetTransportFailure {
         case .blocked: "blocked"
         case .retrying(let detail, _):
-            detail.hasSuffix("HTTP 502 · establish_data_channel") ? "join-502-establish-data-channel" : "retrying"
+            switch detail {
+            case "ICE preparation · HTTP 429": "ice-preparation-429"
+            case _ where detail.hasSuffix("HTTP 502 · establish_data_channel"): "join-502-establish-data-channel"
+            default: "retrying"
+            }
         case nil: nil
         }
     }
@@ -100,15 +104,17 @@ final class AudioE2EAdmissionTrace {
         XCTAssertEqual(viewModel.callNetworkObservations.peerAuthentication[peerID]?.state, .authenticated)
     }
 
-    func verifyInitialJoinRecovery(role: String) {
+    func verifyInitialRecovery(run: AudioE2ENetworkRun) {
+        let role = run.role
+        let expectedFailure = run.checksInitialICERecovery ? "ice-preparation-429" : "join-502-establish-data-channel"
         let states = samples.map(\.state)
         let failures = Set(states.compactMap(\.internetFailure))
-        XCTAssertEqual(failures, role == "a" ? ["join-502-establish-data-channel"] : [])
+        XCTAssertEqual(failures, role == "a" ? [expectedFailure] : [])
         XCTAssertTrue(states.contains {
             $0.sameCall == true && $0.sameDeadline == true
                 && $0.standardStatus == StandardCallStatus.connecting.rawValue
                 && $0.authenticatedPeers == 0
-                && (role != "a" || $0.internetFailure == "join-502-establish-data-channel")
+                && (role != "a" || $0.internetFailure == expectedFailure)
         })
         XCTAssertTrue(states.contains {
             $0.standardStatus == StandardCallStatus.inCall.rawValue && $0.mediaStarted

@@ -1,5 +1,7 @@
 import Foundation
+import Network
 import RTC
+@_spi(Validation) import RTCNativeWebRTC
 import XCTest
 
 struct AudioE2EWorkerConnection {
@@ -31,7 +33,7 @@ extension AudioE2ETests {
             checksInternetRecovery: options.checksInternetRecovery,
             holdsInternetSignaling: options.startsBeforeInternet, leavesICEUnanswered: options.waitsForInternet,
             credentialRejectionStage: options.credentialRejectionStage,
-            rejectsInitialJoin: options.checksInitialJoinRecovery
+            rejectsInitialJoin: options.checksInitialJoinRecovery, limitsInitialICE: options.checksInitialICERecovery
         )
         try await fixture.start()
         addTeardownBlock { await fixture.stop() }
@@ -92,14 +94,70 @@ extension AudioE2EWorker {
 
 struct AudioE2EPairStages {
     private var arrivals: [String: Set<String>] = [:]
+    private var peerCleanupResponseSent = false
 
     mutating func ready(
-        _ request: AudioE2EWorkerHTTP.Request, peers: Set<String>, initialJoinCleaned: Bool
+        _ request: AudioE2EWorkerHTTP.Request, peers: Set<String>, initialRecoveryComplete: Bool, run: String
     ) throws -> Bool {
         guard request.method == "POST", let id = request.body["participantId"] as? String,
               peers.contains(id), let stage = request.body["stage"] as? String, (1...80).contains(stage.count)
         else { throw URLError(.badServerResponse) }
         arrivals[stage, default: []].insert(id)
-        return arrivals[stage] == peers && (stage != "initial-join-cleanup" || initialJoinCleaned)
+        guard arrivals[stage] == peers else { return false }
+        guard stage == "initial-recovery-cleanup" else { return true }
+        return initialRecoveryComplete && (id == "e2e-b-\(run.prefix(8))" || peerCleanupResponseSent)
     }
+
+    mutating func noteResponse(_ request: AudioE2EWorkerHTTP.Request, ready: Bool, run: String) {
+        // The host tears down the shared fixture after its test returns.
+        if ready, request.body["stage"] as? String == "initial-recovery-cleanup",
+           request.body["participantId"] as? String == "e2e-b-\(run.prefix(8))" {
+            peerCleanupResponseSent = true
+        }
+    }
+}
+
+struct AudioE2EInitialICELimit {
+    private static let retryAfter = 3
+    private var rejectedAt: ContinuousClock.Instant?
+    private var retry: Duration?
+    private let startedAt = ContinuousClock.now
+    var passed: Bool { retry.map { $0 >= .seconds(Self.retryAfter) } == true }
+
+    func observe(
+        _ request: AudioE2EWorkerHTTP.Request, operation: String, path: [String], run: String, joined: Int
+    ) -> String {
+        guard operation == "ice", path.count == 2 else { return operation }
+        let role = path[1] == "e2e-a-\(run.prefix(8))" ? "a" : "b"
+        let phase = request.method == "DELETE" ? "ice-cancel" : "ice"
+        print("Audio E2E: \(role) \(phase) after \(startedAt.duration(to: .now)), joins=\(joined)")
+        return phase
+    }
+
+    mutating func shouldReject() -> Bool {
+        let now = ContinuousClock.now
+        guard let rejectedAt else {
+            rejectedAt = now
+            return true
+        }
+        if retry == nil {
+            let elapsed = rejectedAt.duration(to: now)
+            retry = elapsed
+            print("Audio E2E: ICE preparation retried after \(elapsed) (Retry-After \(Self.retryAfter) s)")
+        }
+        return false
+    }
+
+    static func respond(_ connection: NWConnection) async throws {
+        try await AudioE2EWorkerHTTP.respond(connection, status: 429, body: ["code": "api_rate_limited"],
+            retryAfter: retryAfter)
+    }
+}
+
+/// Test composition uses the shipped engine and permits host loopback candidates.
+func makeAudioE2EWebRTCEngine(
+    relayOnly: Bool = false, includeLoopback: Bool = true, observesAudioTiming: Bool = false
+) -> WebRTCNativeEngine {
+    WebRTCNativeEngine(iceServers: [], includeLoopback: includeLoopback, relayOnly: relayOnly,
+                       observesAudioTiming: observesAudioTiming)
 }

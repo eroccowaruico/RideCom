@@ -71,7 +71,8 @@ public actor WebRTCInternetRoute: RTCCallRoute {
     }
 
     public func prepare(_ request: CallStartRequest) async {
-        if self.request != nil { await stopConnection() }
+        // A route preparing another attempt reports standby after cleaning up the previous one.
+        if self.request != nil { await resetConnection(finalState: nil) }
         eventSource.resetDiagnostics()
         self.request = request
         guard engine.isAvailable else {
@@ -126,11 +127,15 @@ public actor WebRTCInternetRoute: RTCCallRoute {
     }
 
     public func stopConnection() async {
-        rejectedAttempt = nil; replacementConfiguration = nil
-        await stopConnection(finalState: .disconnected)
+        await resetConnection(finalState: .disconnected)
     }
 
-    private func stopConnection(finalState: RouteConnectionState, retryAfter: Int? = nil) async {
+    private func resetConnection(finalState: RouteConnectionState?) async {
+        rejectedAttempt = nil; replacementConfiguration = nil
+        await stopConnection(finalState: finalState)
+    }
+
+    private func stopConnection(finalState: RouteConnectionState?, retryAfter: Int? = nil) async {
         generation = UUID()
         let generation = generation
         connecting = false
@@ -146,7 +151,7 @@ public actor WebRTCInternetRoute: RTCCallRoute {
         guard self.generation == generation else { return }
         if let retryAfter {
             eventSource.yield(.connectionRateLimited(kind, retryAfter: retryAfter))
-        } else {
+        } else if let finalState {
             eventSource.yield(.stateChanged(kind, finalState))
         }
     }
