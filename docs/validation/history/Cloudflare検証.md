@@ -1476,3 +1476,16 @@ iOS 27.2の専用SimulatorとDebug Build 3636で、Sandbox APNs用の端末登�
 | macOS arm64 | 3684 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.30.xcarchive` |
 
 両方のArchiveで署名とApp・WebRTCのdSYMを照合した。iOSのArchiveには新しいApp Intentとバックグラウンド実行の設定がある。TestFlightへ未送信。端末側の自動実行、ロック中の通話開始とミュート解除、相手側での送話停止・再開の観測と合否の自動判定は未確認。iPhoneのBuild 3673は再起動していない。[実機試験の受入条件](../../requirements/製品要求.md#実機試験の受入条件)
+
+### 許可を1回使って試験通話をミュート状態から始める
+
+2026-12-06。`b4385bc2` で、認証済みの準備で許可したグループのミュート開始を、バックグラウンド用App Intentに追加した。許可には開始先、通信経路、アカウント、試験グループの資格と期限を結び付け、1回の開始試行で消費する。許可の再使用、期限切れ、経路・アカウントの変更、同じIDのグループに別の資格を保存した場合、マイク権限がない場合を拒否した。拒否時に別の通話やマイクの状態が変わらないことを確認した。
+
+iOS 27.2 Simulatorの共有スキームで、通話開始・終了、インターネット資格、Watchからの操作、切断タイマーの回帰を含む130件が合格した。通話開始の受理とテスト用音声処理の観測までを確認した。TestFlight実機でのロック中の音声セッション開始、双方向の実音声、ミュート解除は未確認。[試験操作の仕様](../../spec/App/システム表示と通話操作.md#試験配布版を画面操作なしで試す)
+
+同じソースからiOSとmacOSの署名付きArchiveをXcode標準の保存先へ直接作成し、両方の署名とApp・WebRTCのdSYMを照合した。Organizerの一覧表示は未確認。TestFlightへは未送信。次回用Buildは3690。
+
+| プラットフォーム | Build | Xcode標準保存先 |
+|---|---|---|
+| iOS | 3688 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.52.xcarchive` |
+| macOS arm64 | 3689 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.53.xcarchive` |
