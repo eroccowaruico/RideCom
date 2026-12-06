@@ -14,6 +14,8 @@ from pathlib import Path
 JST = timezone(timedelta(hours=9))
 LEDGER = "docs/development/history/定期作業の受入.tsv"
 PROJECT = "RideIntercom.xcodeproj/project.pbxproj"
+# Remove the hold once both environments meet the connection acceptance conditions.
+ARCHIVE_ONLY_DURING_CONNECTIVITY_RECOVERY = True
 # Historical intervals and measurement axes for the acceptance ledger.
 RULES = {"重要度": ("build", 10), "バックログ": ("build", 20), "Xcode": ("build", 20),
          "コード整理": ("build", 30), "コードと文書": ("commit", 20),
@@ -171,7 +173,7 @@ def priority_review_id(document: str, heading: str, point: str, *, require_switc
 
 def due_rows(record: str, build: int, commits: int, now: datetime,
              read_evidence: Callable[[str], str], overhead: tuple[int, int] = (0, 0), *,
-             selecting_work: bool = True) -> list[tuple[str, str]]:
+             selecting_work: bool = True, archive_only: bool = False) -> list[tuple[str, str]]:
     """The first recorded boundary per activity is the reviewed migration baseline."""
     rows: dict[str, dict[str, str]] = {name: {} for name in RULES}
     priority_reviews: set[str] = set()
@@ -224,7 +226,7 @@ def due_rows(record: str, build: int, commits: int, now: datetime,
             state = rows[name].get(point, "記録なし")
             if state not in {"完了", "指定延期"}:
                 pending.append((f"{name}@{point}", state))
-    if sum(state == "進行中" for _, state in pending) > 1:
+    if sum(state == "進行中" for key, state in pending if not archive_only or key.startswith("Archive@")) > 1:
         raise ValueError("進行中の定期作業は1件にしてください")
     return pending
 
@@ -252,8 +254,20 @@ def main() -> int:
     commits = int(git("rev-list", "--first-parent", "--count", shared))
     now = datetime.now(JST)
     overhead = periodic_overhead(shared, explain=args.explain)
-    pending = due_rows(read(LEDGER), build, commits, now, read, overhead, selecting_work=not args.commit)
+    archive_only = ARCHIVE_ONLY_DURING_CONNECTIVITY_RECOVERY
+    pending = due_rows(read(LEDGER), build, commits, now, read, overhead,
+                       selecting_work=not args.commit, archive_only=archive_only)
     mode = os.environ.get("RIDE_WORK", "")
+    if archive_only:
+        if args.commit and mode.partition("@")[0] in RULES and not mode.startswith("Archive@"):
+            print("疎通の確認が終わるまでは、定期Archiveだけを実施できます。")
+            return 1
+        if not args.commit:
+            print("疎通の確認が終わるまで、定期Archive以外は着手保留です。")
+            for key, state in pending:
+                if not key.startswith("Archive@"):
+                    print(key, state, "疎通確認待ち")
+        pending = [(key, state) for key, state in pending if key.startswith("Archive@")]
     if args.commit:
         if mode in {"", "前件の共有"} and git("diff", "--cached", "--diff-filter=AM", "--name-only", "--", PROJECT):
             print_unshared_build_notice(build, read(PROJECT), overhead[0])

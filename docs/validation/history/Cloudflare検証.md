@@ -1292,3 +1292,11 @@ iOS Release Build 3592をXcode標準の日付ディレクトリに直接Archive�
 受話を測ったSimulatorのXCTest 1件、試験の前後での入力の一致、独立起動したMacアプリの終了、専用Simulatorの回収を確認した。1秒の待機を入れる前の試行では、終了前の測定区間で音を検出できなかった。最終試行の控えは `.validation/trial-transmission-z_t5cpj3/`。送話の指示には別のPythonプロセスを使った。Mac側のXCTestを終了する試験と、独立起動したMacでの相手音の実出力は確認待ち。[試験手順](../../development/音声E2Eテスト.md#低遅延微小不連続会話の自動検証)
 
 Xcode標準の日付ディレクトリにMac Release Build 3605を直接Archiveした。Appの署名とdSYMのUUIDを照合し、独立起動の検証入口が含まれないことを確認した。控えは `.validation/archive-mac-standalone-trial/verification.json`。次回用Buildは3606。
+
+### 08:55の本番Mac単独入室でSFU認証の拒否を再確認する
+
+2026-12-06。署名済みMac Debug Build 3543で、既存の本番資格を使ってミュートした単独入室を1回試した。起動後1.07秒でミュート開始、8.75秒で `join502.createSession.authorization_rejected` を観測した。SFUのセッション作成がHTTP 401か403で拒否され、WebRTCは未接続だった。音声の試験は実施していない。
+
+管理APIの配置履歴では、試験開始時の本番は `d088b243` で、認証拒否を観測するまでは配置の変更がなかった。終了前の08:56:46 JSTに新しい配置 `bf53844a` が作られた。後の配置での入室結果は未確認。ミュート単独入室は91.09秒で自動終了し、招待キャッシュの回収とMacの資格照会の復帰を確認した。控えは `.validation/mac-sfu-current-connection.7hCYkf/live-summary.json`。
+
+独立確認は `gpt-6.2-sol` が担当した。既存の署名済みMacに範囲を絞り、出力を固定の結果に限る条件で実行した。SFU AppとSecretの対応は引き続き未確認。次は対応するSecretが入った本番配置で入室を確認する。

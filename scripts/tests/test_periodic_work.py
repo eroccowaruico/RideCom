@@ -50,6 +50,13 @@ class PeriodicWorkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(60, 100)
 
+    def test_archive_can_run_while_an_existing_round_is_on_hold(self) -> None:
+        self.record = self.record.replace("重要度\t60\t完了", "重要度\t60\t進行中")
+        self.record = self.record.replace("Archive\t60\t完了", "Archive\t60\t進行中")
+        pending = dict(due_rows(self.record, 60, 100, self.now, lambda _: "## 確認", archive_only=True))
+        self.assertEqual(pending["重要度@60"], "進行中")
+        self.assertEqual(pending["Archive@60"], "進行中")
+
     def test_long_periodic_work_preserves_old_queue_without_generating_another_round(self) -> None:
         before = self.check(gate.CUTOVER_BUILD, gate.CUTOVER_COMMITS)
         after = dict(due_rows(self.record, gate.CUTOVER_BUILD + 90, gate.CUTOVER_COMMITS + 105,
@@ -224,6 +231,7 @@ class PeriodicWorkTests(unittest.TestCase):
             pending = [("コードと文書@2520", "進行中")]
             with patch.object(gate, "git", git), patch.object(gate, "periodic_overhead", return_value=(0, 0)), \
                  patch.object(gate, "due_rows", return_value=pending), \
+                 patch.object(gate, "ARCHIVE_ONLY_DURING_CONNECTIVITY_RECOVERY", False), \
                  patch("sys.argv", ["gate", "--commit"]):
                 git("update-ref", "refs/remotes/origin/main", git("rev-parse", "HEAD"))
                 with patch.dict(os.environ, {"RIDE_WORK": ""}):
@@ -232,6 +240,16 @@ class PeriodicWorkTests(unittest.TestCase):
                                  {record_path, gate.PROJECT})
                 with patch.dict(os.environ, {"RIDE_WORK": "前件の共有", "RIDE_WORK_RECORD": "前件の受入"}):
                     self.assertEqual(gate.main(), 0)
+                with patch.object(gate, "ARCHIVE_ONLY_DURING_CONNECTIVITY_RECOVERY", True):
+                    with patch.dict(os.environ, {"RIDE_WORK": "コードと文書@2520"}):
+                        self.assertEqual(gate.main(), 1)
+                    with patch.dict(os.environ, {"RIDE_WORK": ""}):
+                        self.assertEqual(gate.main(), 0)
+                    pending.append(("Archive@2530", "進行中"))
+                    with patch.dict(os.environ, {"RIDE_WORK": ""}):
+                        self.assertEqual(gate.main(), 1)
+                    with patch.dict(os.environ, {"RIDE_WORK": "Archive@2530"}):
+                        self.assertEqual(gate.main(), 0)
                 git("commit", "-qm", "close the verified change", mode="前件の共有")
             project.write_text("CURRENT_PROJECT_VERSION = 133;\n")
             git("add", "--", gate.PROJECT)
