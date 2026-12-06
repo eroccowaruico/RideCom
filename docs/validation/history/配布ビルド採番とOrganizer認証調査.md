@@ -1043,3 +1043,16 @@ AppとWidgetの署名、両方のビルド番号、App・Widget・WebRTCと各dS
 | macOS | 1.0.0／3656 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 10.48.xcarchive` | 未確認 |
 
 控えは `.validation/archive-3000/verification.json`。
+
+## 通常換算3,020コミットの区切りでiOSとMacの署名付きArchiveを確認する
+
+2026-12-06。共有main `54be2f22` で第一親3,595件、通常換算3,020件に達した。節目に達したコミットは、直前に共有main `68cf2ba8` から作成したArchiveの記録と、次回用Buildの採番を含む。両コミット間の製品ソースと署名設定が同じであることを照合し、直前の成果物をこの回の受入に使った。
+
+Xcodeの共有 `RideIntercom` スキームとReleaseの署名設定でiOS、macOSの順に標準保存先へ直接作成した。Appの署名と、App・WebRTCの実行ファイルとdSYMのUUIDを両方で照合した。macOS版のAppとWebRTCはarm64。次回用Buildは3685。
+
+| プラットフォーム | Version／Build | 署名 | Xcode標準保存先 | Organizer |
+|---|---|---|---|---|
+| iOS | 1.0.0／3683 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.29.xcarchive` | 未確認 |
+| macOS | 1.0.0／3684 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.30.xcarchive` | 未確認 |
+
+試験操作と配布前の確認は[App Intentsの検証記録](Cloudflare検証.md#試験通話の状態確認ミュート終了をapp-intentsから実行する)を参照。
