@@ -1305,4 +1305,16 @@ Xcode標準の日付ディレクトリにMac Release Build 3605を直接Archive�
 
 2026-12-06。固定Previewを共有mainの `5c8f300d` から作り直した。Workers Buildsの成功と配置 `6c000a2c` を確認した。Workerの型検査と自動試験165件が通り、iOS Simulatorのクライアント2つで短期試験資格を使った認証は両方HTTP 200だった。
 
-実SFU経由で左98/98、右98/98の音声フレームを受信した。サーバーが報告したセッション数は試験の前後とも0件だった。手元の実行ログは `.validation/preview-connection-20261206-OrdvS5/live/xcodebuild.log` にある。短期試験資格の設定は試験後に削除する。通常のAppleログインと端末登録、実APNs通知、通常の招待と応答、本番通話はこの試験の受入範囲外だった。
+実SFU経由で左98/98、右98/98の音声フレームを受信した。サーバーが報告したセッション数は試験の前後とも0件だった。手元の実行ログは `.validation/preview-connection-20261206-OrdvS5/live/xcodebuild.log` にある。試験後、削除コミット `3cfe5cbe` の配置 `59ee1739` を確認した。両方の資格がHTTP 401になり、手元の資格ファイルを回収した。通常のAppleログインと端末登録、実APNs通知、通常の招待と応答、本番通話はこの試験の受入範囲外だった。
+
+### 09:09の本番配置でMacの単独入室を確認する
+
+本番配置 `bc43592b` で署名済みMac Debug Build 3543のミュート単独入室を1回試した。開始から8.76秒でSFUセッション作成時の認証拒否を観測した。WebRTCには接続していない。09:11の次の配置 `e40279ac` は拒否の観測後だった。試験は91.10秒で自動終了し、招待キャッシュを回収して資格照会を復帰した。実行控えは `.validation/mac-sfu-current-connection.cxBu4B/live-summary.json`。稼働WorkerのSFU App IDとSecretの登録は確認できた。管理APIはSecretを返さず、両者の対応を照合できていない。
+
+iOS 1.0.0 Build 3634の署名済みArchiveをXcode標準の保存先に作成した。保存先は次のとおり。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 9.09.xcarchive
+```
+
+App・Widget・WebRTCのdSYMと対象バイナリのUUIDの一致、Watch非同梱を確認した。Organizerの画面表示は未確認。
