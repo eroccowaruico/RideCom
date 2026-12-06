@@ -1463,3 +1463,16 @@ iPhone 12 miniにTestFlight Build 3673が導入済み。ロック解除後に `d
 ### SimulatorでSandbox APNsの受信経路を確認する
 
 iOS 27.2の専用SimulatorとDebug Build 3636で、Sandbox APNs用の端末登録が成功した。暫定の通知許可を使い、ローカルの合成プッシュがOSへ届き、アプリの `willPresent` が呼ばれることを確認した。CloudflareのSandbox専用非公開Workerは配置を拒否されたため、実APNs送信はしていない。通常バナーの表示と通知からの通話接続は未確認。
+
+### 試験通話の状態確認・ミュート・終了をApp Intentsから実行する
+
+2026-12-06。通信経路の照会と、試験通話の状態確認・ミュート・終了を、端末認証や前面表示を要求しないApp Intentに追加した。名前とIDを合わせた通常グループの通話に対して操作が通ることを修正前の試験で再現した。修正後は、試験経路で準備して開始した通話だけを操作でき、同名の通常通話や別の資格で作成し直したグループは拒否された。iOS 27.2 Simulatorの共有スキームで関連するSwift Testing 13件が合格した。[試験操作の仕様](../../spec/App/システム表示と通話操作.md#試験配布版を画面操作なしで試す)
+
+共有main `68cf2ba8` の同じソースから、iOSとMacの配布候補をXcode標準の保存先へ直接作成した。次回用Buildは3685。
+
+| プラットフォーム | Build | 標準保存先 |
+| --- | --- | --- |
+| iOS | 3683 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.29.xcarchive` |
+| macOS arm64 | 3684 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.30.xcarchive` |
+
+両方のArchiveで署名とApp・WebRTCのdSYMを照合した。iOSのArchiveには新しいApp Intentとバックグラウンド実行の設定がある。TestFlightへ未送信。端末側の自動実行、ロック中の通話開始とミュート解除、相手側での送話停止・再開の観測と合否の自動判定は未確認。iPhoneのBuild 3673は再起動していない。[実機試験の受入条件](../../requirements/製品要求.md#実機試験の受入条件)
