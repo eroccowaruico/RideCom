@@ -322,10 +322,13 @@ struct AudioE2EEndpoint {
         if run.startsFromSavedGroup || run.startsFromSavedContact {
             let startsOnLocal = run.waitsForInternet || run.delaysInternetRegistration
             let expectedRoute: RouteKind = startsOnLocal ? .multipeer : run.soleRoute
-            if run.dualRouteRole == run.role {
-                XCTAssertTrue(viewModel.availableCallRoutes.contains(expectedRoute))
-            } else {
-                XCTAssertEqual(viewModel.availableCallRoutes, [expectedRoute])
+            // With both routes on at both endpoints, the first authentication may use either route.
+            if run.dualRouteRole != "both" {
+                if run.dualRouteRole == run.role {
+                    XCTAssertTrue(viewModel.availableCallRoutes.contains(expectedRoute))
+                } else {
+                    XCTAssertEqual(viewModel.availableCallRoutes, [expectedRoute])
+                }
             }
             XCTAssertEqual(peerID, run.otherMemberID)
         }

@@ -200,6 +200,9 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                                                '--saved-group-start', '--background-recovery', '300'],
              ['late-internet', 'background-mic-off', 'background-internet-recovered',
               'background-internet-duplex'], ['default']),
+            ('both-routes', ['--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start',
+                             '--two-simulators', '--dual-route-role', 'both', '--dual-route-start-delay', '0'],
+             ['default'], ['default']),
             ('cleanup', ['--cleanup-only'], [], None),
         ]
         for name, arguments, expected_measurements, scenario_ids in examples:
@@ -214,6 +217,9 @@ class AudioE2ELifecycleTests(unittest.TestCase):
                 self.assertEqual(audio.main(), 0 if name == 'cleanup' else 1)
                 configuration = json.loads((out / 'configuration.json').read_text())
                 self.assertEqual(configuration['expectedMeasurementIDs'], expected_measurements)
+                if name == 'both-routes':
+                    self.assertEqual(configuration['dualRouteRole'], 'both')
+                    self.assertEqual(configuration['dualRouteStartDelaySeconds'], 0)
                 scenarios_file = out / 'scenarios.json'
                 if scenario_ids is None:
                     self.assertFalse(scenarios_file.exists())
@@ -252,6 +258,8 @@ class AudioE2ELifecycleTests(unittest.TestCase):
              'requires --transport local --matrix smoke'),
             (['--dual-route-role', 'a', '--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start'],
              'requires a saved-group duplex smoke test on two Simulators'),
+            (['--dual-route-role', 'both', '--transport', 'mixed', '--matrix', 'smoke',
+              '--saved-group-start', '--two-simulators'], 'requires a saved-group duplex smoke test on two Simulators'),
             (['--dual-route-start-delay', '0'], 'requires --dual-route-role and 0–30 seconds'),
         ]
         out = self.root / 'unstarted'

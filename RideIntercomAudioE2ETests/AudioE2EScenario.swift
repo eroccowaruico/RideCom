@@ -245,7 +245,9 @@ struct AudioE2ENetworkRun {
 
     func memberID(for role: String) -> String { "e2e-\(role)-\(identifier.prefix(8))" }
     var enabledRoutes: Set<RouteKind> {
-        if mixed || waitsForInternet || dualRouteRole == role { return [.multipeer, .webRTC] }
+        if mixed || waitsForInternet || dualRouteRole == role || dualRouteRole == "both" {
+            return [.multipeer, .webRTC]
+        }
         return [soleRoute]
     }
 
@@ -348,7 +350,7 @@ struct AudioE2ENetworkRun {
             XCTAssertTrue((0...30).contains(dualRouteStartDelay) && dualRouteRole != nil)
         }
         guard let dualRouteRole else { return }
-        XCTAssertTrue(["a", "b"].contains(dualRouteRole))
+        XCTAssertTrue(["a", "b", "both"].contains(dualRouteRole))
         XCTAssertTrue(startsFromSavedGroup && ["local", "webrtc"].contains(transport) && !recovery)
     }
 

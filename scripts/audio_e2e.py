@@ -283,8 +283,8 @@ def main() -> int:
                              help='Start audio over the selected route from a saved contact on each endpoint')
     parser.add_argument('--reinvite-contact', action='store_true',
                         help='Delete and reaccept an account-addressed direct invitation before duplex WebRTC')
-    parser.add_argument('--dual-route-role', choices=['a', 'b'],
-                        help='Enable both routes on one endpoint of a saved-group duplex test')
+    parser.add_argument('--dual-route-role', choices=['a', 'b', 'both'],
+                        help='Enable both routes on the selected endpoints of a saved-group duplex test')
     parser.add_argument('--dual-route-start-delay', type=int, metavar='SECONDS',
                         help='Synchronize call starts after fixture setup and delay endpoint b by 0–30 seconds')
     parser.add_argument('--registration-recovery', action='store_true',

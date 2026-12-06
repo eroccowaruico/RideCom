@@ -59,13 +59,15 @@ python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-sta
   --two-simulators --ephemeral --seconds 6 --dual-route-role a
 python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-start \
   --two-simulators --ephemeral --seconds 6 --dual-route-role b
+python3 scripts/audio_e2e.py --transport webrtc --matrix smoke --saved-group-start \
+  --two-simulators --ephemeral --seconds 6 --dual-route-role both --dual-route-start-delay 0
 ```
 
-指定した側で近距離とインターネットを有効にし、相手側を `--transport` で選んだ経路だけにしてから、保存済みグループを開く。`local` を指定すると近距離のみの相手と比較できる。測定中に経路の設定は変えない。
+指定した側で近距離とインターネットを有効にし、相手側を `--transport` で選んだ経路だけにしてから、保存済みグループを開く。`local` を指定すると近距離のみの相手と比較できる。測定中に経路の設定は変えない。`both` では両端で2経路を有効にし、媒体を遮断せず通常の発話を測る。
 
 中継と両端の準備が揃ってから同時に接続を始める場合は `--dual-route-start-delay 0` を指定する。`--dual-route-start-delay 20` では、A側が先に接続を始め、B側が20秒後に続く。
 
-接続表示、利用可能な経路、認証済み相手の人数、通話の成立と音声の開始を、約50 msごとに照会する。状態が変わった時刻と、同じ通話・期限を維持したかを記録する。両端の時刻は同じホストの単調時計で比較できる。受話は相手の合成発話が実出力で再生されたかを別に判定する。
+Standardが使う表示状態、利用できる経路、相手認証、通話許可、音声の準備と媒体の開始を約50 msごとに照会する。インターネット経路の拒否と自動再試行も固定語で記録する。状態が変わった時刻と、同じ通話・期限を維持したかを記録する。両端の時刻は同じホストの単調時計で比較できる。受話は相手の合成発話が実出力で再生されたかを別に判定する。
 
 ### 端末資格を拒否された通話で再登録して音声を戻す
 

@@ -12,10 +12,14 @@ final class AudioE2EAdmissionTrace {
         let joinRequested: Bool
         let presentedConnection: String
         let presence: String
+        let standardStatus: String
+        let internetFailure: String?
         let routes: [String]
         let enabledRoutes: [String]
         let connectedPeers: Int
         let authenticatedPeers: Int
+        let hasVerifiedParticipant: Bool
+        let callAccessAllowed: Bool
         let callAccessEstablished: Bool
         let audioReady: Bool
         let mediaStarted: Bool
@@ -53,12 +57,16 @@ final class AudioE2EAdmissionTrace {
         if firstCall == nil, viewModel.activeGroupID != nil {
             firstCall = AudioE2EWaitingCall(viewModel: viewModel)
         }
+        let verified = IntercomViewModel.admittedMemberships(in: viewModel.currentRepresentativeProfiles)
         let state = State(
             joinRequested: joinRequested,
             presentedConnection: viewModel.presentedConnectionState.label, presence: viewModel.callPresenceLabel,
+            standardStatus: viewModel.standardCallStatus.rawValue, internetFailure: internetFailure,
             routes: viewModel.availableCallRoutes.map(\.rawValue).sorted(),
             enabledRoutes: viewModel.enabledRTCTransportRoutes.map(\.rawValue).sorted(),
             connectedPeers: viewModel.connectedPeerIDs.count, authenticatedPeers: viewModel.authenticatedPeerIDs.count,
+            hasVerifiedParticipant: !verified.isEmpty,
+            callAccessAllowed: viewModel.canPrepareCallMedia,
             callAccessEstablished: viewModel.callAccessState.isEstablished, audioReady: viewModel.isAudioReady,
             mediaStarted: viewModel.isCallMediaStarted,
             sameCall: firstCall.map { $0.reference == viewModel.currentCallReference },
@@ -69,6 +77,14 @@ final class AudioE2EAdmissionTrace {
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         let uptime = Double(DispatchTime.now().uptimeNanoseconds) / 1e9
         samples.append(.init(elapsedSeconds: seconds, hostUptimeSeconds: uptime, state: state))
+    }
+
+    private var internetFailure: String? {
+        switch viewModel.internetTransportFailure {
+        case .blocked: "blocked"
+        case .retrying: "retrying"
+        case nil: nil
+        }
     }
 
     func markJoinRequested() {
