@@ -1318,3 +1318,9 @@ iOS 1.0.0 Build 3634の署名済みArchiveをXcode標準の保存先に作成し
 ```
 
 App・Widget・WebRTCのdSYMと対象バイナリのUUIDの一致、Watch非同梱を確認した。Organizerの画面表示は未確認。
+
+### 本番SFUで直近24時間の活動記録を確認する
+
+2026-12-06 09:14 JST。Cloudflare GraphQLの `callsStatusAdaptive` と `callsUsageAdaptiveGroups` で、本番SFU Appを指定した。12月5日09:14:17から12月6日09:14:17まで、イベントと通信量の行はともに0件だった。
+
+同日09:00から09:12の比較では、固定Previewに入室要求2件と通信量の行があった。本番には両方の行がなかった。照会結果は件数と通信量に絞った。集計は観測期間の活動を示す。無音のまま接続が残る可能性と、Worker内の回収待ちは別に確認する。Cloudflareの30秒の無通信タイムアウトは媒体トラックに適用される。[SFUのタイムアウト](https://developers.cloudflare.com/realtime/sfu/platform/limits/#inactivity-timeout)
