@@ -39,6 +39,8 @@ extension GroupRepository {
         }
         let payload = ContactInvitationPayload(token: token)
         try amend(snapshot) { next in
+            guard next.contactInvitationSequence < UInt64.max else { throw GroupStorageError.invalidUpdate }
+            next.contactInvitationSequence += 1
             ContactInvitationRecord.expire(&next.contactInvitations, now: now)
             // The old record, its name and the new credential change at the manifest's sole commit point.
             if let id { next.contactInvitations.removeAll { $0.id == id } }
@@ -47,7 +49,8 @@ extension GroupRepository {
                     expiresAt: context.expiresAt, credentialReference: reference,
                     nickname: previous?.nickname
                         ?? snapshot.users.first(where: { $0.id == personID })?.resolvedDisplayName, sent: false,
-                    personID: personID, invitedGroupID: token.invitedGroup?.id))
+                    personID: personID, invitedGroupID: token.invitedGroup?.id,
+                    issueSequence: next.contactInvitationSequence))
             try Self.reserveContactInvitationSlot(for: token.invitedGroup, replacing: previous, in: &next)
         }
     }
@@ -136,13 +139,18 @@ extension GroupRepository {
 
     func confirmContactInvitation(
         _ verified: VerifiedDirectInvitation, localDisplayName: String, now: TimeInterval,
-        receivedBySharing: Bool = false
+        owner: AccountPrincipal? = nil, receivedBySharing: Bool = false
     ) throws {
         let receipt = verified.receipt
         guard let snapshot, let context = receipt.invitation, context.contactBootstrap == true,
               receipt.inviterMemberID == localMemberID, now < context.expiresAt,
               let old = snapshot.contactInvitations.first(where: { $0.id == context.id }),
               old.direction == .outgoing, old.canResume else { throw GroupStorageError.invalidUpdate }
+        let peer = verified.identity
+        let ids = contactCallIDs(members: [peer.memberID], peer: peer.principal, owner: owner)
+        guard !ids.contains(where: { id in
+            snapshot.directCallRegistrationExclusions[id].map { (old.issueSequence ?? 0) <= $0 } ?? false
+        }) else { throw GroupInviteTokenError.contactRegistrationRequired }
         if old.state == .confirmed {
             guard old.receiptID == receipt.id, old.peerMemberID == verified.identity.memberID,
                   old.peerDeviceKey == verified.identity.publicKey else { throw GroupStorageError.identityConflict }

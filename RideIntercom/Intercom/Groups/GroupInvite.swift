@@ -33,6 +33,8 @@ struct GroupInviteToken: Codable, Equatable {
     let identityProof: DeviceIdentityProof?
     let invitedGroup: ContactGroupInvitation?
     let replyAdmissionSignature: String?
+    let contactRegistrationIDs: [UUID]?
+    let contactRegistrationSignature: String?
     var accountPair: AccountCallPair? { directInvitation?.context.accountPair }
     var recipientAccount: AccountPrincipal? { directInvitation?.context.recipientAccount }
 
@@ -55,7 +57,9 @@ struct GroupInviteToken: Codable, Equatable {
         signature: String,
         identityProof: DeviceIdentityProof? = nil,
         invitedGroup: ContactGroupInvitation? = nil,
-        replyAdmissionSignature: String? = nil
+        replyAdmissionSignature: String? = nil,
+        contactRegistrationIDs: [UUID]? = nil,
+        contactRegistrationSignature: String? = nil
     ) throws {
         guard version == Self.currentVersion else {
             throw GroupInviteTokenError.unsupportedVersion
@@ -75,6 +79,8 @@ struct GroupInviteToken: Codable, Equatable {
         self.identityProof = identityProof
         self.invitedGroup = invitedGroup
         self.replyAdmissionSignature = replyAdmissionSignature
+        self.contactRegistrationIDs = contactRegistrationIDs
+        self.contactRegistrationSignature = contactRegistrationSignature
     }
 
     static func make(
@@ -88,6 +94,7 @@ struct GroupInviteToken: Codable, Equatable {
         recipientAccount: AccountPrincipal? = nil,
         contactBootstrap: Bool? = nil,
         invitedGroup: ContactGroupInvitation? = nil,
+        contactRegistrationIDs: [UUID]? = nil,
         issuedAt: TimeInterval = Date().timeIntervalSince1970,
         expiresAt: TimeInterval? = nil
     ) throws -> GroupInviteToken {
@@ -111,6 +118,10 @@ struct GroupInviteToken: Codable, Equatable {
         let replyAdmissionSignature = contactBootstrap == true
             ? try ContactInvitationReplyAdmission.makeSignature(
                 for: grant.context, secret: credential.secret, signer: signer) : nil
+        let registrationSignature = try contactRegistrationIDs.map {
+            try signer.sign(registrationMessage(invitationSignature: signature, ids: $0),
+                            purpose: .shareRegisteredDirectCall).signature
+        }
         return try GroupInviteToken(
             groupID: credential.groupID, groupName: groupName, groupSecret: credential.secret,
             inviterMemberID: inviterMemberID,
@@ -118,7 +129,8 @@ struct GroupInviteToken: Codable, Equatable {
             expiresAt: expiresAt,
             directInvitation: grant, signature: signature,
             identityProof: signer.sign(Data(signature.utf8), purpose: .issueInvitation), invitedGroup: invitedGroup,
-            replyAdmissionSignature: replyAdmissionSignature)
+            replyAdmissionSignature: replyAdmissionSignature, contactRegistrationIDs: contactRegistrationIDs,
+            contactRegistrationSignature: registrationSignature)
     }
 
     func accept(
@@ -138,9 +150,22 @@ struct GroupInviteToken: Codable, Equatable {
             guard let principal = signer.principal else { throw GroupInviteTokenError.accountVerificationRequired }
             guard principal == recipientAccount else { throw GroupInviteTokenError.wrongRecipient }
         }
+        if let ids = contactRegistrationIDs, let registrationSignature = contactRegistrationSignature {
+            let binding = DeviceIdentityProof(publicKey: inviter.publicKey, certificate: identityProof?.certificate,
+                                              signature: registrationSignature)
+            guard (try? binding.verify(Self.registrationMessage(invitationSignature: signature, ids: ids),
+                                       purpose: .shareRegisteredDirectCall, memberID: inviter.memberID)) != nil
+            else { throw GroupInviteTokenError.invalidSignature }
+        }
         let receipt = try DirectInvitationReceipt.make(
             grant: grant, signer: signer, inviteeMemberID: signer.memberID, displayName: displayName)
-        return AcceptedDirectInvitation(receipt: receipt, inviter: inviter)
+        return AcceptedDirectInvitation(receipt: receipt, inviter: inviter,
+                                        contactRegistrationIDs: contactRegistrationIDs)
+    }
+
+    private static func registrationMessage(invitationSignature: String, ids: [UUID]) -> Data {
+        // The original v6 signature stays unchanged for clients that ignore this attachment.
+        Data(([invitationSignature] + ids.map(\.uuidString)).joined(separator: "|").utf8)
     }
 
     func verifyInviterProof(trust: DeviceIdentityTrust? = nil, now: Date = Date()) throws -> VerifiedDeviceProof {
@@ -183,6 +208,7 @@ struct GroupInviteToken: Codable, Equatable {
         } else if directInvitation.context.invitedGroupID != nil || directInvitation.context.invitedGroupDigest != nil {
             throw GroupInviteTokenError.invalidTokenEncoding
         }
+        try validateContactRegistration(in: directInvitation.context)
         if let recipientMemberID {
             guard groupID == IntercomGroup.directCallID(memberIDs: [inviterMemberID, recipientMemberID])
             else { throw GroupInviteTokenError.invalidTokenEncoding }
@@ -192,6 +218,17 @@ struct GroupInviteToken: Codable, Equatable {
               !groupSecret.isEmpty, groupSecret.utf8.count <= 256, !groupSecret.contains("|"),
               issuedAt.isFinite, issuedAt >= 0,
               expiresAt.map({ $0.isFinite && $0 >= issuedAt }) ?? true else {
+            throw GroupInviteTokenError.invalidTokenEncoding
+        }
+    }
+
+    private func validateContactRegistration(in context: DirectInvitationContext) throws {
+        if let ids = contactRegistrationIDs {
+            guard context.contactBootstrap != true, !context.isOrdinaryGroupInvitation,
+                  !ids.isEmpty, ids.count < IntercomGroup.maximumMemberCount, Set(ids).count == ids.count,
+                  contactRegistrationSignature.flatMap(IdentityEncoding.decode)?.count == 64
+            else { throw GroupInviteTokenError.invalidTokenEncoding }
+        } else if contactRegistrationSignature != nil {
             throw GroupInviteTokenError.invalidTokenEncoding
         }
     }
@@ -242,12 +279,15 @@ struct GroupInviteToken: Codable, Equatable {
 struct AcceptedDirectInvitation {
     let receipt: DirectInvitationReceipt
     let inviter: VerifiedDeviceProof
-    fileprivate init(receipt: DirectInvitationReceipt, inviter: VerifiedDeviceProof) {
+    let contactRegistrationIDs: [UUID]?
+    fileprivate init(receipt: DirectInvitationReceipt, inviter: VerifiedDeviceProof, contactRegistrationIDs: [UUID]?) {
         self.receipt = receipt; self.inviter = inviter
+        self.contactRegistrationIDs = contactRegistrationIDs
     }
 }
 
 enum GroupInviteTokenError: Error, Equatable {
+    case contactRegistrationRequired
     case unsupportedVersion
     case invalidURL
     case invalidTokenEncoding

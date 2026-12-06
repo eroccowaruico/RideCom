@@ -27,7 +27,9 @@ extension GroupSnapshot {
             throw IntercomGroupError.invalidStoredGroups
         }
         guard version >= 31 || directCallRestoreExclusions.isEmpty,
-              version >= 32 || groupRestoreExclusions.isEmpty else {
+              version >= 32 || groupRestoreExclusions.isEmpty,
+              version >= 33 || (directCallRegistrationExclusions.isEmpty && contactInvitationSequence == 0),
+              directCallRegistrationExclusions.values.allSatisfy({ $0 <= contactInvitationSequence }) else {
             throw IntercomGroupError.invalidStoredGroups
         }
         if let removal = backupRemovals, version < 27 || !removal.isValid || removal.isPresent(in: self) {
@@ -67,6 +69,7 @@ extension GroupSnapshot {
               }) else { throw IntercomGroupError.invalidStoredGroups }
         guard version >= 9 || contactInvitations.isEmpty else { throw IntercomGroupError.invalidStoredGroups }
         guard contactInvitations.count <= 1024, contactInvitations.allSatisfy(\.isValid),
+              contactInvitations.allSatisfy({ ($0.issueSequence ?? 0) <= contactInvitationSequence }),
               Set(contactInvitations.map(\.id)).count == contactInvitations.count
         else { throw IntercomGroupError.invalidStoredGroups }
         guard version >= 11 || groupDeliveries.isEmpty, groupDeliveries.count <= Self.maximumGroupDeliveries,

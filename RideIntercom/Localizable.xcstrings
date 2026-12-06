@@ -7071,6 +7071,17 @@
         }
       }
     },
+    "This call invitation is no longer valid. Add the person again from Users." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この通話の招待は使えません。相手一覧からもう一度招待して登録してください。"
+          }
+        }
+      }
+    },
     "This invitation is no longer available." : {
       "localizations" : {
         "ja" : {

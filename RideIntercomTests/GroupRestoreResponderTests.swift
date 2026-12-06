@@ -92,6 +92,16 @@ struct GroupRestoreResponderTests {
         try #require(original.backup.groups.contains { $0.id == groupID && $0.joinedByInvitation == joined })
         let (request, response) = try await makeGroupResponse(scenario)
 
+        let deleted = try scenario.fixture.peer("deleted-contact", account: "c")
+        try scenario.fixture.introduce(deleted, to: scenario.replacement)
+        replacement.disconnect()
+        let removed = try #require(replacement.savedRemoteUsers.first?.id)
+        replacement.contactSessionFactory = { RecordingCallSession() }
+        _ = try #require(replacement.makeContactInviteURL())
+        try #require(replacement.removeSavedUser(removed))
+        let local = try #require(replacement.groupRepository.writableSnapshot)
+        #expect(local.contactInvitationSequence > 0 && !local.directCallRegistrationExclusions.isEmpty)
+
         try #require(replacement.createTalkGroup(name: "Another call"))
         let existingID = try #require(replacement.selectedGroup?.id)
         let existingKey = try #require(try replacement.groupRepository.credential(for: existingID))
@@ -104,6 +114,9 @@ struct GroupRestoreResponderTests {
         #expect(replacement.groupRepository.ownsGroup(groupID) == !joined)
         #expect(replacement.groups.first { $0.id == groupID }?.name == "My saved name")
         #expect(replacement.savedRemoteUsers.isEmpty)
+        let restored = try #require(replacement.groupRepository.writableSnapshot)
+        #expect(restored.contactInvitationSequence == local.contactInvitationSequence)
+        #expect(restored.directCallRegistrationExclusions == local.directCallRegistrationExclusions)
         let expected = try #require(try scenario.other.viewModel.groupRepository.credential(for: groupID))
         #expect(try replacement.groupRepository.credential(for: groupID) == expected)
         try assertRestoredGroupAdmission(in: scenario)

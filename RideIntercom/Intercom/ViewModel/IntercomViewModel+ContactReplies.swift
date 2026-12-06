@@ -81,7 +81,9 @@ extension IntercomViewModel {
         do {
             try groupRepository.confirmContactInvitation(
                 verified, localDisplayName: localMemberIdentity.displayName,
-                now: now, receivedBySharing: receivedBySharing)
+                now: now, owner: localAccountPrincipal, receivedBySharing: receivedBySharing)
+        } catch GroupInviteTokenError.contactRegistrationRequired {
+            throw GroupInviteTokenError.contactRegistrationRequired
         } catch { reportGroupStorageError(error); throw error }
         adoptStoredContactRegistration(with: verified.identity.memberID, invitationID: record.id)
     }

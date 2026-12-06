@@ -40,7 +40,8 @@ import Testing
         let credentials = try #require(credentialStores[memberID])
         let testHarness = AppTestSupport.makeHarness(
             groups: [], groupStore: previous.groupStore, credentialStore: credentials,
-            internetSettingsStore: previous.viewModel.internetSettingsStore, localMemberID: memberID)
+            internetSettingsStore: previous.viewModel.internetSettingsStore,
+            invitationAuthority: previous.viewModel.invitationAuthority, localMemberID: memberID)
         peers.append(testHarness)
         return testHarness
     }

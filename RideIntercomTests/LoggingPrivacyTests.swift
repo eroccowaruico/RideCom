@@ -27,6 +27,7 @@ struct LoggingPrivacyTests {
         let cases: [(any Error, String)] = [
             (GroupInviteTokenError.expired, "expired"),
             (GroupInviteTokenError.retiredGroupLink, "retired_group_link"),
+            (GroupInviteTokenError.contactRegistrationRequired, "contact_registration_required"),
             (GroupInviteTokenError.unsupportedVersion, "unsupported_version"),
             (GroupInviteTokenError.invalidURL, "unverified"),
             (GroupInviteTokenError.invalidTokenEncoding, "unverified"),

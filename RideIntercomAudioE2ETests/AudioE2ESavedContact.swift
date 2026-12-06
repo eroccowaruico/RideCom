@@ -102,15 +102,20 @@ enum AudioE2ESavedContact {
         XCTAssertTrue(author.selectUser(remote.id, connectIfIdle: false))
         let old = try XCTUnwrap(author.makeSelectedGroupInviteURL(expectedGroupID: run.groupID))
         try receiver.acceptInviteURL(old, connectIfIdle: false)
+        let unopened = try XCTUnwrap(author.makeSelectedGroupInviteURL(expectedGroupID: run.groupID))
         let removed = try XCTUnwrap(receiver.savedRemoteUsers.first)
         XCTAssertTrue(receiver.removeSavedUser(removed.id))
         receiver.reloadSavedGroups()
         XCTAssertTrue(receiver.savedRemoteUsers.isEmpty)
         XCTAssertTrue(try receiver.groupRepository.credential(for: run.groupID) == nil)
-        XCTAssertThrowsError(try receiver.acceptInviteURL(old, connectIfIdle: false)) { error in
-            XCTAssertTrue((error as? GroupInviteTokenError) == .retiredGroupLink,
-                          "The removed invitation must be rejected as retired")
+        let reshared = try XCTUnwrap(author.makeSelectedGroupInviteURL(expectedGroupID: run.groupID))
+        for link in [old, unopened, reshared] {
+            XCTAssertThrowsError(try receiver.acceptInviteURL(link, connectIfIdle: false)) { error in
+                XCTAssertEqual(error as? GroupInviteTokenError, .contactRegistrationRequired)
+            }
         }
+
+        try registerFromPeople(sender: receiver, recipient: author)
         let newInvitation = try XCTUnwrap(author.makeSelectedGroupInviteURL(expectedGroupID: run.groupID))
         XCTAssertTrue(newInvitation != old)
         try receiver.acceptInviteURL(newInvitation, connectIfIdle: false)
@@ -119,6 +124,23 @@ enum AudioE2ESavedContact {
         XCTAssertTrue(accepted.principal == run.invitationPrincipal(for: "a"),
                       "The accepted contact belongs to the expected account")
         XCTAssertNil(receiver.activeGroupID)
+    }
+
+    private static func registerFromPeople(sender: IntercomViewModel, recipient: IntercomViewModel) throws {
+        sender.beginContactInvitationPresentation()
+        guard case .person(let id) = sender.contactInvitationPresentation else {
+            throw ContactInvitationError.unavailable
+        }
+        XCTAssertTrue(sender.saveContactPerson(id, name: "Audio E2E peer"))
+        let share = try sender.prepareContactPersonShare(id, expectedAccountAccessID: sender.accountAccessID)
+        defer { sender.stopContactInvitationSession(); recipient.stopContactInvitationSession() }
+        try recipient.acceptContactInviteURL(share.url)
+        let reply = try recipient.contactReplyURLForSharing(
+            share.id, expectedAccountAccessID: recipient.accountAccessID)
+        try sender.receiveContactReplyURL(reply)
+        let confirmation = try sender.contactReplyURLForSharing(
+            share.id, expectedAccountAccessID: sender.accountAccessID)
+        try recipient.receiveContactReplyURL(confirmation)
     }
 
     static func start(for run: AudioE2ENetworkRun, in viewModel: IntercomViewModel) throws {

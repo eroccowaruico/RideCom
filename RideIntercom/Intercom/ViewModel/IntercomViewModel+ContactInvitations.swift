@@ -146,7 +146,8 @@ extension IntercomViewModel {
         guard canEditSavedGroups, accountAccessID == access, contactInvitationID == id,
               verified.receipt.invitation?.id == id else { throw ContactInvitationError.unavailable }
         try groupRepository.confirmContactInvitation(
-            verified, localDisplayName: localMemberIdentity.displayName, now: callAccessNow().timeIntervalSince1970)
+            verified, localDisplayName: localMemberIdentity.displayName, now: callAccessNow().timeIntervalSince1970,
+            owner: localAccountPrincipal)
         adoptStoredContactRegistration(with: verified.identity.memberID, invitationID: id)
         contactInvitationMessage = nil
         refreshGroupStorageStatus()

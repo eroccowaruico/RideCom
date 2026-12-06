@@ -2,7 +2,7 @@ import Foundation
 
 /// Durable identity only. Runtime state and secrets never enter this format.
 struct GroupSnapshot: Codable, Equatable {
-    static let currentVersion = 32
+    static let currentVersion = 33
     static let maximumEncodedBytes = 1_048_576
     static let maximumGroupDeliveries = 512
     static let maximumIssuedOrdinaryGroupInvitations = 32
@@ -26,6 +26,8 @@ struct GroupSnapshot: Codable, Equatable {
     var completedDirectRestore: DirectRestoreCompletion?
     var directCallRestoreExclusions: Set<UUID> = []
     var groupRestoreExclusions: Set<UUID> = []
+    var directCallRegistrationExclusions: [UUID: UInt64] = [:]
+    var contactInvitationSequence: UInt64 = 0
 
     var credentialReferences: [UUID] {
         groups.compactMap(\.credentialReference) + contactInvitations.compactMap(\.credentialReference)
@@ -62,7 +64,7 @@ struct GroupSnapshot: Codable, Equatable {
         case contactDeletionPublications, contactDeletionRelayReceipts, contactDeletionFormerPairs
         case issuedOrdinaryGroupInvitations
         case backupRemovals, directRestoreDevices, completedDirectRestore, directCallRestoreExclusions
-        case groupRestoreExclusions
+        case groupRestoreExclusions, directCallRegistrationExclusions, contactInvitationSequence
     }
 
     init(from decoder: Decoder) throws {
@@ -103,6 +105,10 @@ struct GroupSnapshot: Codable, Equatable {
         directCallRestoreExclusions = version < 31
             ? [] : try values.decode(Set<UUID>.self, forKey: .directCallRestoreExclusions)
         groupRestoreExclusions = version < 32 ? [] : try values.decode(Set<UUID>.self, forKey: .groupRestoreExclusions)
+        directCallRegistrationExclusions = version < 33 ? [:]
+            : try values.decode([UUID: UInt64].self, forKey: .directCallRegistrationExclusions)
+        contactInvitationSequence = version < 33 ? 0
+            : try values.decode(UInt64.self, forKey: .contactInvitationSequence)
     }
 
     func upgraded() -> GroupSnapshot {

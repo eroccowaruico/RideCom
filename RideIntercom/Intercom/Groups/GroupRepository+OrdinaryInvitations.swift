@@ -7,8 +7,46 @@ extension GroupRepository {
             ?? "Inviter"
     }
 
-    func hasRetiredGroupLink(_ accepted: AcceptedDirectInvitation) -> Bool {
-        snapshot?.hasRetiredGroupLink(accepted.receipt) == true
+    func confirmedContactRegistrations(for group: IntercomGroup) -> [UUID]? {
+        guard group.kind == .direct, let snapshot, let localMemberID else { return nil }
+        let registrations = group.members.filter { $0.id != localMemberID }.compactMap {
+            snapshot.confirmedContactRegistration(localMemberID: localMemberID, peerMemberID: $0.id)
+        }
+        return registrations.isEmpty ? nil : registrations.sorted { $0.uuidString < $1.uuidString }
+    }
+
+    func requireCurrentGroupInvitation(_ accepted: AcceptedDirectInvitation) throws {
+        guard let snapshot else { throw GroupStorageError.invalidUpdate }
+        try requireCurrentGroupInvitation(accepted, in: snapshot)
+    }
+
+    private func requireCurrentGroupInvitation(_ accepted: AcceptedDirectInvitation,
+                                               in snapshot: GroupSnapshot) throws {
+        if let invitation = accepted.receipt.invitation, !invitation.isOrdinaryGroupInvitation {
+            let peer = accepted.inviter
+            if snapshot.directCallRegistrationExclusions[invitation.groupID] != nil
+                || snapshot.directCallRestoreExclusions.contains(invitation.groupID)
+                || registrationRequired(for: peer, owner: invitation.recipientAccount, in: snapshot) {
+                guard let current = currentContactRegistration(for: peer, in: snapshot),
+                      accepted.contactRegistrationIDs?.contains(current) == true
+                else { throw GroupInviteTokenError.contactRegistrationRequired }
+            }
+        }
+        guard !snapshot.hasRetiredGroupLink(accepted.receipt) else { throw GroupInviteTokenError.retiredGroupLink }
+    }
+
+    private func currentContactRegistration(for peer: VerifiedDeviceProof, in snapshot: GroupSnapshot) -> UUID? {
+        guard let localMemberID, snapshot.users.contains(where: {
+            $0.deviceKeys?[peer.memberID] == peer.publicKey && (peer.principal == nil || $0.principal == peer.principal)
+        }) else { return nil }
+        return snapshot.confirmedContactRegistration(localMemberID: localMemberID, peerMemberID: peer.memberID)
+    }
+
+    private func registrationRequired(for peer: VerifiedDeviceProof, owner: AccountPrincipal?,
+                                      in snapshot: GroupSnapshot) -> Bool {
+        contactCallIDs(members: [peer.memberID], peer: peer.principal, owner: owner).contains {
+            snapshot.directCallRegistrationExclusions[$0] != nil || snapshot.directCallRestoreExclusions.contains($0)
+        }
     }
 
     func acceptInvitation(
@@ -49,7 +87,7 @@ extension GroupRepository {
         if next.groups[index].excludesMember(accepted.inviter.memberID, principal: accepted.inviter.principal) {
             throw GroupStorageError.identityConflict
         }
-        guard !next.hasRetiredGroupLink(receipt) else { throw GroupInviteTokenError.retiredGroupLink }
+        try requireCurrentGroupInvitation(accepted, in: next)
         if let expiry = receipt.invitation?.expiresAt {
             if !next.groupLinkReceipts.contains(where: {
                 $0.groupID == receipt.groupID && $0.receiptID == receipt.id
@@ -59,7 +97,10 @@ extension GroupRepository {
             }
         }
         if !next.groups[index].receivedInvitationIDs.contains(receipt.id) {
-            try next.remember(.init(id: receipt.inviterMemberID, displayName: name), identity: accepted.inviter)
+            let owner = localMemberID.flatMap { next.groups[index].accountDevices[$0]?.principal }
+            if !registrationRequired(for: accepted.inviter, owner: owner, in: next) {
+                try next.remember(.init(id: receipt.inviterMemberID, displayName: name), identity: accepted.inviter)
+            }
             next.groups[index].receivedInvitationIDs.append(receipt.id)
         }
         try bindAcceptedInvitationDevice(accepted.inviter, name: name, retaining: retainingMemberIDs,
@@ -242,18 +283,26 @@ extension GroupRepository {
         // already accepted invitation must not silently recreate that contact.
         guard !record.receivedInvitationIDs.contains(receipt.id) else { return }
         let peer = verified.identity
+        let owner = signer?.principal ?? localMemberID.flatMap { record.accountDevices[$0]?.principal }
+        let mustRegister = registrationRequired(for: peer, owner: owner, in: snapshot)
+        if record.kind == .direct && mustRegister && currentContactRegistration(for: peer, in: snapshot) == nil {
+            throw GroupInviteTokenError.contactRegistrationRequired
+        }
         let known = snapshot.users.first { $0.memberIDs.contains(peer.memberID) }
-        let canPrepareDeviceCall = known.map {
+        let matchesKnown = known.map {
             $0.principal == peer.principal && (peer.principal != nil || $0.memberIDs == [peer.memberID])
         } ?? true
         try updateAfterInvitationReply(
-            snapshot, receipt: receipt, remote: (peer, canPrepareDeviceCall ? receipt.displayName : nil), signer: signer
+            snapshot, receipt: receipt, remote: (peer, !mustRegister && matchesKnown ? receipt.displayName : nil),
+            signer: signer
         ) { next in
             guard let index = next.groups.firstIndex(where: { $0.id == receipt.groupID }) else {
                 throw GroupStorageError.invalidUpdate
             }
-            try next.remember(
-                .init(id: receipt.inviteeMemberID, displayName: receipt.displayName), identity: verified.identity)
+            if !mustRegister {
+                try next.remember(
+                    .init(id: receipt.inviteeMemberID, displayName: receipt.displayName), identity: peer)
+            }
             try next.groups[index].rememberInvitationDevice(verified.identity)
             next.groups[index].receivedInvitationIDs.append(receipt.id)
         }

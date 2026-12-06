@@ -6,42 +6,6 @@ import Testing
 
 @MainActor @Suite(.serialized)
 struct AccountDirectCallTests {
-    @Test func removingAContactRetiresAcceptedCallLinksBeforeReinviting() throws {
-        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
-        let author = try fixture.peer("alice-phone", account: "a")
-        let recipient = try fixture.peer("bob-phone", account: "b")
-        let inviter = author.viewModel, invitee = recipient.viewModel
-        try fixture.introduce(recipient, to: author)
-        inviter.disconnect()
-        let user = try #require(inviter.savedRemoteUsers.first)
-        try #require(inviter.selectUser(user.id, connectIfIdle: false))
-        let callID = try #require(inviter.selectedGroup?.id)
-        let oldLinks = try (0..<2).map { _ in try #require(inviter.makeSelectedGroupInviteURL()) }
-        for link in oldLinks { try invitee.acceptInviteURL(link, connectIfIdle: false) }
-        let formerContact = try #require(invitee.savedRemoteUsers.first)
-        try #require(invitee.removeSavedUser(formerContact.id))
-        invitee.reloadSavedGroups()
-
-        for link in oldLinks {
-            #expect(throws: GroupInviteTokenError.retiredGroupLink) {
-                try invitee.acceptInviteURL(link, connectIfIdle: false)
-            }
-        }
-        #expect(invitee.savedRemoteUsers.isEmpty)
-        #expect(invitee.groups.allSatisfy { $0.kind != .direct })
-        #expect(try invitee.groupRepository.credential(for: callID) == nil)
-
-        let fresh = try #require(inviter.makeSelectedGroupInviteURL())
-        try invitee.acceptInviteURL(fresh, connectIfIdle: false)
-        let saved = try #require(invitee.savedRemoteUsers.first)
-        #expect(saved.id != formerContact.id)
-        #expect(invitee.groups.filter { $0.kind == .direct }.map(\.id) == [callID])
-        #expect(try invitee.groupRepository.credential(for: callID) == inviter.groupRepository.credential(for: callID))
-        #expect(throws: GroupInviteTokenError.retiredGroupLink) {
-            try invitee.acceptInviteURL(oldLinks[0], connectIfIdle: false)
-        }
-    }
-
     @Test func multipleDevicesResolveOneCallAndAccountAddressAcceptsAnotherDevice() throws {
         let fixture = AccountCallFixture(); defer { fixture.disconnect() }
         let firstPeer = try fixture.peer("alice-phone", account: "a")
@@ -233,4 +197,135 @@ struct AccountDirectCallTests {
         #expect(try secondPeer.viewModel.groupRepository.credential(for: id) == winner)
     }
 
+}
+
+extension AccountDirectCallTests {
+    @Test func removingAContactRequiresNewPeopleRegistrationBeforeSharingTheCallAgain() throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let author = try fixture.peer("alice-phone", account: "a")
+        let recipient = try fixture.peer("bob-phone", account: "b")
+        let inviter = author.viewModel, invitee = recipient.viewModel
+        let firstRegistration = try beginPeopleRegistration(from: inviter, to: invitee)
+        let oldConfirmation = try confirmPeopleRegistration(firstRegistration, from: inviter, to: invitee)
+        let user = try #require(inviter.savedRemoteUsers.first)
+        try #require(inviter.selectUser(user.id, connectIfIdle: false))
+        let callID = try #require(inviter.selectedGroup?.id)
+        let used = try #require(inviter.makeSelectedGroupInviteURL())
+        try invitee.acceptInviteURL(used, connectIfIdle: false)
+        let unopened = try #require(inviter.makeSelectedGroupInviteURL())
+        let formerContact = try #require(invitee.savedRemoteUsers.first)
+        try #require(invitee.removeSavedUser(formerContact.id))
+        let reopened = try fixture.restart(recipient).viewModel
+        let reshared = try #require(inviter.makeSelectedGroupInviteURL())
+
+        expectRemovedLinksRejected([used, unopened, reshared], on: reopened)
+        #expect(reopened.savedRemoteUsers.isEmpty)
+        #expect(reopened.groups.allSatisfy { $0.kind != .direct })
+        #expect(try reopened.groupRepository.credential(for: callID) == nil)
+        #expect(throws: ContactInvitationError.unavailable) { try reopened.receiveContactReplyURL(oldConfirmation) }
+
+        try #require(inviter.createTalkGroup(name: "Regular Group"))
+        let regularLink = try #require(inviter.makeSelectedGroupInviteURL())
+        let regularID = try #require(inviter.selectedGroup?.id)
+        try reopened.acceptInviteURL(regularLink, connectIfIdle: false)
+        #expect(reopened.regularGroups.contains { $0.id == regularID })
+        #expect(reopened.savedRemoteUsers.isEmpty)
+        inviter.disconnect()
+        try #require(inviter.selectUser(user.id, connectIfIdle: false))
+        let registration = try beginPeopleRegistration(from: reopened, to: inviter)
+        let beforeConfirmation = try #require(inviter.makeSelectedGroupInviteURL())
+        #expect(throws: GroupInviteTokenError.contactRegistrationRequired) {
+            try reopened.acceptInviteURL(beforeConfirmation, connectIfIdle: false)
+        }
+        _ = try confirmPeopleRegistration(registration, from: reopened, to: inviter)
+        reopened.reloadSavedGroups()
+
+        let saved = try #require(reopened.savedRemoteUsers.first)
+        #expect(saved.id != formerContact.id)
+        #expect(reopened.selectUser(saved.id, connectIfIdle: false))
+        #expect(reopened.selectedGroup?.id == callID)
+        #expect(try reopened.groupRepository.credential(for: callID) == inviter.groupRepository.credential(for: callID))
+        let fresh = try #require(inviter.makeSelectedGroupInviteURL())
+        try reopened.acceptInviteURL(fresh, connectIfIdle: false)
+        expectRemovedLinksRejected([unopened, reshared], on: reopened)
+    }
+
+    @Test(arguments: [false, true])
+    func pendingPeopleInvitationCannotRestoreAContactDeletedAfterItWasShared(legacyInvitation: Bool) throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let sender = try fixture.peer("alice-phone", account: "a")
+        let former = try fixture.peer("bob-phone", account: "b").viewModel
+        let unrelated = try fixture.peer("charlie-phone", account: "c").viewModel
+        let model = sender.viewModel
+        let originalRegistration = try beginPeopleRegistration(from: model, to: former)
+        _ = try confirmPeopleRegistration(originalRegistration, from: model, to: former)
+        let formerID = try #require(model.savedRemoteUsers.first?.id)
+
+        let pending = try #require(model.makeContactInviteURL())
+        let token = try GroupInviteTokenCodec.decodeJoinURL(pending, contactBootstrap: true)
+        let id = try #require(token.directInvitation?.context.id)
+        if legacyInvitation {
+            var older = sender.groupStore.snapshot
+            older.version = 32
+            older.contactInvitationSequence = 0
+            for index in older.contactInvitations.indices { older.contactInvitations[index].issueSequence = nil }
+            sender.groupStore.snapshot = try GroupSnapshot.decode(older.encoded())
+            model.reloadSavedGroups()
+        }
+        try #require(model.removeSavedUser(formerID))
+        let reopened = try fixture.restart(sender).viewModel
+        try former.acceptContactInviteURL(pending)
+        let reply = try former.contactReplyURLForSharing(id, expectedAccountAccessID: former.accountAccessID)
+        let before = sender.groupStore.snapshot
+        #expect(throws: GroupInviteTokenError.contactRegistrationRequired) {
+            try reopened.receiveContactReplyURL(reply)
+        }
+        #expect(sender.groupStore.snapshot == before)
+        #expect(reopened.savedRemoteUsers.isEmpty)
+        #expect(reopened.groupStorageIssue == nil)
+
+        unrelated.contactSessionFactory = { RecordingCallSession() }
+        try unrelated.acceptContactInviteURL(pending)
+        let unrelatedReply = try unrelated.contactReplyURLForSharing(
+            id, expectedAccountAccessID: unrelated.accountAccessID)
+        try reopened.receiveContactReplyURL(unrelatedReply)
+        #expect(reopened.savedRemoteUsers.map(\.principal) == [unrelated.localAccountPrincipal])
+
+        let fresh = try beginPeopleRegistration(from: reopened, to: former)
+        _ = try confirmPeopleRegistration(fresh, from: reopened, to: former)
+        #expect(reopened.savedRemoteUsers.contains { $0.principal == former.localAccountPrincipal })
+    }
+
+    private func expectRemovedLinksRejected(_ links: [URL], on model: IntercomViewModel) {
+        for link in links {
+            #expect(throws: GroupInviteTokenError.contactRegistrationRequired) {
+                try model.acceptInviteURL(link, connectIfIdle: false)
+            }
+        }
+    }
+
+    private func beginPeopleRegistration(
+        from sender: IntercomViewModel, to receiver: IntercomViewModel
+    ) throws -> UUID {
+        sender.contactSessionFactory = { RecordingCallSession() }
+        receiver.contactSessionFactory = { RecordingCallSession() }
+        sender.beginContactInvitationPresentation()
+        guard case .person(let personID) = sender.contactInvitationPresentation else {
+            throw ContactInvitationError.unavailable
+        }
+        try #require(sender.saveContactPerson(personID, name: "Alice"))
+        let share = try sender.prepareContactPersonShare(personID, expectedAccountAccessID: sender.accountAccessID)
+        try receiver.acceptContactInviteURL(share.url)
+        return share.id
+    }
+
+    private func confirmPeopleRegistration(
+        _ id: UUID, from sender: IntercomViewModel, to receiver: IntercomViewModel
+    ) throws -> URL {
+        let reply = try receiver.contactReplyURLForSharing(id, expectedAccountAccessID: receiver.accountAccessID)
+        try sender.receiveContactReplyURL(reply)
+        let confirmation = try sender.contactReplyURLForSharing(id, expectedAccountAccessID: sender.accountAccessID)
+        try receiver.receiveContactReplyURL(confirmation)
+        return confirmation
+    }
 }

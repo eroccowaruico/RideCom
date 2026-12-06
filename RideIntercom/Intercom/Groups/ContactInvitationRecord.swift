@@ -31,6 +31,8 @@ struct ContactInvitationRecord: Codable, Equatable, Identifiable {
     var internetAcceptanceSubmitted: Bool?
 
     var invitedGroupID: UUID?
+    // Local issuance order; nil on invitations that predate the deletion cutoff.
+    var issueSequence: UInt64?
     var pendingGroupMemberID: String { GroupMember.pendingInvitePrefix + "contact-" + id.uuidString.lowercased() }
     var isPendingOutgoing: Bool { direction == .outgoing && state == .pending }
 
@@ -58,7 +60,8 @@ struct ContactInvitationRecord: Codable, Equatable, Identifiable {
         }
     }
     var isValid: Bool {
-        guard expiresAt.isFinite, expiresAt >= 0 else { return false }
+        guard expiresAt.isFinite, expiresAt >= 0,
+              issueSequence.map({ direction == .outgoing && $0 > 0 }) ?? true else { return false }
         guard state != .expired || direction == .outgoing, state != .confirmed || direction == .outgoing,
               state != .delivered || direction == .incoming else { return false }
         if isPendingOutgoing {

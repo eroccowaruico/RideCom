@@ -20,7 +20,7 @@ nonisolated struct DeviceIdentityTrust: Sendable {
 
 nonisolated struct DeviceIdentityProof: Codable, Equatable, Sendable {
     enum Purpose: String {
-        case issueInvitation, acceptInvitation, acknowledgeInvitation
+        case issueInvitation, acceptInvitation, acknowledgeInvitation, shareRegisteredDirectCall
         case shareDisplayName, shareCallAccess, callNotificationPermission
         case deliverGroupInvitation, acknowledgeGroupInvitation, requestGroupInvitationRedelivery
         case openContactInvitationReply

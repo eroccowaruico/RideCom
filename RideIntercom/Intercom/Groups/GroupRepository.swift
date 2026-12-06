@@ -46,7 +46,10 @@ final class GroupRepository {
             let orphans = current.groups.filter { isOrphanedDirectGroup($0, users: current.users) }
             let orphanIDs = Set(orphans.map(\.id))
             current.groups.removeAll { orphanIDs.contains($0.id) }
-            for orphan in orphans { current.retireGroupLinks(from: orphan) }
+            for orphan in orphans {
+                current.directCallRegistrationExclusions[orphan.id] = current.contactInvitationSequence
+                current.retireGroupLinks(from: orphan)
+            }
             let now = Date().timeIntervalSince1970
             current.discardExpiredRetiredGroupLinks(now: now)
             current.discardIssuedOrdinaryGroupInvitations(now: now)
@@ -224,6 +227,8 @@ final class GroupRepository {
         next.completedDirectRestore = previous.completedDirectRestore
         next.directCallRestoreExclusions = previous.directCallRestoreExclusions
         next.groupRestoreExclusions = previous.groupRestoreExclusions
+        next.directCallRegistrationExclusions = previous.directCallRegistrationExclusions
+        next.contactInvitationSequence = previous.contactInvitationSequence
         return next
     }
 

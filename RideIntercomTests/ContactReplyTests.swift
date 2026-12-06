@@ -119,6 +119,7 @@ struct ContactReplyTests {
         var older = author.groupStore.snapshot
         older.version = 19
         older.contactDeletionFormerPairs = []
+        clearInvitationOrdering(from: &older)
         author.groupStore.snapshot = try GroupSnapshot.decode(older.encoded())
         let restarted = AppTestSupport.makeHarness(groups: [], groupStore: author.groupStore,
             credentialStore: keys, localMemberID: "reply-author", callAccessNow: { now })
@@ -195,6 +196,7 @@ struct ContactReplyTests {
     ) throws {
         var old = friend.groupStore.snapshot
         old.version = 20
+        clearInvitationOrdering(from: &old)
         friend.groupStore.snapshot = try GroupSnapshot.decode(old.encoded())
         let restarted = AppTestSupport.makeHarness(
             groups: [], groupStore: friend.groupStore, localMemberID: "reply-friend")
@@ -372,4 +374,12 @@ extension ContactReplyTests {
         return try recipient.contactReplyURLForSharing(share.id, expectedAccountAccessID: recipient.accountAccessID)
     }
 
+}
+
+private extension ContactReplyTests {
+    func clearInvitationOrdering(from snapshot: inout GroupSnapshot) {
+        snapshot.directCallRegistrationExclusions = [:]
+        snapshot.contactInvitationSequence = 0
+        for index in snapshot.contactInvitations.indices { snapshot.contactInvitations[index].issueSequence = nil }
+    }
 }

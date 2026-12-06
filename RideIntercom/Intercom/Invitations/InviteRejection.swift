@@ -6,6 +6,7 @@ import Logging
 enum InviteRejection: String {
     case expired
     case retiredGroupLink = "retired_group_link"
+    case contactRegistrationRequired = "contact_registration_required"
     case unsupportedVersion = "unsupported_version"
     case unverified
     case wrongRecipient = "wrong_recipient"
@@ -17,17 +18,24 @@ enum InviteRejection: String {
     case other
 
     init(_ error: any Error) {
+        guard let error = error as? GroupInviteTokenError else {
+            self = error as? IntercomGroupError == .storageUnavailable ? .storageUnavailable : .other
+            return
+        }
+        self.init(error)
+    }
+
+    private init(_ error: GroupInviteTokenError) {
         switch error {
-        case GroupInviteTokenError.expired: self = .expired
-        case GroupInviteTokenError.retiredGroupLink: self = .retiredGroupLink
-        case GroupInviteTokenError.unsupportedVersion: self = .unsupportedVersion
-        case GroupInviteTokenError.invalidURL, GroupInviteTokenError.invalidTokenEncoding,
-             GroupInviteTokenError.invalidSignature: self = .unverified
-        case GroupInviteTokenError.wrongRecipient: self = .wrongRecipient
-        case GroupInviteTokenError.incompatibleCall: self = .incompatibleCall
-        case GroupInviteTokenError.activeGroupKeyChanged: self = .activeGroupKeyChanged
-        case GroupInviteTokenError.accountVerificationRequired: self = .accountVerificationRequired
-        case IntercomGroupError.storageUnavailable: self = .storageUnavailable
+        case .expired: self = .expired
+        case .retiredGroupLink: self = .retiredGroupLink
+        case .contactRegistrationRequired: self = .contactRegistrationRequired
+        case .unsupportedVersion: self = .unsupportedVersion
+        case .invalidURL, .invalidTokenEncoding, .invalidSignature: self = .unverified
+        case .wrongRecipient: self = .wrongRecipient
+        case .incompatibleCall: self = .incompatibleCall
+        case .activeGroupKeyChanged: self = .activeGroupKeyChanged
+        case .accountVerificationRequired: self = .accountVerificationRequired
         default: self = .other
         }
     }
@@ -37,6 +45,8 @@ enum InviteRejection: String {
         switch self {
         case .expired: "This invitation has expired. Ask the sender for a new invitation."
         case .retiredGroupLink: "This invitation has already been used. Ask the sender for a new invitation."
+        case .contactRegistrationRequired:
+            "This call invitation is no longer valid. Add the person again from Users."
         case .unsupportedVersion:
             "This invitation uses a different app version. Update RideCom and ask for a new invitation."
         case .unverified: "This invitation could not be verified. Ask the sender for a new invitation."

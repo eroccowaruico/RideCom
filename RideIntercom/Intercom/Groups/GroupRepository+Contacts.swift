@@ -161,12 +161,27 @@ extension GroupRepository {
             }
             try modify(directCalls, &next)
             recordBackupRemoval(user.id, kind: .contact, afterRemovingFrom: &next)
+            let affected = contactCallIDs(members: user.memberIDs, peer: user.principal, owner: owner)
+            for id in removed.union(affected) {
+                next.directCallRegistrationExclusions[id] = next.contactInvitationSequence
+            }
             next.directCallRestoreExclusions.formUnion(directCalls.compactMap { $0.accountPair?.id })
             if let owner, let peer = user.principal, owner != peer, owner.issuer == peer.issuer {
                 next.directCallRestoreExclusions.insert(AccountCallPair(owner, peer).id)
             }
         }
         return removed
+    }
+
+    func contactCallIDs(members: [String], peer: AccountPrincipal?, owner: AccountPrincipal?) -> Set<UUID> {
+        guard let localMemberID else { return [] }
+        var ids = Set(members.filter { $0 != localMemberID }.map {
+            IntercomGroup.directCallID(memberIDs: [localMemberID, $0])
+        })
+        if let owner, let peer, owner != peer, owner.issuer == peer.issuer {
+            ids.insert(AccountCallPair(owner, peer).id)
+        }
+        return ids
     }
 
     struct ContactDeletionResult {

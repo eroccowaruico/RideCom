@@ -52,7 +52,8 @@ extension IntercomViewModel {
                 credential: credential, groupName: group.name,
                 inviterMemberID: localMemberIdentity.memberID, inviterDisplayName: localMemberIdentity.displayName,
                 recipientMemberID: directCallRecipient(for: group),
-                recipientAccount: directCallAccountRecipient(for: group))
+                recipientAccount: directCallAccountRecipient(for: group),
+                contactRegistrationIDs: groupRepository.confirmedContactRegistrations(for: group))
             let url = try GroupInviteTokenCodec.joinURL(for: token)
             if group.kind == .group, let invitation = token.directInvitation?.context {
                 try groupRepository.rememberIssuedOrdinaryGroupInvitation(invitation, now: Date().timeIntervalSince1970)
@@ -172,6 +173,8 @@ extension IntercomViewModel {
                 adoptStoredDeviceCall(with: peerID)
                 refreshGroupStorageStatus()
             }
+        } catch GroupInviteTokenError.contactRegistrationRequired {
+            return nil
         } catch { reportGroupStorageError(error) }
         return nil
     }
