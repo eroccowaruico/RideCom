@@ -8,6 +8,8 @@ import selectors
 import stat
 import subprocess
 import time
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
 
@@ -47,31 +49,41 @@ def prepared_frames(path: Path) -> list[tuple[bytes, bytes, int]]:
             or type(delay) is not int or not 0 <= delay <= 90
         ):
             raise TrialError('Invalid trial step')
-        invitation_file = request.pop('invitationFile', None)
-        if 'invitation' in request:
-            raise TrialError('Use a private invitation file')
-        if invitation_file is not None:
-            descriptor = os.open(invitation_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(descriptor, 'rb') as invitation:
-                info = os.fstat(descriptor)
-                if (
-                    not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-                    or info.st_mode & 0o077 or not 1 <= info.st_size <= 8192
-                    or not has_no_extended_acl(descriptor)
-                ):
-                    raise TrialError('Use a private invitation file')
-                data = invitation.read(8193)
-                if not 1 <= len(data) <= 8192:
-                    raise TrialError('Use a private invitation file')
-                request['invitation'] = base64.b64encode(data).decode('ascii')
-        frame = json.dumps(request, separators=(',', ':')).encode()
-        if len(frame) >= 12_288:
-            raise TrialError('Request is too large')
-        frames.append((frame + b'\n', expected.encode(), delay))
+        frames.append((encode_request(request), expected.encode(), delay))
     return frames
 
 
-def read_result(console: IO[bytes], reader: selectors.BaseSelector, timeout: float) -> bytes:
+def encode_request(fields: Mapping[str, object]) -> bytes:
+    request = dict(fields)
+    invitation_file = request.pop('invitationFile', None)
+    if 'invitation' in request:
+        raise TrialError('Use a private invitation file')
+    if invitation_file is not None:
+        if not isinstance(invitation_file, (str, Path)):
+            raise TrialError('Use a private invitation file')
+        descriptor = os.open(invitation_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as invitation:
+            info = os.fstat(descriptor)
+            if (
+                not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077 or not 1 <= info.st_size <= 8192
+                or not has_no_extended_acl(descriptor)
+            ):
+                raise TrialError('Use a private invitation file')
+            data = invitation.read(8193)
+            if not 1 <= len(data) <= 8192:
+                raise TrialError('Use a private invitation file')
+            request['invitation'] = base64.b64encode(data).decode('ascii')
+    frame = json.dumps(request, separators=(',', ':')).encode()
+    if len(frame) >= 12_288:
+        raise TrialError('Request is too large')
+    return frame + b'\n'
+
+
+def read_result(
+    console: IO[bytes], reader: selectors.BaseSelector, timeout: float,
+    *, prefix: bytes = PREFIX, results: frozenset[bytes] = RESULTS,
+) -> bytes:
     deadline = time.monotonic() + timeout
     line = b''
     overflow = False
@@ -81,8 +93,8 @@ def read_result(console: IO[bytes], reader: selectors.BaseSelector, timeout: flo
             break
         for byte in chunk:
             if byte == 10:
-                candidate = line.removesuffix(b'\r').removeprefix(PREFIX)
-                if not overflow and line.startswith(PREFIX) and candidate in RESULTS:
+                candidate = line.removesuffix(b'\r').removeprefix(prefix)
+                if not overflow and line.startswith(prefix) and candidate in results:
                     return candidate
                 line = b''
                 overflow = False
@@ -93,10 +105,15 @@ def read_result(console: IO[bytes], reader: selectors.BaseSelector, timeout: flo
     raise TrialError('No trial response from the installed app')
 
 
-def run(device: str, build: str, frames: list[tuple[bytes, bytes, int]], restart: bool) -> None:
+def check_installed(device: str, build: str) -> None:
     apps = installed_apps(device)
     if apps is None or installed_build(apps) != build:
         raise TrialError('The expected RideCom build is not installed')
+
+
+@contextmanager
+def connect(device: str, build: str, restart: bool) -> Generator[Callable[[bytes, float], bytes]]:
+    check_installed(device, build)
     command = ['xcrun', 'devicectl', 'device', 'process', 'launch', '--device', device, '--console']
     if restart:
         command.append('--terminate-existing')
@@ -109,22 +126,30 @@ def run(device: str, build: str, frames: list[tuple[bytes, bytes, int]], restart
             reader.register(output, selectors.EVENT_READ)
             if read_result(output, reader, 30) != b'ready':
                 raise TrialError('The trial console is unavailable')
-            for frame, expected, delay in frames:
-                time.sleep(delay)
+            def send(frame: bytes, timeout: float) -> bytes:
                 writer.write(frame)
                 writer.flush()
-                result = read_result(output, reader, 60)
-                print(result.decode('ascii'), flush=True)
-                if result != expected:
-                    raise TrialError('Trial result did not match the expected state')
+                return read_result(output, reader, timeout)
+
+            yield send
     finally:
-        writer.close()
         if client.poll() is None:
             # Avoid forwarding a catchable signal to the device application.
             client.kill()
         client.wait()
+        writer.close()
         output.close()
 
+
+
+def run(device: str, build: str, frames: list[tuple[bytes, bytes, int]], restart: bool) -> None:
+    with connect(device, build, restart) as send:
+        for frame, expected, delay in frames:
+            time.sleep(delay)
+            result = send(frame, 60)
+            print(result.decode('ascii'), flush=True)
+            if result != expected:
+                raise TrialError('Trial result did not match the expected state')
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
