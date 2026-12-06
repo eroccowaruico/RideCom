@@ -44,7 +44,7 @@ struct CallRelationshipBackupCheckpointStore {
     private struct Scope: Encodable {
         let cloud: CloudAccount
         let owner: AccountPrincipal
-        let deviceKey: String
+        let deviceKey: String?
     }
 
     static let serviceSuffix = ".CallRelationshipBackupCheckpoint.v1"
@@ -144,6 +144,10 @@ struct CallRelationshipBackupCheckpointStore {
 
     static func fingerprint(_ contact: CallRelationshipBackup.Contact) throws -> String {
         try digest(contact)
+    }
+
+    func contactRemovalScope(for owner: AccountPrincipal) throws -> String {
+        try Self.digest(Scope(cloud: cloud, owner: owner, deviceKey: nil))
     }
 
     private func account(as signer: DeviceIdentitySigner) throws -> String {

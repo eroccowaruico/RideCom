@@ -24,6 +24,7 @@ struct CallRelationshipRestoreRequest: Codable, Equatable {
     fileprivate let proof: DeviceIdentityProof
 
     var expiresAt: Date { challenge.expiresAt }
+    var confirmedRegistrationID: UUID? { challenge.confirmedRegistrationID }
 
     init(callID: UUID, recipientMemberID: String, recipient: AccountDeviceBinding,
          signer: DeviceIdentitySigner, now: Date, confirmedRegistrationID: UUID? = nil) throws {

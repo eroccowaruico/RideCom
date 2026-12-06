@@ -203,6 +203,9 @@ final class GroupRepository {
             record.pendingInvitation = old?.pendingInvitation
             record.receivedInvitationIDs = old?.receivedInvitationIDs ?? []
             record.contactRegistration = old?.contactRegistration
+            if old?.accountDevices == group.accountDevices {
+                record.restoredContactRegistrationID = old?.restoredContactRegistrationID
+            }
             record.joinedByInvitation = old?.joinedByInvitation
             record.groupTabOfferAcknowledged = old?.groupTabOfferAcknowledged
             record.removedMembers = old?.removedMembers
@@ -229,6 +232,7 @@ final class GroupRepository {
         next.groupRestoreExclusions = previous.groupRestoreExclusions
         next.directCallRegistrationExclusions = previous.directCallRegistrationExclusions
         next.contactInvitationSequence = previous.contactInvitationSequence
+        next.cloudContactRemovals = previous.cloudContactRemovals
         return next
     }
 

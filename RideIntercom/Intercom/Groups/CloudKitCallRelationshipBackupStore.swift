@@ -13,10 +13,14 @@ struct CloudKitCallRelationshipBackupStore {
         case invalidRecord
         case nothingToSave
         case missingSaveResult
+        case payloadTooLarge
+        case removedContact
     }
 
     private static let recordType = "CallRelationshipBackup"
     private static let payloadField = "payload"
+    static let maximumPayloadBytes = 1_000_000
+    let verifyAccess: () async throws -> Void
     private let fetch: (CKRecord.ID) async throws -> CKRecord
     private let write: (CKRecord, CKModifyRecordsOperation.RecordSavePolicy) async throws -> CKRecord
 
@@ -32,10 +36,12 @@ struct CloudKitCallRelationshipBackupStore {
 
     init(
         fetch: @escaping (CKRecord.ID) async throws -> CKRecord,
-        write: @escaping (CKRecord, CKModifyRecordsOperation.RecordSavePolicy) async throws -> CKRecord
+        write: @escaping (CKRecord, CKModifyRecordsOperation.RecordSavePolicy) async throws -> CKRecord,
+        verifyAccess: @escaping () async throws -> Void = {}
     ) {
         self.fetch = fetch
         self.write = write
+        self.verifyAccess = verifyAccess
     }
 
     func checkingAccess(_ check: @escaping () async throws -> Void) -> Self {
@@ -45,7 +51,7 @@ struct CloudKitCallRelationshipBackupStore {
         }, write: { record, policy in
             try await check()
             return try await write(record, policy)
-        })
+        }, verifyAccess: check)
     }
 
     func load(as signer: DeviceIdentitySigner, now: TimeInterval) async throws -> Saved? {
@@ -66,12 +72,24 @@ struct CloudKitCallRelationshipBackupStore {
     ) async throws -> Saved {
         let owner = try CallRelationshipBackup.verifiedOwner(of: signer, now: now)
         _ = try backup.validated(for: owner)
-        if backup.isEmpty {
-            guard let previous, let removals, try removals.permitsClearing(previous.backup, to: backup) else {
-                throw Failure.nothingToSave
-            }
+        let previousRemovals = previous?.backup.contactRemovals ?? []
+        guard backup.contactRemovals.isSubset(of: previousRemovals) else { throw Failure.invalidRecord }
+        let merged = backup.keepingContactRemovals(previousRemovals)
+        guard merged.contacts == backup.contacts else { throw Failure.removedContact }
+        if merged.isEmpty {
+            guard let previous, let removals,
+                  try removals.permitsClearing(previous.backup.withoutContactRemovals(),
+                                               to: merged.withoutContactRemovals())
+            else { throw Failure.nothingToSave }
         }
-        return try await writeBackup(backup, replacing: previous, as: signer, now: now)
+        return try await writeBackup(merged, replacing: previous, as: signer, now: now)
+    }
+
+    func saveContactRemovals(_ removals: Set<String>, from previous: Saved, as signer: DeviceIdentitySigner,
+                             now: TimeInterval) async throws -> Saved {
+        let owner = try CallRelationshipBackup.verifiedOwner(of: signer, now: now)
+        let updated = try previous.backup.keepingContactRemovals(removals).validated(for: owner)
+        return try await writeBackup(updated, replacing: previous, as: signer, now: now)
     }
 
     func removeContacts(_ ids: Set<UUID>, from previous: Saved, as signer: DeviceIdentitySigner,
@@ -93,7 +111,9 @@ struct CloudKitCallRelationshipBackupStore {
         } else {
             record = CKRecord(recordType: Self.recordType, recordID: id)
         }
-        record.encryptedValues[Self.payloadField] = try JSONEncoder().encode(backup) as NSData
+        let data = try JSONEncoder().encode(backup)
+        guard data.count <= Self.maximumPayloadBytes else { throw Failure.payloadTooLarge }
+        record.encryptedValues[Self.payloadField] = data as NSData
         let written = try await write(record, .ifServerRecordUnchanged)
         let saved = try decoded(written, id: id, as: signer, now: now)
         guard saved.backup == backup else { throw Failure.invalidRecord }

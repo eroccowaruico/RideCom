@@ -136,12 +136,16 @@ extension GroupRepository {
     /// Returns the removed direct groups so a live call to one of them can end.
     @discardableResult
     func removeUser(_ id: UUID, signer: DeviceIdentitySigner? = nil, sender: AccountPrincipal? = nil,
-                    now: Date = Date()) throws -> Set<UUID> {
+                    now: Date = Date(), cloudRemovalScope: String? = nil) throws -> Set<UUID> {
         guard let snapshot, let user = snapshot.users.first(where: { $0.id == id }) else {
             throw GroupStorageError.invalidUpdate
         }
         return try removeUser(user, from: snapshot, owner: sender, now: now) { calls, next in
             if let signer, signer.memberID == self.localMemberID {
+                if let cloudRemovalScope, let sender, let generation = snapshot.cloudContactGeneration(
+                    for: user, memberID: signer.memberID, owner: sender, publicKey: signer.publicKey) {
+                    next.cloudContactRemovals.insert(.init(scope: cloudRemovalScope, contactGeneration: generation))
+                }
                 try self.stageContactDeletions(
                     for: user, directCalls: calls, sender: (signer, sender), now: now, in: &next
                 )
@@ -149,8 +153,8 @@ extension GroupRepository {
         }
     }
 
-    private func removeUser(_ user: SavedUser, from snapshot: GroupSnapshot, owner: AccountPrincipal?, now: Date,
-                            modify: ([GroupSnapshot.Record], inout GroupSnapshot) throws -> Void) throws -> Set<UUID> {
+    func removeUser(_ user: SavedUser, from snapshot: GroupSnapshot, owner: AccountPrincipal?, now: Date,
+                    modify: ([GroupSnapshot.Record], inout GroupSnapshot) throws -> Void) throws -> Set<UUID> {
         let directCalls = snapshot.groups.filter { belongs($0, to: user) }
         let removed = Set(directCalls.map(\.id))
         try update(snapshot.groups.filter { !removed.contains($0.id) }.map { try $0.group() },

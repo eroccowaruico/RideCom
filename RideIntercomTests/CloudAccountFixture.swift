@@ -12,6 +12,7 @@ final class CloudAccountFixture {
     var pausedLookup: CheckedContinuation<Void, Never>?
     var records: [String: CKRecord] = [:]
     var writtenAccounts: [String] = []
+    var writeError: CKError?
 
     init(account: String?) { self.account = account }
 
@@ -29,6 +30,7 @@ final class CloudAccountFixture {
             try afterRead?()
             return record
         }, write: { record, _ in
+            if let writeError = self.writeError { throw writeError }
             guard let active = self.account else { throw CKError(.notAuthenticated) }
             self.records[active] = record
             self.writtenAccounts.append(active)

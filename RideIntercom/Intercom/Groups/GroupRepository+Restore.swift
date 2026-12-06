@@ -51,7 +51,7 @@ extension GroupRepository {
 
     func restoreCallRelationships(
         _ batch: ConfirmedCallRestore, as signer: DeviceIdentitySigner, trust: DeviceIdentityTrust,
-        completion: DirectRestoreCompletion? = nil,
+        completion: DirectRestoreCompletion? = nil, confirmedBy backup: CallRelationshipBackup? = nil,
         now: TimeInterval = Date().timeIntervalSince1970
     ) throws {
         guard let previous = writableSnapshot else { throw IntercomGroupError.storageUnavailable }
@@ -71,8 +71,13 @@ extension GroupRepository {
             let context = call.context
             let received = try call.transferredCredential.open(for: context,
                 as: signer, trust: trust, now: Date(timeIntervalSince1970: now))
-            let record = try reboundRestoredRecord(context.record, replacing: batch.previousMemberID,
+            var record = try reboundRestoredRecord(context.record, replacing: batch.previousMemberID,
                 verified: received.confirmation, groupCandidate: call.groupCandidate)
+            if record.kind == .direct, let backup, let peer = record.accountPair?.other(than: batch.owner),
+               let user = batch.users.first(where: { $0.principal == peer }),
+               backup.owner == batch.owner, try backup.matchesDirectRestoreRequest(context, contactID: user.id) {
+                record.restoredContactRegistrationID = context.request.confirmedRegistrationID
+            }
             return (record: record, credential: received.credential)
         }
         let records = restored.map(\.record)

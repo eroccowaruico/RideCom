@@ -102,7 +102,7 @@ final class CloudKitCallRelationshipBackupSession {
             else { throw Failure.backupChanged }
         }
         try model.groupRepository.restoreCallRelationships(
-            batch, as: checked.signer, trust: checked.trust, completion: completion?.receipt)
+            batch, as: checked.signer, trust: checked.trust, completion: completion?.receipt, confirmedBy: latest)
         if let call = batch.calls.first, completion != nil || call.groupCandidate != nil {
             model.applyRestoredCall(call.context.record.id)
         } else {

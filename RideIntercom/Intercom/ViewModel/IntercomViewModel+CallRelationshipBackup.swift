@@ -22,14 +22,17 @@ extension IntercomViewModel {
     ) {
         stopCallRelationshipBackup()
         let sync = CallRelationshipBackupSync(
-            repository: groupRepository, store: store, checkpoints: checkpoints
-        ) { [weak self] in
-            guard currentCloudAccount() == checkpoints.cloud else { return nil }
-            return try self?.callRelationshipBackupSigner()
-        }
+            repository: groupRepository, store: store, checkpoints: checkpoints,
+            applyRemovals: { [weak self] removals, signer in
+                try self?.applyCloudContactRemovals(removals, as: signer) ?? false
+            }, activeSigner: { [weak self] in
+                guard currentCloudAccount() == checkpoints.cloud else { return nil }
+                return try self?.callRelationshipBackupSigner()
+            }
+        )
         callRelationshipSync.backup = sync
         groupRepository.onCommittedChange = { [weak sync] in sync?.request() }
-        sync.request()
+        sync.request(checkForRemovals: true)
     }
 
     func stopCallRelationshipBackup() {

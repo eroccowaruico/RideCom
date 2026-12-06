@@ -93,8 +93,10 @@ extension IntercomViewModel {
         do {
             try notifications.suppressContact(id)
             let signer = try? internetSettingsStore.contactDeletionSigner(memberID: localMemberIdentity.memberID)
+            let owner = localAccountPrincipal
+            let scope = owner.flatMap { try? callRelationshipBackupSync?.contactRemovalScope(for: $0) }
             removedGroups = try groupRepository.removeUser(
-                id, signer: signer, sender: localAccountPrincipal, now: callAccessNow())
+                id, signer: signer, sender: owner, now: callAccessNow(), cloudRemovalScope: scope)
         } catch { reportGroupStorageError(error); return false }
         finishSavedUserRemoval(removedGroups)
         requestGroupDeliverySync(.localChange)
@@ -117,6 +119,16 @@ extension IntercomViewModel {
             Task { [weak self] in self?.requestGroupDeliverySync(.localChange) }
         }
         return result.receipt
+    }
+
+    func applyCloudContactRemovals(_ removals: Set<String>, as signer: DeviceIdentitySigner) throws -> Bool {
+        guard canEditSavedGroups else { throw IntercomGroupError.storageUnavailable }
+        guard let removed = try groupRepository.applyCloudContactRemovals(
+            removals, as: signer, now: callAccessNow(), beforeRemoving: notifications.suppressContact
+        ) else { return false }
+        finishSavedUserRemoval(removed)
+        requestGroupDeliverySync(.localChange)
+        return true
     }
 
     func acknowledgeContactDeletion(_ receipt: ContactDeletionReceipt, from peerID: String) throws {

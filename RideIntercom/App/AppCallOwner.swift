@@ -24,7 +24,7 @@ final class AppCallOwner: CallSurfaceActions {
             refreshInvitationDeliveryForegroundState()
             if systemSurfaceIsForeground {
                 if viewModel?.usesPreviewTrial != true { backupSession?.refreshIfUnavailable() }
-                viewModel?.callRelationshipBackupSync?.request()
+                viewModel?.callRelationshipBackupSync?.request(checkForRemovals: true)
                 viewModel?.requestDirectRestoreDeviceSync()
                 viewModel?.callRelationshipSync.resumeDirectRestore?()
             }

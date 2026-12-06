@@ -2,7 +2,7 @@ import Foundation
 
 /// Durable identity only. Runtime state and secrets never enter this format.
 struct GroupSnapshot: Codable, Equatable {
-    static let currentVersion = 33
+    static let currentVersion = 34
     static let maximumEncodedBytes = 1_048_576
     static let maximumGroupDeliveries = 512
     static let maximumIssuedOrdinaryGroupInvitations = 32
@@ -28,6 +28,7 @@ struct GroupSnapshot: Codable, Equatable {
     var groupRestoreExclusions: Set<UUID> = []
     var directCallRegistrationExclusions: [UUID: UInt64] = [:]
     var contactInvitationSequence: UInt64 = 0
+    var cloudContactRemovals: Set<CloudContactRemoval> = []
 
     var credentialReferences: [UUID] {
         groups.compactMap(\.credentialReference) + contactInvitations.compactMap(\.credentialReference)
@@ -64,7 +65,7 @@ struct GroupSnapshot: Codable, Equatable {
         case contactDeletionPublications, contactDeletionRelayReceipts, contactDeletionFormerPairs
         case issuedOrdinaryGroupInvitations
         case backupRemovals, directRestoreDevices, completedDirectRestore, directCallRestoreExclusions
-        case groupRestoreExclusions, directCallRegistrationExclusions, contactInvitationSequence
+        case groupRestoreExclusions, directCallRegistrationExclusions, contactInvitationSequence, cloudContactRemovals
     }
 
     init(from decoder: Decoder) throws {
@@ -109,6 +110,8 @@ struct GroupSnapshot: Codable, Equatable {
             : try values.decode([UUID: UInt64].self, forKey: .directCallRegistrationExclusions)
         contactInvitationSequence = version < 33 ? 0
             : try values.decode(UInt64.self, forKey: .contactInvitationSequence)
+        cloudContactRemovals = version < 34 ? []
+            : try values.decode(Set<CloudContactRemoval>.self, forKey: .cloudContactRemovals)
     }
 
     func upgraded() -> GroupSnapshot {
@@ -281,6 +284,7 @@ extension GroupSnapshot {
         var pendingInvitation: DirectInvitationReceipt?
         var receivedInvitationIDs: [UUID] = []
         var contactRegistration: ContactRegistration?
+        var restoredContactRegistrationID: UUID?
         var lastSponsoredStart: TimeInterval?
         /// True when this device joined the group through someone's invitation, so someone else owns it.
         /// Nil (groups made here, and groups saved before this was kept) means you own it.
@@ -356,7 +360,7 @@ extension GroupSnapshot {
 
 extension GroupSnapshot.Record {
     private enum CodingKeys: String, CodingKey {
-        case contactRegistration
+        case contactRegistration, restoredContactRegistrationID
         case id, name, members, credentialReference, kind, pendingInvitation, receivedInvitationIDs,
             accountPair, accountDevices, invitationDeviceKeys, lastSponsoredStart, joinedByInvitation,
             groupTabOfferAcknowledged, removedMembers
@@ -376,6 +380,7 @@ extension GroupSnapshot.Record {
         receivedInvitationIDs = try values.decodeIfPresent([UUID].self, forKey: .receivedInvitationIDs) ?? []
         contactRegistration = try values.decodeIfPresent(
             GroupSnapshot.ContactRegistration.self, forKey: .contactRegistration)
+        restoredContactRegistrationID = try values.decodeIfPresent(UUID.self, forKey: .restoredContactRegistrationID)
         lastSponsoredStart = try values.decodeIfPresent(TimeInterval.self, forKey: .lastSponsoredStart)
         joinedByInvitation = try values.decodeIfPresent(Bool.self, forKey: .joinedByInvitation)
         groupTabOfferAcknowledged = try values.decodeIfPresent(Bool.self, forKey: .groupTabOfferAcknowledged)

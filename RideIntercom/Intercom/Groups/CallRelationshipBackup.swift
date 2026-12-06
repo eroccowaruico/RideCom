@@ -14,11 +14,19 @@ struct CallRelationshipBackup: Codable, Equatable {
         let restoreRecipientFingerprint: String?
         let confirmedRegistrationID: UUID?
         let restoreDiscoverySeed: String?
+        // A generation previously confirmed by restore. It only matches deletion records.
+        var restoredContactGeneration: String?
 
         fileprivate var hasValidRestoreRecipientFingerprint: Bool {
             guard let fingerprint = restoreRecipientFingerprint else { return true }
             guard let bytes = IdentityEncoding.decode(fingerprint), bytes.count == 32 else { return false }
             return IdentityEncoding.encode(bytes) == fingerprint
+        }
+
+        fileprivate var hasValidRestoredRegistration: Bool {
+            guard let restoredContactGeneration else { return true }
+            return restoreRecipientFingerprint != nil && confirmedRegistrationID == nil && restoreDiscoverySeed == nil
+                && CloudContactRemoval.isDigest(restoredContactGeneration)
         }
 
         fileprivate var hasValidRestoreDiscoverySeed: Bool {
@@ -28,23 +36,45 @@ struct CallRelationshipBackup: Codable, Equatable {
         }
     }
 
-    private static let currentVersion = 1
+    private static let initialVersion = 1
+    private static let generationVersion = 2
     let version: Int
     let owner: AccountPrincipal
     let groups: [Group]
     let contacts: [Contact]
+    private let removedContactGenerations: [String]?
+
+    var contactRemovals: Set<String> { Set(removedContactGenerations ?? []) }
 
     var isEmpty: Bool { groups.isEmpty && contacts.isEmpty }
 
     func removingContacts(_ ids: Set<UUID>) -> Self {
-        .init(owner: owner, groups: groups, contacts: contacts.filter { !ids.contains($0.id) })
+        .init(owner: owner, groups: groups, contacts: contacts.filter { !ids.contains($0.id) },
+              removals: contactRemovals)
     }
 
-    fileprivate init(owner: AccountPrincipal, groups: [Group], contacts: [Contact]) {
-        version = Self.currentVersion
+    func keepingContactRemovals(_ known: Set<String>) -> Self {
+        let removals = contactRemovals.union(known)
+        let valid = contacts.filter { contact in
+            let generation = contact.confirmedRegistrationID.map {
+                CloudContactRemoval.generation(owner: owner, peer: contact.principal, registration: $0)
+            } ?? contact.restoredContactGeneration
+            return generation.map { !removals.contains($0) } ?? true
+        }
+        return .init(owner: owner, groups: groups, contacts: valid, removals: removals)
+    }
+
+    func withoutContactRemovals() -> Self {
+        .init(owner: owner, groups: groups, contacts: contacts)
+    }
+
+    fileprivate init(owner: AccountPrincipal, groups: [Group], contacts: [Contact], removals: Set<String> = []) {
+        let tracksGenerations = !removals.isEmpty || contacts.contains { $0.restoredContactGeneration != nil }
+        version = tracksGenerations ? Self.generationVersion : Self.initialVersion
         self.owner = owner
         self.groups = groups
         self.contacts = contacts
+        removedContactGenerations = removals.isEmpty ? nil : removals.sorted()
     }
 
     static func read(_ data: Data, as signer: DeviceIdentitySigner, now: TimeInterval) throws -> Self {
@@ -54,7 +84,10 @@ struct CallRelationshipBackup: Codable, Equatable {
 
     func validated(for verifiedOwner: AccountPrincipal) throws -> Self {
         guard owner == verifiedOwner else { throw GroupStorageError.identityConflict }
-        guard version == Self.currentVersion,
+        let normalized = keepingContactRemovals([])
+        guard version == normalized.version, contacts == normalized.contacts,
+              removedContactGenerations == normalized.removedContactGenerations,
+              contactRemovals.allSatisfy(CloudContactRemoval.isDigest),
               Set(groups.map(\.id)).count == groups.count,
               Set(contacts.map(\.id)).count == contacts.count,
               Set(contacts.map(\.principal)).count == contacts.count,
@@ -62,7 +95,7 @@ struct CallRelationshipBackup: Codable, Equatable {
               contacts.allSatisfy({ contact in
                   contact.principal.isValid && contact.principal.issuer == owner.issuer
                       && contact.principal != owner && contact.hasValidRestoreRecipientFingerprint
-                      && contact.hasValidRestoreDiscoverySeed
+                      && contact.hasValidRestoreDiscoverySeed && contact.hasValidRestoredRegistration
               }) else { throw GroupStorageError.invalidUpdate }
         return self
     }
@@ -100,8 +133,11 @@ private extension GroupSnapshot {
                     DirectRestoreDeviceAddress.seed(from: $0, registration: registration)
                 }
             }
+            let restored = fingerprint == nil || registration != nil ? nil :
+                cloudContactGeneration(for: user, memberID: memberID, owner: owner, publicKey: binding.publicKey)
             return .init(id: user.id, principal: principal, restoreRecipientFingerprint: fingerprint,
-                         confirmedRegistrationID: registration, restoreDiscoverySeed: seed)
+                         confirmedRegistrationID: registration, restoreDiscoverySeed: seed,
+                         restoredContactGeneration: restored)
         }
         let backupGroups = owned.filter { $0.kind != .direct }.map {
             CallRelationshipBackup.Group(id: $0.id, name: $0.name, joinedByInvitation: $0.joinedByInvitation == true)

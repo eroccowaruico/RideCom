@@ -32,6 +32,8 @@ extension GroupSnapshot {
               directCallRegistrationExclusions.values.allSatisfy({ $0 <= contactInvitationSequence }) else {
             throw IntercomGroupError.invalidStoredGroups
         }
+        guard version >= 34 || cloudContactRemovals.isEmpty, cloudContactRemovals.allSatisfy(\.isValid)
+        else { throw IntercomGroupError.invalidStoredGroups }
         if let removal = backupRemovals, version < 27 || !removal.isValid || removal.isPresent(in: self) {
             throw IntercomGroupError.invalidStoredGroups
         }
@@ -124,15 +126,22 @@ extension GroupSnapshot {
               }) else { throw IntercomGroupError.invalidStoredGroups }
     }
 
+    private static func hasValidContactRegistration(in record: Record, version: Int) -> Bool {
+        if record.contactRegistration != nil {
+            return version >= 28 && record.kind == .direct && record.accountPair == nil
+                && record.restoredContactRegistrationID == nil
+        }
+        return record.restoredContactRegistrationID == nil
+            || (version >= 34 && record.kind == .direct && record.accountPair != nil)
+    }
+
     private func validateGroupRecords() throws {
         let references = credentialReferences
         guard Set(references).count == references.count else { throw IntercomGroupError.invalidStoredGroups }
         for record in groups {
             _ = try record.group()
-            if record.contactRegistration != nil {
-                guard version >= 28, record.kind == .direct, record.accountPair == nil else {
-                    throw IntercomGroupError.invalidStoredGroups
-                }
+            guard Self.hasValidContactRegistration(in: record, version: version) else {
+                throw IntercomGroupError.invalidStoredGroups
             }
             if let keys = record.invitationDeviceKeys {
                 let memberIDs = Set(record.members.map(\.id))
