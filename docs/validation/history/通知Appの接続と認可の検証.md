@@ -191,6 +191,12 @@ XCUITestの修正前の判定は、Standard画面でAdvanced用の切断ボタ�
 
 Build 3541のArchive作成後、Build 3497の保存済みIPAを再展開した。AppとWidgetの署名、両方のBuild番号、Appの配布署名での本番APNs設定、通知topicと製品用Worker URLの一致を確認した。共有main `38ef6e9b` までの通知・通話開始とWorkerの製品処理を照合し、この試験に必要な差分が追加されていないことを確認した。ローカルの配布候補はBuild 3497を使える。試験端末で使えるTestFlight版と登録済みの通知先が揃った時点で、実APNsの受付から確認する。
 
+## 本番と固定Previewを切り替えられるBuild 3649の本番通知設定を照合する
+
+2026-12-06。Build 3649の標準iOS Archiveから既存の `scripts/ExportOptions.plist` でIPAをローカルに書き出した。AppとWidgetの署名とビルド番号、AppのApple Distribution署名、`aps-environment=production`、本番Worker URLの組み込みを確認した。本番Workerの稼働バージョン `2394f126` では通常通知が有効で、送信先が本番APNs、署名鍵が登録済み、通知topicがIPAのBundle IDと一致した。控えは `.validation/production-apns-3649/verification.json`。
+
+試験端末でこのビルドを使える状態になったら、通常経路で通知先を登録し、相手から1件呼び出す。実APNsの受付、端末への到着、「接続」での通話開始は未確認。
+
 ## 送信Appの相手選択と通知の接続で同じ個別通話を選ぶ
 
 2026-12-06。iPhone Simulator 2台の合成アカウントに、互いの連絡先と片方向の呼び出し許可を用意した。受信側のAppが自分の宛先をWorkerへ登録した後、送信側のAppでユーザー一覧から相手を選んだ。ローカルWorkerが呼び出しPOSTを1件受け付け、対象宛先の通知を受信側のSimulatorへ1回注入した。「接続」を選ぶと、呼び出しを照会して保存済みの送り主との通話画面が開いた。
