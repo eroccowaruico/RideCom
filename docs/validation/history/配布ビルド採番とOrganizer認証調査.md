@@ -1056,3 +1056,14 @@ Xcodeの共有 `RideIntercom` スキームとReleaseの署名設定でiOS、macO
 | macOS | 1.0.0／3684 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.30.xcarchive` | 未確認 |
 
 試験操作と配布前の確認は[App Intentsの検証記録](Cloudflare検証.md#試験通話の状態確認ミュート終了をapp-intentsから実行する)を参照。
+
+## 通常換算3,040コミットの区切りでiOSとMacの署名付きArchiveを作る
+
+2026-12-06。共有mainが `89891259` で第一親3,616件、通常換算3,040件に達した。先行の端末登録修正の検証と共有を終え、共有main `2a315b40` から共有 `RideIntercom` スキームのRelease署名でiOS、macOSの順に標準保存先へ直接作成した。
+
+両方でAppとWidgetのバージョン・Build、App・Widget・WebRTCの署名と実行ファイルに対応するdSYMのUUIDを照合した。Macはarm64。iOSのカメラ参照検査は合格した。作成前後で製品ソース、署名、共有スキームの入力は一致した。標準の共通採番で次回用Buildは3720。標準コマンドと検査の控えは `.validation/archive-3040-standard/` に保存した。
+
+| プラットフォーム | Version／Build | 署名 | Xcode標準保存先 | Organizer |
+|---|---|---|---|---|
+| iOS | 1.0.0／3718 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 14.32.xcarchive` | 未確認 |
+| macOS | 1.0.0／3719 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 14.33.xcarchive` | 未確認 |
