@@ -262,6 +262,37 @@ test('an established call renews only its own lease after the device credential 
     } finally { await instance.dispose(); }
 });
 
+test('later establishment and device sign-out preserve another device’s authenticated continuation', async t => {
+    const day = 86400000;
+    const instance = await makeRuntime({}, { adjustableClock: true });
+    t.after(() => instance.dispose());
+    const devices = [await callTestCredential(instance, 'owner', 'first'), await callTestCredential(instance, 'owner', 'second')];
+    await instance.advanceClock(30 * day - 60000);
+    const calls = [];
+    for (const [index, credential] of devices.entries()) {
+        const participant = `owner-${index}`;
+        const response = await join(participant, room, instance, credential);
+        assert.equal(response.status, 200);
+        const path = `/api/rooms/${room}/sessions/${(await response.json()).sessionId}`;
+        assert.equal((await call(`${path}/publish`, {}, 'POST', instance, credential)).status, 200);
+        const establishedAt = await establishWithPeer(instance, participant, path, credential);
+        calls.push({ path, establishedAt, credential });
+        await instance.advanceClock(5000);
+    }
+    assert.ok(calls[0].establishedAt < calls[1].establishedAt);
+    await instance.advanceClock(60000);
+    for (const { path, credential } of calls) {
+        const response = await call(`${path}/renew`, {}, 'POST', instance, credential);
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).continuationOnly, true);
+    }
+    const [first, second] = calls;
+    assert.equal((await call(`${first.path}/renew`, {}, 'POST', instance, second.credential)).status, 401);
+    assert.equal((await call('/api/auth/session', undefined, 'DELETE', instance, second.credential)).status, 200);
+    assert.equal((await call(`${second.path}/renew`, {}, 'POST', instance, second.credential)).status, 401);
+    assert.equal((await call(`${first.path}/renew`, {}, 'POST', instance, first.credential)).status, 200);
+});
+
 test('the original call lease crosses a device rotation without extending past 24 hours', async () => {
     const initialTime = Date.now();
     const instance = await makeRuntime(

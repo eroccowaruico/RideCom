@@ -1134,36 +1134,139 @@ test('ordinary group reply mailboxes bound storage, reject expired credentials a
     } finally { await r.dispose(); await rm(storageDirectory, { recursive: true, force: true }); }
 });
 
-test('one public account reserves one connection across rooms, devices and forged identity headers', async () => {
-    const runtime = await makeRuntime(options, { appleKeys: [publicKey] });
+test('three devices on one account can join concurrently and only control their own sessions', async () => {
+    const runtime = await makeRuntime({ ...options, MAX_ACTIVE_SESSIONS: '3' }, { appleKeys: [publicKey] });
     try {
-        const accounts = [await enrolled(runtime), await enrolled(runtime)];
-        const rooms = [room, 'b'.repeat(64)];
-        provider.requests = [];
-        const responses = await Promise.all(accounts.map((account, i) => call(runtime, `/api/rooms/${rooms[i]}/join`,
-            { participantId: account.deviceID, offer }, account.accessToken)));
-        assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
-        const winner = responses.findIndex(r => r.status === 200), loser = 1 - winner;
-        const media = await responses[winner].json();
-        assert.equal((await responses[loser].json()).code, 'account_in_use');
-        assert.equal(provider.requests.filter(r => r.url.endsWith('/sessions/new')).length, 1);
-        const forged = await runtime.dispatchFetch(`https://worker.test/api/rooms/${'c'.repeat(64)}/join`, {
-            method: 'POST', headers: { Authorization: `Bearer ${accounts[winner].accessToken}`, 'Content-Type': 'application/json',
-                'X-User': 'd'.repeat(64), 'X-Owner': 'someone-else' }, body: JSON.stringify({ participantId: 'new-peer', offer })
+        const one = await enrolled(runtime), two = await enrolled(runtime), three = await enrolled(runtime);
+        assert.deepEqual([two.userID, three.userID], [one.userID, one.userID]);
+        const base = `/api/rooms/${room}`;
+        const enter = (account, target = base) => call(runtime, `${target}/join`, { participantId: account.deviceID, offer }, account.accessToken);
+        const active = async () => (await (await call(runtime, '/api/status', undefined, one.accessToken, 'GET')).json()).activeSessions;
+        const first = await Promise.all([enter(one), enter(two)]);
+        assert.deepEqual(first.map(response => response.status), [200, 200]);
+        const [a, b] = await Promise.all(first.map(response => response.json()));
+        const third = await enter(three);
+        assert.equal(third.status, 200);
+        const c = await third.json();
+        assert.equal(await active(), 3);
+
+        const duplicate = await enter(one);
+        assert.equal(duplicate.status, 409);
+        assert.deepEqual(await duplicate.json(), { error: 'Participant already connected' });
+        const overflow = await enrolled(runtime);
+        const excess = await enter(overflow, `/api/rooms/${'b'.repeat(64)}`);
+        assert.equal(excess.status, 429);
+        assert.deepEqual(await excess.json(), { error: 'Connection quota reached' });
+
+        const old = `${base}/sessions/${a.sessionId}`;
+        const forged = await runtime.dispatchFetch(`https://worker.test${old}`, {
+            method: 'DELETE', headers: {
+                Authorization: `Bearer ${two.accessToken}`, 'X-User': 'd'.repeat(64), 'X-Owner': `${one.userID}:${one.deviceID}`
+            }
         });
-        assert.equal(forged.status, 409);
-        assert.equal((await forged.json()).code, 'account_in_use');
-        const path = `/api/rooms/${rooms[winner]}/sessions/${media.sessionId}`;
-        assert.equal((await call(runtime, `${path}/renew`, {}, accounts[winner].accessToken)).status, 200);
-        const independent = await enrolled(runtime, 'other-person');
-        assert.equal((await call(runtime, `/api/rooms/${rooms[winner]}/join`, { participantId: independent.deviceID, offer }, independent.accessToken)).status, 200);
-        assert.equal((await call(runtime, path, undefined, accounts[winner].accessToken, 'DELETE')).status, 200);
-        assert.equal((await call(runtime, `/api/rooms/${rooms[loser]}/join`, { participantId: accounts[loser].deviceID, offer }, accounts[loser].accessToken)).status, 200);
+        assert.equal(forged.status, 403);
+        assert.equal((await call(runtime, old, undefined, one.accessToken, 'DELETE')).status, 200);
+        assert.equal(await active(), 2);
+        assert.equal((await call(runtime, `${base}/sessions/${b.sessionId}/renew`, {}, two.accessToken)).status, 200);
+        assert.equal((await call(runtime, `${base}/sessions/${c.sessionId}/renew`, {}, three.accessToken)).status, 200);
+
+        const rejoin = await enter(one);
+        assert.equal(rejoin.status, 200);
+        const replacement = await rejoin.json();
+        assert.notEqual(replacement.sessionId, a.sessionId);
+        assert.equal((await call(runtime, old, undefined, one.accessToken, 'DELETE')).status, 404);
+        assert.equal((await call(runtime, `${base}/sessions/${replacement.sessionId}/renew`, {}, one.accessToken)).status, 200);
+        assert.equal((await call(runtime, '/api/auth/session', undefined, two.accessToken, 'DELETE')).status, 200);
+        assert.equal((await call(runtime, `${base}/sessions/${b.sessionId}/renew`, {}, two.accessToken)).status, 401);
+        assert.equal((await call(runtime, `${base}/sessions/${c.sessionId}/renew`, {}, three.accessToken)).status, 200);
     } finally { await runtime.dispose(); }
 });
 
+test('a device can rejoin after cleanup while another room joins during that cleanup', async () => {
+    const runtime = await makeRuntime(options, { appleKeys: [publicKey] });
+    const closeStarted = Promise.withResolvers(), finishClose = Promise.withResolvers();
+    try {
+        const one = await enrolled(runtime), two = await enrolled(runtime);
+        const base = `/api/rooms/${room}`;
+        const enter = (account, target = base) => call(runtime, `${target}/join`, { participantId: account.deviceID, offer }, account.accessToken);
+        const leave = (account, session) => call(runtime, `${base}/sessions/${session.sessionId}`, undefined, account.accessToken, 'DELETE');
+        for (let i = 0; i < 3; i++) {
+            const joined = await enter(one);
+            assert.equal(joined.status, 200);
+            assert.equal((await leave(one, await joined.json())).status, 200);
+        }
+        const old = await enter(one);
+        assert.equal(old.status, 200);
+        provider.onCloseChannels = async () => {
+            const { dataChannels } = provider.requests.at(-1).body;
+            closeStarted.resolve();
+            await finishClose.promise;
+            return Response.json({ dataChannels });
+        };
+        const ending = leave(one, await old.json());
+        let nextRoom, overlappingStatus, rejoin;
+        try {
+            await closeStarted.promise;
+            rejoin = enter(one);
+            nextRoom = `/api/rooms/${'b'.repeat(64)}`;
+            overlappingStatus = await enter(two, nextRoom);
+        } finally {
+            delete provider.onCloseChannels;
+            finishClose.resolve();
+        }
+        assert.equal((await ending).status, 200);
+        assert.equal((await rejoin).status, 200);
+        assert.equal(overlappingStatus.status, 200);
+        const b = await overlappingStatus.json();
+        assert.equal((await call(runtime, `${nextRoom}/sessions/${b.sessionId}/renew`, {}, two.accessToken)).status, 200);
+    } finally { await runtime.dispose(); }
+});
+
+test('legacy and device-specific continuation records share the storage limit and expire or revoke independently', async t => {
+    const now = Date.now(), day = 86400000;
+    const runtime = await makeRuntime(options, {
+        appleKeys: [publicKey], adjustableClock: true, fixedNowMs: now, deviceLifetimeMs: 60000,
+    });
+    t.after(() => runtime.dispose());
+    const devices = [];
+    for (let i = 0; i < 8; i++) devices.push(await enrolled(runtime));
+    const [legacy, second] = devices;
+    const accounts = await runtime.getDurableObjectNamespace('USER_ACCOUNT');
+    const account = accounts.get(accounts.idFromString(legacy.accessToken.split('.')[1]));
+    const hash = device => createHash('sha256').update(device.accessToken.split('.')[3]).digest('hex');
+    const expiry = now + day;
+    const legacyRoom = 'a'.repeat(64), newRoom = 'b'.repeat(64);
+    await account.seedLegacyCallRenewal({
+        deviceID: legacy.deviceID, tokenHash: hash(legacy), roomID: legacyRoom, sessionID: 'legacy-session', expiresAt: expiry,
+    });
+    for (const device of devices.slice(1)) {
+        assert.equal(await account.rememberCallRenewal(device.deviceID, hash(device), newRoom, 'device-session', expiry), true);
+    }
+    assert.equal((await account.callRenewalRecordKeys()).length, 8);
+    assert.ok(await account.authorizeCallRenewal(legacy.deviceID, hash(legacy), legacyRoom, 'legacy-session'));
+    assert.equal(await account.authorizeCallRenewal(second.deviceID, hash(second), legacyRoom, 'legacy-session'), null);
+
+    await runtime.advanceClock(61000);
+    const replacement = await enrolled(runtime);
+    const rememberReplacement = () => account.rememberCallRenewal(replacement.deviceID, hash(replacement), newRoom, 'new-session', expiry + 61000);
+    assert.equal(await rememberReplacement(), false);
+    assert.equal(await account.revoke(legacy.deviceID, hash(legacy)), true);
+    assert.equal(await account.authorizeCallRenewal(legacy.deviceID, hash(legacy), legacyRoom, 'legacy-session'), null);
+    assert.ok(await account.authorizeCallRenewal(second.deviceID, hash(second), newRoom, 'device-session'));
+    assert.equal(await rememberReplacement(), true);
+    assert.equal((await account.callRenewalRecordKeys()).length, 8);
+
+    await runtime.advanceClock(day - 60000);
+    await account.runAccountAlarm();
+    assert.equal(await account.authorizeCallRenewal(second.deviceID, hash(second), newRoom, 'device-session'), null);
+    assert.deepEqual(await account.callRenewalRecordKeys(), [`call-renewal:${replacement.deviceID}`]);
+    const current = await enrolled(runtime);
+    assert.equal((await call(runtime, '/api/auth/account', undefined, current.accessToken, 'DELETE')).status, 200);
+    assert.deepEqual(await account.callRenewalRecordKeys(), []);
+});
+
 const turnOptions = { ...options, TURN_ENABLED: 'true', CLOUDFLARE_TURN_KEY_ID: 'test-key', CLOUDFLARE_TURN_API_TOKEN: 'test-turn-secret' };
-test('TURN preparation owns the same account slot as join and renewal, and cancellation frees it', async () => {
+test('TURN preparation shares its reservation with join and renewal while another device can prepare independently', async () => {
     const runtime = await makeRuntime(turnOptions, { appleKeys: [publicKey] });
     try {
         const one = await enrolled(runtime), two = await enrolled(runtime);
@@ -1171,11 +1274,12 @@ test('TURN preparation owns the same account slot as join and renewal, and cance
         assert.equal((await call(runtime, ice, { leaseID: 'first' }, one.accessToken)).status, 200);
         const count = provider.requests.length;
         assert.equal((await call(runtime, ice, { leaseID: 'first' }, one.accessToken)).status, 200);
-        assert.equal((await call(runtime, `/api/rooms/${'b'.repeat(64)}/ice/${two.deviceID}`, { leaseID: 'second' }, two.accessToken)).status, 409);
         assert.equal(provider.requests.length, count);
-        assert.equal((await call(runtime, ice, { leaseID: 'first' }, one.accessToken, 'DELETE')).status, 200);
+        assert.equal((await call(runtime, ice, { leaseID: 'first' }, two.accessToken)).status, 403);
+        assert.equal((await call(runtime, ice, { leaseID: 'first' }, two.accessToken, 'DELETE')).status, 403);
         const nextIce = `/api/rooms/${room}/ice/${two.deviceID}`;
         assert.equal((await call(runtime, nextIce, { leaseID: 'second' }, two.accessToken)).status, 200);
+        assert.equal((await call(runtime, ice, { leaseID: 'first' }, one.accessToken, 'DELETE')).status, 200);
         const joined = await call(runtime, `/api/rooms/${room}/join`, { participantId: two.deviceID, offer, iceLeaseID: 'second' }, two.accessToken);
         assert.equal(joined.status, 200);
         const media = await joined.json();
@@ -1183,31 +1287,31 @@ test('TURN preparation owns the same account slot as join and renewal, and cance
     } finally { await runtime.dispose(); }
 });
 
-test('public account connection reservations survive restart and expire with their lease', async () => {
+test('connection reservations continue to count toward capacity after restart and expire with their lease', async () => {
     const storageDirectory = await mkdtemp(join(tmpdir(), 'ride-account-connection-'));
-    let runtime = await makeRuntime(options, { storageDirectory, appleKeys: [publicKey] });
+    let runtime = await makeRuntime({ ...options, MAX_ACTIVE_SESSIONS: '1' }, { storageDirectory, appleKeys: [publicKey] });
     try {
         const one = await enrolled(runtime), two = await enrolled(runtime);
         assert.equal((await call(runtime, `/api/rooms/${room}/join`, { participantId: one.deviceID, offer }, one.accessToken)).status, 200);
         await runtime.dispose();
-        runtime = await makeRuntime(options, { storageDirectory, appleKeys: [publicKey] });
+        runtime = await makeRuntime({ ...options, MAX_ACTIVE_SESSIONS: '1' }, { storageDirectory, appleKeys: [publicKey] });
         const target = `/api/rooms/${'b'.repeat(64)}/join`, body = { participantId: two.deviceID, offer };
-        assert.equal((await call(runtime, target, body, two.accessToken)).status, 409);
+        assert.equal((await call(runtime, target, body, two.accessToken)).status, 429);
         await runtime.dispose();
-        runtime = await makeRuntime(options, { storageDirectory, appleKeys: [publicKey], clockOffsetMs: 601000 });
+        runtime = await makeRuntime({ ...options, MAX_ACTIVE_SESSIONS: '1' }, { storageDirectory, appleKeys: [publicKey], clockOffsetMs: 601000 });
         assert.equal((await call(runtime, target, body, two.accessToken)).status, 200);
     } finally { await runtime.dispose(); await rm(storageDirectory, { recursive: true, force: true }); }
 });
 
-test('failed TURN cleanup retains the account slot until cleanup succeeds', async () => {
-    const runtime = await makeRuntime(turnOptions, { appleKeys: [publicKey] });
+test('failed TURN cleanup retains the service slot until cleanup succeeds', async () => {
+    const runtime = await makeRuntime({ ...turnOptions, MAX_ACTIVE_SESSIONS: '1' }, { appleKeys: [publicKey] });
     try {
         const one = await enrolled(runtime), two = await enrolled(runtime);
         const ice = `/api/rooms/${room}/ice/${one.deviceID}`;
         assert.equal((await call(runtime, ice, { leaseID: 'first' }, one.accessToken)).status, 200);
         provider.revokeFails = true;
         assert.equal((await call(runtime, ice, { leaseID: 'first' }, one.accessToken, 'DELETE')).status, 502);
-        assert.equal((await call(runtime, `/api/rooms/${'b'.repeat(64)}/ice/${two.deviceID}`, { leaseID: 'second' }, two.accessToken)).status, 409);
+        assert.equal((await call(runtime, `/api/rooms/${'b'.repeat(64)}/ice/${two.deviceID}`, { leaseID: 'second' }, two.accessToken)).status, 429);
         provider.revokeFails = false;
         assert.equal((await call(runtime, ice, { leaseID: 'first' }, one.accessToken, 'DELETE')).status, 200);
         assert.equal((await call(runtime, `/api/rooms/${'b'.repeat(64)}/ice/${two.deviceID}`, { leaseID: 'second' }, two.accessToken)).status, 200);
@@ -1215,13 +1319,13 @@ test('failed TURN cleanup retains the account slot until cleanup succeeds', asyn
 });
 
 
-test('a failed SFU setup keeps its account slot until the room alarm completes cleanup', async () => {
-    const runtime = await makeRuntime(options, { appleKeys: [publicKey] });
+test('a failed SFU setup keeps its service slot until the room alarm completes cleanup', async () => {
+    const runtime = await makeRuntime({ ...options, MAX_ACTIVE_SESSIONS: '1' }, { appleKeys: [publicKey] });
     try {
         const one = await enrolled(runtime), two = await enrolled(runtime);
         provider.establishFails = true;
         assert.equal((await call(runtime, `/api/rooms/${room}/join`, { participantId: one.deviceID, offer }, one.accessToken)).status, 502);
-        assert.equal((await call(runtime, `/api/rooms/${'b'.repeat(64)}/join`, { participantId: two.deviceID, offer }, two.accessToken)).status, 409);
+        assert.equal((await call(runtime, `/api/rooms/${'b'.repeat(64)}/join`, { participantId: two.deviceID, offer }, two.accessToken)).status, 429);
         provider.establishFails = false;
         let active;
         for (let i = 0; i < 60; i++) {
@@ -1236,7 +1340,7 @@ test('a failed SFU setup keeps its account slot until the room alarm completes c
 
 for (const [outcome, gatewayStatus] of [['transport timeout'], ['invalid gateway response', 502], ['gateway timeout', 504]]) {
     test(`an initial SFU ${outcome} keeps the slot while its late channel is recovered`, async () => {
-        const runtime = await makeRuntime(options, { appleKeys: [publicKey], adjustableClock: true });
+        const runtime = await makeRuntime({ ...options, MAX_ACTIVE_SESSIONS: '1' }, { appleKeys: [publicKey], adjustableClock: true });
         try {
             const one = await enrolled(runtime), two = await enrolled(runtime);
             const join = (target, device) => call(runtime, `/api/rooms/${target}/join`, { participantId: device.deviceID, offer }, device.accessToken);
@@ -1252,7 +1356,7 @@ for (const [outcome, gatewayStatus] of [['transport timeout'], ['invalid gateway
             delete provider.onEstablish;
 
             assert.equal((await runAlarm()).status, 204);
-            assert.equal((await join(otherRoom, two)).status, 409, 'An empty snapshot does not resolve the lost answer');
+            assert.equal((await join(otherRoom, two)).status, 429, 'An empty snapshot does not resolve the lost answer');
 
             provider.onSessionStatus = () => Response.json({ dataChannels: [{ id: 27, status: 'initializing' }] });
             provider.onCloseChannels = () => Response.json({}, { status: 404 });
@@ -1260,7 +1364,7 @@ for (const [outcome, gatewayStatus] of [['transport timeout'], ['invalid gateway
             assert.equal((await runAlarm()).status, 204);
             assert.ok(provider.requests.slice(beforeCleanup).some(request => request.url.endsWith('/datachannels/close')
                 && request.body.dataChannels.some(channel => channel.id === 27)));
-            assert.equal((await join(otherRoom, two)).status, 409, 'A channel close rejection does not confirm that the session is gone');
+            assert.equal((await join(otherRoom, two)).status, 429, 'A channel close rejection does not confirm that the session is gone');
 
             provider.upstreamGone = true;
             assert.equal((await runAlarm()).status, 204);
@@ -1760,13 +1864,19 @@ test('deletion recovery lets another authenticated owner device observe pending 
     } finally { await runtime.dispose(); }
 });
 
-test('account deletion media cleanup stops only its owner and releases the account slot', async () => {
+test('account deletion closes all owned sessions across rooms and preserves other accounts', async () => {
     const runtime = await makeRuntime(options, { appleKeys: [publicKey] });
     let removedSocket, otherSocket;
     try {
-        const user = await enrolled(runtime), other = await enrolled(runtime, 'another-caller');
-        const join = async (credential, id) => (await call(runtime, `/api/rooms/${room}/join`, { participantId: id, offer }, credential.accessToken)).json();
-        const a = await join(user, 'deleted-peer'), b = await join(other, 'remaining-peer');
+        const user = await enrolled(runtime), second = await enrolled(runtime), third = await enrolled(runtime);
+        const other = await enrolled(runtime, 'another-caller');
+        const secondRoom = 'b'.repeat(64);
+        const join = async (credential, target = room) => {
+            const response = await call(runtime, `/api/rooms/${target}/join`, { participantId: credential.deviceID, offer }, credential.accessToken);
+            assert.equal(response.status, 200);
+            return response.json();
+        };
+        const [a, secondSession, thirdSession, b] = await Promise.all([join(user), join(second), join(third, secondRoom), join(other)]);
         for (const [credential, session] of [[user, a], [other, b]]) {
             await call(runtime, `/api/rooms/${room}/sessions/${session.sessionId}/publish`, {}, credential.accessToken);
             const url = new URL(`/api/rooms/${room}/sessions/${session.sessionId}/signal`, await runtime.ready);
@@ -1780,7 +1890,12 @@ test('account deletion media cleanup stops only its owner and releases the accou
         const closed = new Promise(resolve => removedSocket.addEventListener('close', resolve, { once: true }));
         const result = await call(runtime, '/api/auth/account', undefined, user.accessToken, 'DELETE');
         assert.equal(result.status, 200); assert.equal((await result.json()).mediaCleanupPending, undefined);
-        assert.ok(provider.requests.some(r => r.url.endsWith(`/sessions/${a.sessionId}/datachannels/close`)), 'Deleted media was not closed');
+        for (const [device, session, target] of [[user, a, room], [second, secondSession, room], [third, thirdSession, secondRoom]]) {
+            assert.ok(provider.requests.some(r => r.url.endsWith(`/sessions/${session.sessionId}/datachannels/close`)), 'Deleted media was not closed');
+            assert.equal((await call(runtime, `/api/rooms/${target}/sessions/${session.sessionId}/renew`, {}, device.accessToken)).status, 401);
+        }
+        assert.equal((await (await call(runtime, '/api/status', undefined, other.accessToken, 'GET')).json()).activeSessions, 1);
+
         let timer;
         const event = await Promise.race([closed, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Deleted signaling stayed open')), 3000); })]).finally(() => clearTimeout(timer));
         assert.equal(event.code, 1000);

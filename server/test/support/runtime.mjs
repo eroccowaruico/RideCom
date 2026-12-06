@@ -138,6 +138,10 @@ export async function makeRuntime(overrides = {}, { storageDirectory, appleKeys 
                 }
             }` : 'ProductionRoom'};
             export class UserAccount extends ${trackReplyStorage ? 'observeStorage(ProductionAccount)' : 'ProductionAccount'} {
+                ${adjustableClock ? `
+                seedLegacyCallRenewal(record) { this.ctx.storage.kv.put('call-renewal', record); }
+                callRenewalRecordKeys() { return [...this.ctx.storage.kv.list({ prefix: 'call-renewal' })].map(([key]) => key); }
+                async runAccountAlarm() { await this.alarm(); }` : ''}
                 ${failFirstRoomDetach ? `
                 failNextRoomDetach = true;
                 detachRoom(...args) {

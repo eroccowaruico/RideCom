@@ -41,9 +41,8 @@ export class UsageGuard {
             return json({ error: 'Invalid reservation' }, 400)
         }
         if (typeof deadline === 'number' && deadline <= now) return json({ error: 'Lease expired' }, 410)
-        if ((owners[body.id] && owners[body.id] !== body.owner) || (users[body.id] && users[body.id] !== user)
-            || (user && Object.entries(users).some(([id, account]) => id !== body.id && account === user && usage.active[id] > now))) {
-            return json({ code: 'account_in_use', error: 'This account already has an Internet call. End the existing call and try again.' }, 409)
+        if ((owners[body.id] && owners[body.id] !== body.owner) || (users[body.id] && users[body.id] !== user)) {
+            return json({ error: 'Reservation owner changed' }, 409)
         }
         const starts = Object.hasOwn(usage.starts, body.owner) && typeof usage.starts[body.owner] === 'number'
             ? usage.starts[body.owner] : 0

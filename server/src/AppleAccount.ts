@@ -16,6 +16,9 @@ const devicePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]
 const objectPattern = /^[a-f0-9]{64}$/
 const deviceLifetime = 30 * 86400000
 const deviceRenewalWindow = 2 * 86400000
+const maximumDevices = 8
+const legacyCallRenewalKey = 'call-renewal'
+const callRenewalKey = (deviceID: string) => `${legacyCallRenewalKey}:${deviceID}`
 const randomSecret = () => hex(crypto.getRandomValues(new Uint8Array(32)))
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 const digest = async (secret: string) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))))
@@ -359,7 +362,7 @@ export class UserAccount extends DurableObject<Env> {
         if (deletion?.appleToken || deletion?.rooms?.length || this.ctx.storage.kv.get('deletionPreparation')) return 'deletion-pending'
         if (deletion && (!Number.isFinite(issuedAt) || issuedAt <= deletion.deletedAt)) return 'stale-proof'
         const previousDevice = this.ctx.storage.kv.get<Device>(`device:${deviceID}`)
-        if (!previousDevice && [...this.ctx.storage.kv.list({ prefix: 'device:' })].length >= 8) return null
+        if (!previousDevice && [...this.ctx.storage.kv.list({ prefix: 'device:' })].length >= maximumDevices) return null
         const previousNotification = this.notifications.device(deviceID)
         const expiresAt = Date.now() + deviceLifetime
         // Public identity is stable across device expiry/sign-out, and retired only
@@ -392,22 +395,47 @@ export class UserAccount extends DurableObject<Env> {
 
     async rememberCallRenewal(deviceID: string, tokenHash: string, roomID: string,
         sessionID: string, expiresAt: number): Promise<boolean> {
-        if (expiresAt <= Date.now() || !this.authenticate(deviceID, tokenHash)) return false
-        const existing = this.ctx.storage.kv.get<CallRenewal>('call-renewal')
+        const now = Date.now()
+        if (expiresAt <= now || !this.authenticate(deviceID, tokenHash)) return false
+        const storage = this.ctx.storage
+        const key = callRenewalKey(deviceID)
+        const renewals = this.pruneCallRenewals(now)
+        const legacy = renewals.get(legacyCallRenewalKey)
+        const legacyForDevice = legacy?.deviceID === deviceID ? legacy : undefined
+        const existing = renewals.get(key) ?? legacyForDevice
         if (existing && existing.expiresAt > expiresAt) return false
-        this.ctx.storage.kv.put<CallRenewal>('call-renewal',
-            { deviceID, tokenHash, roomID, sessionID, expiresAt })
+        // An expired device can still have an unexpired continuation. Bound both formats together.
+        if (!existing && renewals.size >= maximumDevices) return false
+        storage.transactionSync(() => {
+            storage.kv.put<CallRenewal>(key, { deviceID, tokenHash, roomID, sessionID, expiresAt })
+            if (legacyForDevice) storage.kv.delete(legacyCallRenewalKey)
+        })
         await this.scheduleExpiry()
         return true
     }
 
     authorizeCallRenewal(deviceID: string, tokenHash: string, roomID: string, sessionID: string): DeviceIdentity | null {
-        const renewal = this.ctx.storage.kv.get<CallRenewal>('call-renewal')
+        const renewal = this.ctx.storage.kv.get<CallRenewal>(callRenewalKey(deviceID))
+            ?? this.ctx.storage.kv.get<CallRenewal>(legacyCallRenewalKey)
         const userID = this.ctx.storage.kv.get<string>('userID')
         if (!userID || renewal?.deviceID !== deviceID || renewal.expiresAt <= Date.now()
             || renewal.roomID !== roomID || renewal.sessionID !== sessionID
             || !matchesSecretHash(renewal.tokenHash, tokenHash)) return null
         return { userID, deviceID, expiresAt: renewal.expiresAt }
+    }
+
+    private callRenewals() {
+        return this.ctx.storage.kv.list<CallRenewal>({ prefix: legacyCallRenewalKey })
+    }
+
+    private pruneCallRenewals(now: number) {
+        const renewals = new Map(this.callRenewals())
+        for (const [key, renewal] of renewals) {
+            if (renewal.expiresAt > now) continue
+            this.ctx.storage.kv.delete(key)
+            renewals.delete(key)
+        }
+        return renewals
     }
 
     authenticate(deviceID: string, tokenHash: string, identityKeyHash?: string): DeviceIdentity | null {
@@ -508,10 +536,14 @@ export class UserAccount extends DurableObject<Env> {
 
     async revoke(deviceID: string, tokenHash: string): Promise<boolean> {
         const identity = this.authenticate(deviceID, tokenHash)
-        const renewal = this.ctx.storage.kv.get<CallRenewal>('call-renewal')
-        const revokesRenewal = renewal?.deviceID === deviceID
-            && (identity !== null || (renewal.expiresAt > Date.now() && matchesSecretHash(renewal.tokenHash, tokenHash)))
-        if (revokesRenewal) this.ctx.storage.kv.delete('call-renewal')
+        let revokesRenewal = false
+        for (const key of [callRenewalKey(deviceID), legacyCallRenewalKey]) {
+            const renewal = this.ctx.storage.kv.get<CallRenewal>(key)
+            if (renewal?.deviceID !== deviceID || (!identity
+                && (renewal.expiresAt <= Date.now() || !matchesSecretHash(renewal.tokenHash, tokenHash)))) continue
+            this.ctx.storage.kv.delete(key)
+            revokesRenewal = true
+        }
         if (!identity) {
             if (revokesRenewal) await this.scheduleExpiry()
             return revokesRenewal
@@ -583,7 +615,7 @@ export class UserAccount extends DurableObject<Env> {
             const rooms = [...this.ctx.storage.kv.list<string>({ prefix: 'room:' })].filter(([, owner]) => owner === userID).map(([key]) => key.slice('room:'.length))
             this.ctx.storage.transactionSync(() => {
                 this.ctx.storage.kv.delete('userID')
-                this.ctx.storage.kv.delete('call-renewal')
+                for (const [key] of this.callRenewals()) this.ctx.storage.kv.delete(key)
                 this.notifications.invalidateAll()
                 this.contactDeletions.clear()
                 this.directRestoreRelay.clear()
@@ -671,8 +703,7 @@ export class UserAccount extends DurableObject<Env> {
         if (preparation && preparation.expiresAt <= Date.now()) this.ctx.storage.kv.delete('deletionPreparation')
         const receipt = this.ctx.storage.kv.get<DeletionReceipt>('deletion')
         if (receipt && !receipt.appleToken && !receipt.rooms?.length && receipt.expiresAt <= Date.now()) this.ctx.storage.kv.delete('deletion')
-        const renewal = this.ctx.storage.kv.get<CallRenewal>('call-renewal')
-        if (renewal && renewal.expiresAt <= Date.now()) this.ctx.storage.kv.delete('call-renewal')
+        this.pruneCallRenewals(Date.now())
         for (const [key, device] of this.ctx.storage.kv.list<Device>({ prefix: 'device:' })) {
             if (device.expiresAt <= Date.now()) {
                 this.ctx.storage.kv.delete(key)
@@ -692,10 +723,9 @@ export class UserAccount extends DurableObject<Env> {
         const receipt = this.ctx.storage.kv.get<DeletionReceipt>('deletion')
         const preparation = this.ctx.storage.kv.get<DeletionPreparation>('deletionPreparation')
         const pending = !!receipt?.appleToken || !!receipt?.rooms?.length
-        const renewal = this.ctx.storage.kv.get<CallRenewal>('call-renewal')
         const deadlines = [...this.notifications.deadlines(), ...this.contactDeletions.deadlines(), ...this.ordinaryGroupReplies.deadlines(),
             ...this.directRestoreRelay.deadlines(), ...this.directRestoreDevices.deadlines(),
-            ...(renewal ? [renewal.expiresAt] : []),
+            ...[...this.callRenewals()].map(([, renewal]) => renewal.expiresAt),
             ...devices.map(device => Math.min(device.expiresAt, device.attestationChallenge?.expiresAt ?? Infinity,
                 device.attestation?.expiresAt ?? Infinity)), ...(preparation ? [preparation.expiresAt] : []),
             ...(receipt?.appleToken && receipt.retryAt !== undefined && (receipt.attempts ?? 0) <= retryDelays.length ? [receipt.retryAt] : []),
