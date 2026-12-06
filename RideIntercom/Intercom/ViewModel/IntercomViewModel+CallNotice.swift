@@ -5,7 +5,7 @@ import Foundation
 /// (see the product requirements). It is sent once and never followed up: no resend, no waiting
 /// display, no withdrawal, no Decline.
 extension IntercomViewModel {
-    /// Each new one-to-one connection notifies the person once, when they take call requests from here.
+    /// Each new outgoing one-to-one call notifies the person once, when they take call requests from here.
     func noticeNewDirectCall(to userID: UUID) {
         guard notifications.canNotify(userID) else { return }
         Task { [notifications] in _ = await notifications.send(to: userID) }

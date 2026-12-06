@@ -58,8 +58,9 @@ extension AppCallOwner {
             return false
         }
         let reference = model.currentCallReference
-        let start = model.requestCallStart(to: .user(resolved.userID), accountAccessID: accessID,
-                                           allowSwitchingCall: false) { [weak self, weak model] in
+        let start = model.requestCallStart(
+            to: .user(resolved.userID), accountAccessID: accessID, allowSwitchingCall: false,
+            source: .notificationResponse) { [weak self, weak model] in
             guard let model, self?.viewModel === model, model.notifications === notifications,
                   model.isRTCTransportRouteEnabled(.webRTC) else { return false }
             return notifications.now() < resolved.expiresAt && notifications.canRespond(to: resolved, tap: tap)

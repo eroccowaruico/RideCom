@@ -115,6 +115,48 @@ struct NotificationClientTests {
                 origin: origin, token: token, capability: "opaque", requestID: UUID())
         }
     }
+    @Test(arguments: [false, true], [false, true])
+    func notificationResponseStartsCallWithoutNotifyingTheCaller(
+        usingConnect: Bool, waitsForMicrophone: Bool
+    ) async throws {
+        let fixture = try NotificationModelFixture(client: makeClient()); defer { fixture.remove() }
+        fixture.store.notificationRegistrationEnabled = true
+        let harness = notificationHarness(fixture, callMicrophonePermission: {
+            waitsForMicrophone ? .undetermined : .granted
+        })
+        defer { harness.viewModel.disconnect() }
+        let owner = AppCallOwner(account: harness.viewModel.accountSession, viewModel: harness.viewModel)
+        #expect(harness.callSession.connectedGroup == nil)
+        let grant = try testCallNotificationGrant(owner: fixture.local, allowedSender: fixture.peer)
+        try NotificationHTTPStub.setJSONResponse(grant)
+        #expect(await fixture.notifications.setIncomingAllowed(true, contactID: fixture.user.id))
+        try fixture.notifications.receivePermission(
+            .make(owner: fixture.peer, allowedSender: fixture.local, revision: 1,
+                  grant: try testCallNotificationGrant(owner: fixture.peer, allowedSender: fixture.local),
+                  signer: fixture.peerSigner), peerID: "friend")
+        #expect(fixture.notifications.canNotify(fixture.user.id))
+        let id = UUID()
+        let reply = CallNotificationReply(
+            requestID: id, expiresAt: fixture.now.addingTimeInterval(120).timeIntervalSince1970 * 1000,
+            status: .accepted, senderUserID: fixture.peer.userID)
+        try NotificationHTTPStub.setJSONResponse(reply)
+        NotificationHTTPStub.echoCallStatus = .accepted
+        NotificationHTTPStub.requests = []
+        owner.notificationBridge.bind(to: owner)
+        let action = usingConnect ? NotificationSystem.connectActionIdentifier : UNNotificationDefaultActionIdentifier
+        let category = usingConnect ? NotificationSystem.callRequestCategoryIdentifier : ""
+        #expect(await owner.notificationBridge.respond(to: .init(requestID: id, recipientID: fixture.local.userID),
+            actionIdentifier: action, categoryIdentifier: category))
+        #expect(harness.callSession.connectedGroup?.kind == .direct && harness.viewModel.activeGroupID != nil)
+        #expect(owner.callPresentationID != nil)
+        // The outbound notification would run in a separate Task after starting the call.
+        try await Task.sleep(for: .milliseconds(100))
+        let callRequests = NotificationHTTPStub.requests.filter {
+            $0.url?.path.hasPrefix("/api/notifications/calls") == true
+        }
+        #expect(callRequests.map(\.httpMethod) == ["GET"])
+    }
+
     func notificationHarness(
         _ fixture: NotificationModelFixture,
         requestMicrophoneAccess: @escaping @MainActor () async -> Bool = { true },

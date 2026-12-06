@@ -281,7 +281,9 @@ extension IntercomViewModel {
             prepareInvitationsForCall(to: group)
             startPreparedCall(group: group, credential: credential)
         }
-        if case .user(let id) = pending.destination { noticeNewDirectCall(to: id) }
+        if pending.source != .notificationResponse, case .user(let id) = pending.destination {
+            noticeNewDirectCall(to: id)
+        }
     }
 
     private func failCallAwaitingInternetEnrollment() {

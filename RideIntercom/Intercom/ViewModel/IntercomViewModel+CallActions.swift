@@ -13,6 +13,7 @@ nonisolated enum CallDestination: Codable, Equatable, Sendable {
 
 enum CallStartSource {
     case thisDevice
+    case notificationResponse
     case watchRemote
     case watchAudio
     case backgroundTrial
@@ -215,8 +216,9 @@ extension IntercomViewModel {
         connectGroup(group, to: destination, source: source,
                      disconnectDeadline: disconnectDeadline, isStillAllowed: isStillAllowed)
         guard activeGroupID == group.id, hasAnyActiveGroupConnection else { return nil }
-        // Every new one-to-one connection notifies the person once, from a list, Widget, Watch or Siri.
-        if automaticInternetEnrollment.waitingCall == nil, case .user(let id) = destination {
+        // A new outgoing one-to-one call notifies the person once.
+        if source != .notificationResponse, automaticInternetEnrollment.waitingCall == nil,
+           case .user(let id) = destination {
             noticeNewDirectCall(to: id)
         }
         return currentCallReference

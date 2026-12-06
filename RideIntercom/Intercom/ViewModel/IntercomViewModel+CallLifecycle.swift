@@ -29,8 +29,9 @@ extension IntercomViewModel {
         }
         let startsNearby = enabledRTCTransportRoutes.contains(.multipeer)
         let hasProof = hasAutomaticInternetEnrollmentProof
+        let startedOnThisDevice = source == .thisDevice || source == .notificationResponse
         let waitsForEnrollment = source != .backgroundTrial && (
-            hasProof || canWaitForSavedInternetCredential || (needsInternetEnrollment && source == .thisDevice)
+            hasProof || canWaitForSavedInternetCredential || (needsInternetEnrollment && startedOnThisDevice)
         )
         if !startsNearby, !waitsForEnrollment, let internetSetupNotice = internetCallSetupNotice {
             groupErrorMessage = internetSetupNotice
