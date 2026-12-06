@@ -179,6 +179,7 @@ extension IntercomViewModel {
     }
 
     func synchronizeInternetServices() {
+        invalidateStalePeerProfileResponses()
         refreshInvitationVerificationNotice()
         callRelationshipBackupSync?.request()
         requestDirectRestoreDeviceSync()

@@ -129,6 +129,25 @@ extension IntercomViewModel {
         for peerID in peerProfiles.keys.sorted() { sendSharedDisplayName(to: peerID) }
     }
 
+    func invalidateStalePeerProfileResponses() {
+        guard canStartCalls, activeGroupID != nil, peerProfiles.values.contains(where: { $0.response != nil }) else {
+            return
+        }
+        let identity: VerifiedDeviceIdentity?
+        do {
+            identity = try internetSettingsStore.loadIdentity(memberID: localMemberIdentity.memberID)
+        } catch {
+            return
+        }
+        for peerID in peerProfiles.keys {
+            guard let cached = peerProfiles[peerID]?.response,
+                  let reply = try? JSONDecoder().decode(SharedDisplayName.self, from: cached),
+                  reply.proof?.certificate != identity?.envelope else { continue }
+            // The next reply keeps this membership's challenge, revision and rate limit.
+            peerProfiles[peerID]?.response = nil
+        }
+    }
+
     private func sendSharedDisplayName(to peerID: String, now: TimeInterval = Date().timeIntervalSince1970) {
         guard canStartCalls, let groupID = activeGroupID, authenticatedPeerIDs.contains(peerID),
               var state = peerProfiles[peerID], let challenge = state.remoteChallenge else { return }

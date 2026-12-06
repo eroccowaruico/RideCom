@@ -147,7 +147,9 @@ extension AccountDirectCallTests {
         #expect(model.makeGroupInviteURL(for: otherID) != nil)
     }
 
-    private func refreshInvitationIdentity(for model: IntercomViewModel, in fixture: AccountCallFixture) throws {
+    private func refreshInvitationIdentity(
+        for model: IntercomViewModel, in fixture: AccountCallFixture, at date: Date = Date()
+    ) throws {
         let store = model.internetSettingsStore
         let configuration = try #require(try store.load())
         let memberID = model.localMemberIdentity.memberID
@@ -155,8 +157,9 @@ extension AccountDirectCallTests {
         let key = try store.deviceSigningKey()
         let certificate = try testIdentityCertificate(signer: fixture.issuer, userID: principal.userID,
             deviceID: store.accountDeviceID(), memberID: memberID,
-            deviceKey: IdentityEncoding.encode(key.publicKey.x963Representation), origin: fixture.origin)
-        let identity = try certificate.verify(origin: configuration.workerURL, trustedIssuerKey: certificate.issuerKey)
+            deviceKey: IdentityEncoding.encode(key.publicKey.x963Representation), origin: fixture.origin, now: date)
+        let identity = try certificate.verify(
+            origin: configuration.workerURL, trustedIssuerKey: certificate.issuerKey, now: date)
         try store.save(
             url: configuration.workerURL.absoluteString, token: configuration.accessToken, identity: identity)
     }
@@ -311,5 +314,52 @@ extension AccountDirectCallTests {
         let saved = try #require(firstPeer.viewModel.savedUsers.first)
         #expect(firstPeer.viewModel.savedRemoteUsers.isEmpty)
         #expect(!firstPeer.viewModel.selectUser(saved.id))
+    }
+}
+
+extension AccountDirectCallTests {
+    @Test func deviceProfileCacheRefreshKeepsTheCurrentCall() throws {
+        let fixture = AccountCallFixture()
+        defer { fixture.disconnect() }
+        let first = try fixture.peer("alice-phone", account: "a")
+        let second = try fixture.peer("bob-phone", account: "b", at: Date().addingTimeInterval(-120))
+        let alice = first.viewModel, bob = second.viewModel
+        alice.setRTCTransportRoutes([.multipeer])
+        bob.setRTCTransportRoutes([.multipeer])
+        try fixture.introduce(second, to: first)
+        first.callSession.authenticate(["bob-phone"])
+        second.callSession.authenticate(["alice-phone"])
+        let call = bob.currentCallReference
+        let deadline = try #require(bob.callDisconnectDeadline)
+        let connectCount = second.callSession.connectCallCount
+        let challenge = try latestProfileMessage(from: first, namespace: PeerProfileChallenge.namespace)
+        let now = Date().timeIntervalSince1970
+
+        bob.receivePeerProfileChallenge(peerID: "alice-phone", message: challenge, now: now)
+        let original = try latestProfileMessage(from: second, namespace: SharedDisplayName.namespace)
+        let initial = try #require(original.decodedPayload(SharedDisplayName.self, from: "bob-phone"))
+        let originalCertificate = try #require(initial.proof?.certificate)
+
+        try refreshInvitationIdentity(for: bob, in: fixture)
+        bob.synchronizeInternetServices()
+        bob.receivePeerProfileChallenge(peerID: "alice-phone", message: challenge, now: now + 2)
+        let refreshed = try latestProfileMessage(from: second, namespace: SharedDisplayName.namespace)
+        let reply = try #require(refreshed.decodedPayload(SharedDisplayName.self, from: "bob-phone"))
+        #expect(reply.revision > initial.revision && reply.challenge == initial.challenge)
+        let currentCertificate = try #require(reply.proof?.certificate)
+        #expect(currentCertificate != originalCertificate)
+        #expect(reply.displayName == initial.displayName)
+
+        bob.synchronizeInternetServices()
+        bob.receivePeerProfileChallenge(peerID: "alice-phone", message: challenge, now: now + 4)
+        #expect(try latestProfileMessage(from: second, namespace: SharedDisplayName.namespace) == refreshed)
+        #expect(bob.currentCallReference == call && bob.callDisconnectDeadline == deadline)
+        #expect(second.callSession.connectCallCount == connectCount)
+    }
+
+    private func latestProfileMessage(
+        from harness: AppTestSupport.Harness, namespace: String
+    ) throws -> ApplicationDataMessage {
+        try #require(harness.callSession.sentApplicationDataMessages.last { $0.namespace == namespace })
     }
 }
