@@ -1455,3 +1455,11 @@ iOS 27.2 Simulatorで合成データを使い、変更前は読み取り不能�
 | macOS | 3678 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.06.xcarchive` |
 
 両方の署名とWebRTCのdSYMを照合した。次回用Buildは3679。iPhone 12 miniにはTestFlight Build 3673が導入済み。本番の両端入室は現在の3673で試す。
+
+### TestFlight Build 3673で本番入室を始める前の端末確認
+
+iPhone 12 miniにTestFlight Build 3673が導入済み。ロック解除後に `devicectl` のコンソールからアプリを再起動しようとしたが、`ready` 応答を得られなかった。本番資格照会と入室には進んでいない。端末は再ロックされ、アプリは起動中。次はホスト診断を用意してから再開する。
+
+### SimulatorでSandbox APNsの受信経路を確認する
+
+iOS 27.2の専用SimulatorとDebug Build 3636で、Sandbox APNs用の端末登録が成功した。暫定の通知許可を使い、ローカルの合成プッシュがOSへ届き、アプリの `willPresent` が呼ばれることを確認した。CloudflareのSandbox専用非公開Workerは配置を拒否されたため、実APNs送信はしていない。通常バナーの表示と通知からの通話接続は未確認。
