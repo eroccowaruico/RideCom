@@ -1067,3 +1067,16 @@ Xcodeの共有 `RideIntercom` スキームとReleaseの署名設定でiOS、macO
 |---|---|---|---|---|
 | iOS | 1.0.0／3718 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 14.32.xcarchive` | 未確認 |
 | macOS | 1.0.0／3719 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 14.33.xcarchive` | 未確認 |
+
+## 通常換算3,060コミットの区切りでiOSとMacの署名付きArchiveを確認する
+
+2026-12-06。共有main `3337c949` で第一親3,637件、通常換算3,060件に達した。直前の共有main `b07a6f6a` から作成した成果物を使った。節目に達したコミットの変更は、Archiveの検証記録と次回用Buildの採番だった。製品ソース、署名設定、共有スキームの入力が一致することを照合した。
+
+共有 `RideIntercom` スキームとReleaseの署名設定で、iOS、macOSの順に標準保存先へ直接作成した。両方でApp・Widget・WebRTCの署名とdSYMのUUIDを照合した。macOS版はarm64。iOSのカメラ参照検査は合格した。次回用Buildは3756。控えは `.validation/contact-reenroll-archive-b07a6f6a/`。
+
+| プラットフォーム | Version／Build | 署名 | Xcode標準保存先 | Organizer |
+|---|---|---|---|---|
+| iOS | 1.0.0／3754 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 16.49.xcarchive` | 未確認 |
+| macOS | 1.0.0／3755 | 検証済み | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 16.50.xcarchive` | 未確認 |
+
+[再登録修正の作成・検証記録](個人の削除とダイレクトグループ.md#個人登録付きグループ招待の再登録修正から署名付きarchiveを作る)
