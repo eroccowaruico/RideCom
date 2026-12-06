@@ -77,7 +77,10 @@ extension IntercomViewModel {
             (groups, groupStorageIssue) = IntercomViewModel.restoreGroups(
                 in: groupRepository, memberID: identity.memberID
             )
-            internetConfiguration = Result { try internetSettingsStore.load() }
+            let configuration = Result { try internetSettingsStore.load() }
+            let principal = Result { try internetSettingsStore.loadPrincipal(memberID: identity.memberID) }
+            localAccountPrincipal = try? principal.get()
+            internetConfiguration = configuration.flatMap { saved in principal.map { _ in saved } }
             self.callSession = callSession ?? RideIntercomCallSessionAdapter(
                 memberID: identity.memberID, internetConfiguration: try? internetConfiguration.get()
             )
@@ -92,7 +95,6 @@ extension IntercomViewModel {
             self.audioPipeline = pipeline
             self.callTicker = callTicker ?? RepeatingCallTicker()
             requiresAccountDataReset = internetSettingsStore.requiresAccountDataReset
-            localAccountPrincipal = try? internetSettingsStore.loadPrincipal(memberID: identity.memberID)
             self.localMemberIdentityStore = localMemberIdentityStore
             audioSessionSnapshot = (try? sessionManager.snapshot()) ?? IntercomViewModel.defaultAudioSessionSnapshot()
             self.invitationAuthority = invitationAuthority

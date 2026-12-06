@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import RTC
+import Security
 import Testing
 
 @testable import RideIntercom
@@ -69,10 +70,14 @@ final class InternetAccountTestKeychain: KeychainSecretStoring {
     var values: [String: String] = [:]
     var failDelete = false
     var failRead = false
+    var deniedReadAccount: String?
     var failWrite = false
     var failWriteAccount: String?
     func accounts(service: String) throws -> [String] { Array(values.keys) }
     func secret(service: String, account: String) throws -> String? {
+        if account == deniedReadAccount {
+            throw KeychainSecretStoreError.unexpectedStatus(errSecUserCanceled)
+        }
         if failRead { throw KeychainSecretStoreError.invalidData }
         return values[service + account]
     }

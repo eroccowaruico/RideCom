@@ -1442,3 +1442,16 @@ RTCパッケージの182テストと生成・取り込み・Archive検査の56�
 | macOS | 3674 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.52.xcarchive` |
 
 両方の署名とApp・Widget・WebRTCのdSYMを確認した。Macの3つの実行ファイルとdSYMはいずれもarm64。iOS 3673には試験コンソールが入っている。次回用Buildは3675。新しいArchiveのTestFlight配布、iPhone実機での本番通話・通知、Mac配布版のキーチェーン許可要求は未確認。
+
+### 署名鍵が読めない起動から保存済みの端末資格へ復帰する
+
+2026-12-06。保存済みの登録情報が読めても、端末署名鍵の読み取りが拒否された場合に、起動時から既存の再読経路を使う。再読が成功するまで通話セッションへインターネットの資格を渡さない。保存内容は変えず、許可が戻ったときに同じ資格と登録済みアカウントを使う。[読み取りに失敗した場合の仕様](../../spec/App/通信仕様.md#通常サインインからインターネット通話の端末を登録する)
+
+iOS 27.2 Simulatorで合成データを使い、変更前は読み取り不能の判定と許可後の復帰の2条件が失敗した。修正後は端末資格の読み取りと復帰を含むSwift Testing 48件が合格した。実機のロック中の復帰と、Macの配布版でキーチェーン許可が繰り返し出る事象は未確認。
+
+| プラットフォーム | Build | 標準保存先 |
+| --- | --- | --- |
+| iOS | 3677 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.05.xcarchive` |
+| macOS | 3678 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 12.06.xcarchive` |
+
+両方の署名とWebRTCのdSYMを照合した。次回用Buildは3679。iPhone 12 miniにはTestFlight Build 3673が導入済み。本番の両端入室は現在の3673で試す。

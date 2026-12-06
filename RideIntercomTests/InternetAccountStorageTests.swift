@@ -7,6 +7,37 @@ import Testing
 @testable import RideIntercom
 
 extension InternetAccountTests {
+    @Test func deniedSigningKeyReadAtStartupRecoversSavedRegistration() throws {
+        let account = AccountFixture()
+        let fixture = InternetAccountTestFixture()
+        defer { account.remove(); fixture.remove() }
+        try completeSavedSignInWithoutProof(account.session)
+        let origin = try #require(URL(string: "https://account.test"))
+        let store = InternetConnectionSettingsStore(keychain: fixture.keychain, namespace: fixture.namespace,
+                                                    fixedWorkerOrigin: origin)
+        try store.save(url: origin.absoluteString, token: fixture.credential.accessToken,
+                       identity: fixture.identity())
+        let savedValues = fixture.keychain.values
+        fixture.keychain.deniedReadAccount = "identity-key"
+        #expect(try store.load() != nil)
+
+        let harness = AppTestSupport.makeHarness(accountSession: account.session, internetSettingsStore: store,
+                                                 localMemberID: "member-fixture")
+        let model = harness.viewModel
+        model.setRTCTransportRoutes([.webRTC])
+        #expect(model.internetCredentialState == .unreadable)
+        #expect(!model.needsInternetEnrollment)
+        #expect(model.localAccountPrincipal == nil)
+        #expect(fixture.keychain.values == savedValues)
+
+        fixture.keychain.deniedReadAccount = nil
+        model.reconcileAutomaticInternetEnrollment(executionOpportunity: true)
+        #expect(model.hasInternetCredentials)
+        #expect(model.localAccountPrincipal?.userID == fixture.credential.userID)
+        #expect(model.automaticInternetEnrollment.task == nil)
+        #expect(fixture.keychain.values == savedValues)
+    }
+
     @Test(arguments: [false, true])
     func savedCredentialBecomesReadableWhileTheSameCallWaits(nearby: Bool) throws {
         let account = AccountFixture()
