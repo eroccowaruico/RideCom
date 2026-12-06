@@ -14,8 +14,7 @@ from pathlib import Path
 JST = timezone(timedelta(hours=9))
 LEDGER = "docs/development/history/定期作業の受入.tsv"
 PROJECT = "RideIntercom.xcodeproj/project.pbxproj"
-# Remove the hold once both environments meet the connection acceptance conditions.
-ARCHIVE_ONLY_DURING_CONNECTIVITY_RECOVERY = True
+PERIODIC_SCOPE = "docs/backlog/README.md"
 # Historical intervals and measurement axes for the acceptance ledger.
 RULES = {"重要度": ("build", 10), "バックログ": ("build", 20), "Xcode": ("build", 20),
          "コード整理": ("build", 30), "コードと文書": ("commit", 20),
@@ -41,6 +40,15 @@ CADENCE = {"重要度": (10, 0), "バックログ": (40, 25), "Xcode": (40, 5), 
 
 def git(*args: str) -> str:
     return subprocess.check_output(["git", *args]).decode()
+
+
+def archive_only_scope(document: str) -> bool:
+    values = re.findall(r"^定期作業の実施範囲は「([^」]+)」。$", document, re.MULTILINE)
+    if values == ["Archiveのみ"]:
+        return True
+    if values == ["通常"]:
+        return False
+    raise ValueError("バックログの定期作業の実施範囲を確認してください")
 
 
 def periodic_overhead(revision: str, *, explain: bool = False) -> tuple[int, int]:
@@ -254,19 +262,21 @@ def main() -> int:
     commits = int(git("rev-list", "--first-parent", "--count", shared))
     now = datetime.now(JST)
     overhead = periodic_overhead(shared, explain=args.explain)
-    archive_only = ARCHIVE_ONLY_DURING_CONNECTIVITY_RECOVERY
+    archive_only = archive_only_scope(git("show", f"{shared}:{PERIODIC_SCOPE}"))
+    if args.commit:
+        archive_only_scope(read(PERIODIC_SCOPE))
     pending = due_rows(read(LEDGER), build, commits, now, read, overhead,
                        selecting_work=not args.commit, archive_only=archive_only)
     mode = os.environ.get("RIDE_WORK", "")
     if archive_only:
         if args.commit and mode.partition("@")[0] in RULES and not mode.startswith("Archive@"):
-            print("疎通の確認が終わるまでは、定期Archiveだけを実施できます。")
+            print("共有mainの実施範囲では、定期Archiveだけを実施できます。")
             return 1
         if not args.commit:
-            print("疎通の確認が終わるまで、定期Archive以外は着手保留です。")
+            print("共有mainの実施範囲では、定期Archive以外は着手保留です。")
             for key, state in pending:
                 if not key.startswith("Archive@"):
-                    print(key, state, "疎通確認待ち")
+                    print(key, state, "一時保留")
         pending = [(key, state) for key, state in pending if key.startswith("Archive@")]
     if args.commit:
         if mode in {"", "前件の共有"} and git("diff", "--cached", "--diff-filter=AM", "--name-only", "--", PROJECT):
