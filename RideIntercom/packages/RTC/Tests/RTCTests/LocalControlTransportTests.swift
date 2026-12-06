@@ -30,6 +30,18 @@ struct LocalControlTransportTests {
         #expect(!replacement.canReplace(endpoint: original, authentication: identity))
     }
 
+    @Test func pathWaitDoesNotReevaluateASeparateAdvertisedServiceDuringRedialBackoff() {
+        let visibleNames = ["waiting", "backoff"]
+        let waitingCandidates = visibleNames.filter {
+            LocalControlTransport.shouldEvaluateDial($0, waitingService: "waiting")
+        }
+        #expect(waitingCandidates == ["waiting"])
+        let discoveryCandidates = visibleNames.filter {
+            LocalControlTransport.shouldEvaluateDial($0, waitingService: nil)
+        }
+        #expect(discoveryCandidates == visibleNames)
+    }
+
     private final class EndReference: @unchecked Sendable { weak var end: End? }
 
     private final class End: Sendable {

@@ -218,9 +218,9 @@ final class LocalControlTransport: @unchecked Sendable {
     }
 
     /// For mutual offers the smaller service name dials. For a one-way offer the recipient dials.
-    private func dialVisible(token: UUID) {
+    private func dialVisible(token: UUID, waitingService: String? = nil) {
         guard let identity else { return }
-        for (name, destination) in visible {
+        for (name, destination) in visible where Self.shouldEvaluateDial(name, waitingService: waitingService) {
             let previous = dialed[name]
             if let previous, !previous.attempt.canReplace(
                 endpoint: destination.endpoint, authentication: destination.authentication) { continue }
@@ -296,7 +296,7 @@ private extension LocalControlTransport {
         guard let dialedName, dialed[dialedName]?.link === link,
               pending[ObjectIdentifier(link)] != nil else { return }
         dialed[dialedName]?.attempt.waitingForPath = waiting
-        if waiting { dialVisible(token: token) }
+        if waiting { dialVisible(token: token, waitingService: dialedName) }
     }
 
     func retire(_ link: LocalControlLink, dialedName: String?, token: UUID) {
@@ -316,5 +316,10 @@ private extension LocalControlTransport {
         onEvent(.state(members.isEmpty ? .disconnected : .authenticated))
     }
 
+}
+extension LocalControlTransport {
+    static func shouldEvaluateDial(_ name: String, waitingService: String?) -> Bool {
+        waitingService == nil || waitingService == name
+    }
 }
 #endif
