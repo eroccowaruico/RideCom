@@ -49,24 +49,15 @@ struct RunRideComTestActionIntent: AppIntent {
 }
 
 nonisolated enum TestCallBackgroundAction: String, AppEnum {
-    case readRoutes, startMuted, status, mute, end
+    case readRoutes, startMuted, status, progress, mute, end
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "RideCom background test action"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .readRoutes: "Read communication routes", .startMuted: "Start a muted test call",
-        .status: "Read test call status",
+        .status: "Read test call status", .progress: "Read test call progress",
         .mute: "Mute test call", .end: "End test call"
     ]
 
-    fileprivate var testCallAction: TestCallAction {
-        switch self {
-        case .readRoutes: .readRoutes
-        case .startMuted: .startMuted
-        case .status: .status
-        case .mute: .mute
-        case .end: .end
-        }
-    }
 }
 
 struct RunRideComBackgroundTestActionIntent: AppIntent {
@@ -215,8 +206,13 @@ extension AppCallOwner {
               model.matchesCurrentCall(reference), TestCallGroup.exists(id, in: model) else {
             throw TestCallGroup.unavailable
         }
-        if action == .status { return testGroupStatus(id, in: model) }
-        return try runActiveTestCallAction(action.testCallAction, groupID: id, model: model)
+        switch action {
+        case .progress: return model.trialCallProgress
+        case .status: return testGroupStatus(id, in: model)
+        case .mute: return try runActiveTestCallAction(.mute, groupID: id, model: model)
+        case .end: return try runActiveTestCallAction(.end, groupID: id, model: model)
+        case .readRoutes, .startMuted: throw TestCallGroup.unavailable
+        }
     }
 
     fileprivate func authorizeBackgroundTestCallStart(groupID: String, duration: Int) async throws {

@@ -16,7 +16,7 @@ struct InternetTrialEnvironmentTests {
         #expect(MakeRideComTestInvitationIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
         #expect(OpenRideComTestInvitationIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
         #expect(Set(TestCallBackgroundAction.caseDisplayRepresentations.keys.map(\.rawValue))
-            == ["readRoutes", "startMuted", "status", "mute", "end"])
+            == ["readRoutes", "startMuted", "status", "progress", "mute", "end"])
     }
 
     @Test func testActionsKeepTheLayoutAndCannotControlAnOrdinaryCall() async throws {
@@ -103,7 +103,7 @@ struct InternetTrialEnvironmentTests {
             try #require(model.startCallFromScreen(to: .group(id), accountAccessID: model.accountAccessID))
             let reference = model.currentCallReference
             try #require(model.setCallMuted(false, for: reference))
-            for action: TestCallBackgroundAction in [.status, .mute, .end] {
+            for action: TestCallBackgroundAction in [.status, .progress, .mute, .end] {
                 background.action = action
                 await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
             }
@@ -128,6 +128,8 @@ struct InternetTrialEnvironmentTests {
         let background = RunRideComBackgroundTestActionIntent()
         background.owner = owner
         background.action = .readRoutes
+        await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
+        background.action = .progress
         await #expect(throws: CallIntentError.self) { _ = try await background.perform() }
         await #expect(throws: CallIntentError.self) {
             _ = try await owner.runTestCallAction(.prepareGroup, groupID: UUID().uuidString, partnerID: nil)
@@ -264,5 +266,75 @@ struct InternetTrialEnvironmentTests {
         #expect(!owner.showsInternetTrialEnvironment)
         owner.setInternetTrialEnvironment(.preview)
         #expect(owner.viewModel === production)
+    }
+}
+
+extension InternetTrialEnvironmentTests {
+    #if os(iOS)
+    @Test func backgroundProgressReadsOnlyTheOwnersCurrentTrialCall() async throws {
+        #expect(TestCallAction(rawValue: "progress") == nil)
+        let model = AppTestSupport.makeHarness().viewModel
+        defer { model.disconnect() }
+        let owner = testOwner(for: model)
+        let id = UUID().uuidString
+        let intent = RunRideComBackgroundTestActionIntent()
+        intent.owner = owner
+        intent.action = .progress
+        intent.groupID = id
+
+        #expect(try await owner.runTestCallAction(.prepareGroup, groupID: id, partnerID: nil) == "prepared")
+        await #expect(throws: CallIntentError.self) { _ = try await intent.perform() }
+        #expect(try await owner.runTestCallAction(.startMuted, groupID: id, partnerID: nil) == "started-muted")
+        let reference = model.currentCallReference
+        #expect(try await intent.perform().value == model.trialCallProgress)
+        #expect(model.currentCallReference == reference)
+        #expect(model.effectiveInputMuted)
+
+        intent.groupID = UUID().uuidString
+        await #expect(throws: CallIntentError.self) { _ = try await intent.perform() }
+        intent.groupID = id
+        intent.owner = testOwner(for: model)
+        await #expect(throws: CallIntentError.self) { _ = try await intent.perform() }
+    }
+    #endif
+
+    @Test func trialProgressSeparatesRouteGroupAuthenticationIdentityAndMedia() throws {
+        let model = AppTestSupport.makeHarness(
+            enforceCallAccess: true, callAccessNow: { Date(timeIntervalSince1970: 100) }).viewModel
+        let group = try #require(model.groups.first)
+        let peer = try #require(group.members.first { $0.id != model.localMemberIdentity.memberID })
+        model.activeGroupID = group.id
+        defer { model.disconnect() }
+        #expect(model.trialCallProgress
+            == "route=none group=waiting identity=waiting access=waiting audio=waiting media=waiting")
+
+        model.callNetworkObservations.routeAvailability = .init(routes: [.multipeer], changedAt: [:])
+        #expect(model.trialCallProgress
+            == "route=nearby group=waiting identity=waiting access=waiting audio=waiting media=waiting")
+
+        model.callNetworkObservations.routeAvailability = .init(routes: [.webRTC], changedAt: [:])
+        model.authenticatedPeerIDs = [peer.id]
+        #expect(model.trialCallProgress
+            == "route=internet group=authenticated identity=waiting access=waiting audio=waiting media=waiting")
+
+        let profile = try testVerifiedPeerProfile(groupID: group.id, memberID: peer.id, displayName: "Synthetic Rider")
+        model.peerProfiles[peer.id] = PeerProfileState(verified: profile)
+        #expect(model.trialCallProgress
+            == "route=internet group=authenticated identity=waiting access=waiting audio=waiting media=waiting")
+        model.peerProfiles[peer.id] = PeerProfileState(membershipID: UUID(), verified: profile)
+        #expect(model.trialCallProgress
+            == "route=internet group=authenticated identity=verified access=waiting audio=waiting media=waiting")
+
+        model.callAccessState.mergeStart(99, now: 100)
+        #expect(model.trialCallProgress
+            == "route=internet group=authenticated identity=verified access=allowed audio=waiting media=waiting")
+        _ = model.callAccessState.establish(now: 100, sponsored: true, remoteEstablished: false, mediaReady: true)
+        model.isAudioReady = true
+        #expect(model.trialCallProgress
+            == "route=internet group=authenticated identity=verified access=established audio=ready media=waiting")
+        model.isCallMediaStarted = true
+        model.callNetworkObservations.routeAvailability = .init(routes: [.multipeer, .webRTC], changedAt: [:])
+        #expect(model.trialCallProgress
+            == "route=both group=authenticated identity=verified access=established audio=ready media=started")
     }
 }
