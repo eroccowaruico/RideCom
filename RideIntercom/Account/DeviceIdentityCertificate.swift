@@ -8,6 +8,23 @@ nonisolated struct DeviceIdentityCertificate: Codable, Equatable, Sendable {
     let issuerKey: String
 
     func verify(origin: URL, trustedIssuerKey: String, now: Date = Date()) throws -> VerifiedDeviceIdentity {
+        try verify(origin: origin, trustedIssuerKey: trustedIssuerKey, now: now, requiresCurrentExpiry: true)
+    }
+
+    /// Confirm the binding of a certificate previously saved from an authenticated service response.
+    /// An expired certificate can explain a stored binding, but cannot authorize an operation.
+    func validateRetainedBinding(
+        origin: URL, principal: AccountPrincipal, memberID: String, deviceKey: String
+    ) throws {
+        let identity = try verify(
+            origin: origin, trustedIssuerKey: issuerKey, now: Date(), requiresCurrentExpiry: false)
+        guard identity.issuer == principal.issuer, identity.userID == principal.userID,
+              identity.memberID == memberID, identity.deviceKey == deviceKey else { throw Failure.invalid }
+    }
+
+    private func verify(
+        origin: URL, trustedIssuerKey: String, now: Date, requiresCurrentExpiry: Bool
+    ) throws -> VerifiedDeviceIdentity {
         guard origin.scheme?.lowercased() == "https", origin.host != nil, origin.user == nil, origin.password == nil,
               certificate.utf8.count <= 4096, issuerKey == trustedIssuerKey else { throw Failure.invalid }
         let parts = certificate.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
@@ -33,7 +50,8 @@ nonisolated struct DeviceIdentityCertificate: Codable, Equatable, Sendable {
               IntercomGroup.isValidMemberID(claims.memberID), !claims.memberID.hasPrefix("invite-pending-"),
               claims.iat.isFinite, claims.exp.isFinite, instant.isFinite,
               claims.iat >= 0, claims.iat.rounded(.down) == claims.iat, claims.exp.rounded(.down) == claims.exp,
-            claims.iat <= instant + 60, claims.exp > instant, claims.exp > claims.iat,
+            claims.iat <= instant + 60, !requiresCurrentExpiry || claims.exp > instant,
+              claims.exp > claims.iat,
             claims.exp - claims.iat <= 30 * 86400,
             let deviceBytes = IdentityEncoding.decode(claims.deviceKey), deviceBytes.count == 65
         else { throw Failure.invalid }

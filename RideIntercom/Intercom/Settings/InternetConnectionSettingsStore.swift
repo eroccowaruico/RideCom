@@ -33,7 +33,9 @@ final class InternetConnectionSettingsStore {
         let workerURL: URL; let accessToken: String; var identity: DeviceIdentityCertificate?
         var memberID: String?; var binding: AccountDeviceBinding?
     }
-    enum ValidationError: Error { case invalidURL, missingToken, disabledDuringLocalTests, accountReplaced }
+    enum ValidationError: Error {
+        case invalidURL, missingToken, disabledDuringLocalTests, accountReplaced, memberIDMismatch
+    }
     func workerOrigin(_ text: String) throws -> URL {
         guard let origin = try? InternetAccountClient.origin(text) else { throw ValidationError.invalidURL }
         guard let fixedWorkerOrigin else { return origin }
@@ -101,6 +103,20 @@ final class InternetConnectionSettingsStore {
         return .init(workerURL: saved.workerURL, accessToken: saved.accessToken)
     }
 
+    func loadForCalling(memberID: String) -> (
+        configuration: Result<RTC.CloudflareRealtimeConfiguration?, any Error>, principal: AccountPrincipal?
+    ) {
+        let configuration = Result { try load() }
+        let principal = Result { try loadPrincipal(memberID: memberID) }
+        if case .success(let saved) = configuration, case .failure(let error) = principal,
+           case .memberIDMismatch? = error as? ValidationError {
+            // Block the old bearer through every normal load, without starting sign-out revocation.
+            if saved != nil { rejectCurrentCredential() }
+            return (.success(nil), nil)
+        }
+        return (configuration.flatMap { saved in principal.map { _ in saved } }, try? principal.get())
+    }
+
     func rejectCurrentCredential() {
         defaults.set(true, forKey: rejectedKey)
     }
@@ -136,11 +152,22 @@ final class InternetConnectionSettingsStore {
     func loadPrincipal(memberID: String) throws -> AccountPrincipal? {
         guard let saved = try retainedRegistration() else { return nil }
         if let binding = saved.binding {
-            guard saved.memberID == memberID, binding.principal.isValid,
+            guard binding.principal.isValid,
                   binding.principal.issuer == IdentityEncoding.origin(saved.workerURL),
-                let key = try storedDeviceSigningKey(),
-                binding.publicKey == IdentityEncoding.encode(key.publicKey.x963Representation)
+                  let key = try storedDeviceSigningKey(),
+                  binding.publicKey == IdentityEncoding.encode(key.publicKey.x963Representation)
             else { throw KeychainSecretStoreError.invalidData }
+            guard saved.memberID == memberID else {
+                guard let certificate = saved.identity, let previousMemberID = saved.memberID,
+                      IntercomGroup.isValidMemberID(previousMemberID), IntercomGroup.isValidMemberID(memberID),
+                      !previousMemberID.hasPrefix(GroupMember.pendingInvitePrefix),
+                      !memberID.hasPrefix(GroupMember.pendingInvitePrefix)
+                else { throw KeychainSecretStoreError.invalidData }
+                try certificate.validateRetainedBinding(
+                    origin: saved.workerURL, principal: binding.principal, memberID: previousMemberID,
+                    deviceKey: binding.publicKey)
+                throw ValidationError.memberIDMismatch
+            }
             return binding.principal
         }
         return try loadIdentity(memberID: memberID).map { .init(issuer: $0.issuer, userID: $0.userID) }

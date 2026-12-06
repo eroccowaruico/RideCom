@@ -145,8 +145,9 @@ extension IntercomViewModel {
     func reloadUnreadableInternetCredentials() {
         guard canStartCalls, internetCredentialState == .unreadable else { return }
         do {
-            let configuration = try internetSettingsStore.load()
-            localAccountPrincipal = try internetSettingsStore.loadPrincipal(memberID: localMemberIdentity.memberID)
+            let internet = internetSettingsStore.loadForCalling(memberID: localMemberIdentity.memberID)
+            let configuration = try internet.configuration.get()
+            localAccountPrincipal = internet.principal
             guard let configuration else {
                 internetCredentialState = .missing
                 internetCheckMessage = InternetCredentialState.registrationRequiredMessage

@@ -77,10 +77,9 @@ extension IntercomViewModel {
             (groups, groupStorageIssue) = IntercomViewModel.restoreGroups(
                 in: groupRepository, memberID: identity.memberID
             )
-            let configuration = Result { try internetSettingsStore.load() }
-            let principal = Result { try internetSettingsStore.loadPrincipal(memberID: identity.memberID) }
-            localAccountPrincipal = try? principal.get()
-            internetConfiguration = configuration.flatMap { saved in principal.map { _ in saved } }
+            let internet = internetSettingsStore.loadForCalling(memberID: identity.memberID)
+            localAccountPrincipal = internet.principal
+            internetConfiguration = internet.configuration
             self.callSession = callSession ?? RideIntercomCallSessionAdapter(
                 memberID: identity.memberID, internetConfiguration: try? internetConfiguration.get()
             )
