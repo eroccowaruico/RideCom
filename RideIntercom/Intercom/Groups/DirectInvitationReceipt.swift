@@ -16,6 +16,7 @@ struct DirectInvitationReceipt: Codable, Equatable {
     var proof: String?
     var acceptanceProof: DeviceIdentityProof?
     var acknowledgementProof: DeviceIdentityProof?
+    var contactAccountCallOffer: GroupInvitationEnvelope?
 
     static func make(
         grant: DirectInvitationGrant, signer: DeviceIdentitySigner, inviteeMemberID: String, displayName: String
@@ -74,6 +75,9 @@ struct DirectInvitationReceipt: Codable, Equatable {
     }
     func acknowledgementMessage() throws -> Data {
         var copy = self; copy.kind = .acknowledged; copy.acknowledgementProof = nil
+        // The sealed offer is independently authenticated against this receipt.
+        // Keep the ordinary acknowledgement readable by older clients.
+        copy.contactAccountCallOffer = nil
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(copy)
     }
@@ -97,6 +101,7 @@ struct DirectInvitationReceipt: Codable, Equatable {
               let acceptanceProof else { throw DeviceIdentityProof.Failure.invalid }
         var expected = accepted; expected.kind = .acknowledged
         var unsigned = self; unsigned.acknowledgementProof = nil
+        unsigned.contactAccountCallOffer = nil
         guard unsigned == expected else { throw DeviceIdentityProof.Failure.invalid }
         let invitee = try acceptanceProof.verify(
             identityMessage(), purpose: .acceptInvitation,
@@ -107,7 +112,8 @@ struct DirectInvitationReceipt: Codable, Equatable {
     }
 
     var isValid: Bool {
-        IntercomGroup.isValidMemberID(inviterMemberID) && IntercomGroup.isValidMemberID(inviteeMemberID)
+        (contactAccountCallOffer == nil || (kind == .acknowledged && invitation?.contactBootstrap == true))
+        && IntercomGroup.isValidMemberID(inviterMemberID) && IntercomGroup.isValidMemberID(inviteeMemberID)
         && inviteeDeviceKey.map(DeviceIdentityProof.isValidPublicKey) == true
         && (acceptanceProof.map { $0.publicKey == inviteeDeviceKey } ?? true)
         && inviterMemberID != inviteeMemberID && IntercomGroup.isValidName(displayName)

@@ -85,6 +85,7 @@ struct ContactInvitationPayload: Codable {
     private static let prefix = "RideIntercom.ContactInvitation.v1:"
     let token: GroupInviteToken
     var receipt: DirectInvitationReceipt?
+    var accountCallOffer: StoredContactAccountCallOffer?
 
     func encodedSecret() throws -> String {
         let bytes = try JSONEncoder().encode(self)

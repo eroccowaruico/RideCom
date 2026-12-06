@@ -203,7 +203,7 @@ extension IntercomViewModel {
     ) async throws {
         guard internetReplyWindowIsCurrent(window),
               contactInvitationRecord(invitation.id)?.state == .confirmed else { return }
-        let confirmation = try receipt.acknowledged(by: signer)
+        let confirmation = try makeContactAcknowledgement(receipt, signer: signer)
         let sealed = try InvitationReplyPacket.seal(
             confirmation, address: address, invitation: invitation, now: callAccessNow().timeIntervalSince1970)
         try await window.client.acknowledgeInvitationReply(sealed, address: address, access: window.access)

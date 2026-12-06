@@ -138,7 +138,8 @@ extension GroupRepository {
 
     func confirmContactInvitation(
         _ verified: VerifiedDirectInvitation, localDisplayName: String, now: TimeInterval,
-        owner: AccountPrincipal? = nil, receivedBySharing: Bool = false
+        owner: AccountPrincipal? = nil, receivedBySharing: Bool = false,
+        accountCallOffer: StoredContactAccountCallOffer? = nil
     ) throws {
         let receipt = verified.receipt
         guard let snapshot, let context = receipt.invitation, context.contactBootstrap == true,
@@ -166,6 +167,7 @@ extension GroupRepository {
                    && $0.blocksInvitation(context.id, issuedAt: payload.token.issuedAt)
            }) == true { throw GroupStorageError.identityConflict }
         payload.receipt = receipt
+        payload.accountCallOffer = accountCallOffer
         let recipient = GroupMember(id: verified.identity.memberID, displayName: receipt.displayName)
         let call = try contactDirectCall(with: recipient, localDisplayName: localDisplayName, token: payload.token,
                                          groups: try snapshot.groups.map { try $0.group() })
@@ -295,14 +297,15 @@ extension GroupRepository {
     }
 
     func completeContactNotification(
-        _ id: UUID, invitee: VerifiedDeviceProof, currentSigner: DeviceIdentitySigner?
+        _ id: UUID, invitee: VerifiedDeviceProof, currentSigner: DeviceIdentitySigner?,
+        restoring accountCall: ReceivedContactAccountCall? = nil
     ) throws {
         guard let snapshot, let record = snapshot.contactInvitations.first(where: { $0.id == id }),
               record.direction == .incoming, record.state == .pending,
               let localMemberID, let peerID = record.peerMemberID, let receiptID = record.receiptID
         else { throw GroupStorageError.invalidUpdate }
         let callID = IntercomGroup.directCallID(memberIDs: [localMemberID, peerID])
-        try amend(snapshot) { next in
+        try amend(snapshot, credential: accountCall?.credential) { next in
             guard let invitation = next.contactInvitations.firstIndex(where: { $0.id == id })
             else { throw GroupStorageError.invalidUpdate }
             next.contactInvitations[invitation].state = .delivered
@@ -311,6 +314,7 @@ extension GroupRepository {
                next.groups[pair].contactRegistration?.receiptID == receiptID {
                 next.groups[pair].contactRegistration?.isConfirmed = true
             }
+            try storeContactAccountCall(accountCall, in: &next)
             if let groupID = record.invitedGroupID, let index = next.groups.firstIndex(where: { $0.id == groupID }) {
                 next.groups[index].bindConfirmedInvitee(invitee, currentSigner: currentSigner, memberID: localMemberID)
             }

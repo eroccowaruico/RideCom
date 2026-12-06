@@ -348,7 +348,7 @@ extension AccountDirectCallTests {
         }
     }
 
-    private func beginPeopleRegistration(
+    func beginPeopleRegistration(
         from sender: IntercomViewModel, to receiver: IntercomViewModel
     ) throws -> UUID {
         sender.contactSessionFactory = { RecordingCallSession() }
@@ -363,7 +363,7 @@ extension AccountDirectCallTests {
         return share.id
     }
 
-    private func confirmPeopleRegistration(
+    func confirmPeopleRegistration(
         _ id: UUID, from sender: IntercomViewModel, to receiver: IntercomViewModel
     ) throws -> URL {
         let reply = try receiver.contactReplyURLForSharing(id, expectedAccountAccessID: receiver.accountAccessID)

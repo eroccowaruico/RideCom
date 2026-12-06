@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Opaque transport for a signed group invitation, addressed to one previously verified device.
-nonisolated struct GroupInvitationEnvelope: Codable, Sendable {
+nonisolated struct GroupInvitationEnvelope: Codable, Equatable, Sendable {
     struct Recipient: Sendable {
         let principal: AccountPrincipal
         let memberID: String

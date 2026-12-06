@@ -108,9 +108,13 @@ extension IntercomViewModel {
             confirmReceipt: { [weak self] verified in
                 guard let self else { throw ContactInvitationError.unavailable }
                 try self.confirmContactInvitationReceipt(verified, id: id, access: access)
-            }, acknowledged: { [weak self] invitee in
+            }, makeAcknowledgement: { [weak self] receipt in
+                guard let self, self.accountAccessID == access, self.contactInvitationID == id
+                else { throw ContactInvitationError.unavailable }
+                return try self.makeContactAcknowledgement(receipt, signer: signer)
+            }, acknowledged: { [weak self] receipt, invitee in
                 guard let self else { throw ContactInvitationError.unavailable }
-                try self.acknowledgeContactInvitationReceipt(id, invitee: invitee, access: access)
+                try self.acknowledgeContactInvitationReceipt(id, receipt: receipt, invitee: invitee, access: access)
             }, confirm: { _, _ in
                 // Explicit acceptance is committed atomically before restore.
                 throw ContactInvitationError.unavailable
@@ -147,18 +151,21 @@ extension IntercomViewModel {
               verified.receipt.invitation?.id == id else { throw ContactInvitationError.unavailable }
         try groupRepository.confirmContactInvitation(
             verified, localDisplayName: localMemberIdentity.displayName, now: callAccessNow().timeIntervalSince1970,
-            owner: localAccountPrincipal)
+            owner: localAccountPrincipal,
+            accountCallOffer: prepareContactAccountCallOffer(verified, now: callAccessNow().timeIntervalSince1970))
         adoptStoredContactRegistration(with: verified.identity.memberID, invitationID: id)
         contactInvitationMessage = nil
         refreshGroupStorageStatus()
     }
 
-    private func acknowledgeContactInvitationReceipt(_ id: UUID, invitee: VerifiedDeviceProof, access: UUID) throws {
+    private func acknowledgeContactInvitationReceipt(
+        _ id: UUID, receipt: DirectInvitationReceipt, invitee: VerifiedDeviceProof, access: UUID
+    ) throws {
         guard canEditSavedGroups, accountAccessID == access, contactInvitationID == id
         else { throw ContactInvitationError.unavailable }
         let signer = try? internetSettingsStore.invitationSigner(
             memberID: localMemberIdentity.memberID, expectedPublicKey: invitee.publicKey)
-        try saveContactAcknowledgement(id, invitee: invitee, signer: signer)
+        try saveContactAcknowledgement(id, invitee: invitee, signer: signer, receipt: receipt)
         contactInvitationMessage = nil
         refreshGroupStorageStatus()
         // Registration is complete. The exchange stays only as long as the two notification

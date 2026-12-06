@@ -38,7 +38,7 @@ extension IntercomViewModel {
             guard record.state == .confirmed else { throw ContactInvitationError.unavailable }
             let signer = try internetSettingsStore.invitationSigner(
                 memberID: localMemberIdentity.memberID, expectedPublicKey: payload.token.identityProof?.publicKey)
-            reply = try receipt.acknowledged(by: signer)
+            reply = try makeContactAcknowledgement(receipt, signer: signer)
         }
         return try ContactReplyURL.make(reply)
     }
@@ -81,7 +81,8 @@ extension IntercomViewModel {
         do {
             try groupRepository.confirmContactInvitation(
                 verified, localDisplayName: localMemberIdentity.displayName,
-                now: now, owner: localAccountPrincipal, receivedBySharing: receivedBySharing)
+                now: now, owner: localAccountPrincipal, receivedBySharing: receivedBySharing,
+                accountCallOffer: prepareContactAccountCallOffer(verified, now: now))
         } catch GroupInviteTokenError.contactRegistrationRequired {
             throw GroupInviteTokenError.contactRegistrationRequired
         } catch { reportGroupStorageError(error); throw error }
@@ -101,6 +102,7 @@ extension IntercomViewModel {
         var expected = receipt
         expected.kind = .accepted
         expected.acknowledgementProof = nil
+        expected.contactAccountCallOffer = nil
         if record.state == .pending {
             let payload = try loadContactReplyPayload(record.id)
             guard payload.token.directInvitation?.context == context, payload.receipt == expected else {
@@ -111,7 +113,7 @@ extension IntercomViewModel {
             of: expected, trust: internetSettingsStore.identityTrust(), now: now)
         if record.state == .pending {
             do {
-                try saveContactAcknowledgement(record.id, invitee: invitee, signer: signer)
+                try saveContactAcknowledgement(record.id, invitee: invitee, signer: signer, receipt: receipt)
             } catch {
                 reportGroupStorageError(error); throw error
             }
@@ -119,9 +121,43 @@ extension IntercomViewModel {
         if contactInvitationID == record.id { stopContactInvitationSession() }
     }
 
-    func saveContactAcknowledgement(_ id: UUID, invitee: VerifiedDeviceProof, signer: DeviceIdentitySigner?) throws {
-        try groupRepository.completeContactNotification(id, invitee: invitee, currentSigner: signer)
+    func saveContactAcknowledgement(
+        _ id: UUID, invitee: VerifiedDeviceProof, signer: DeviceIdentitySigner?, receipt: DirectInvitationReceipt
+    ) throws {
+        let restored = signer.flatMap { signer in
+            groupRepository.contactAccountCallToRestore(
+                from: receipt, receiver: (signer, localMemberIdentity.displayName), activeCallID: activeGroupID,
+                trust: try? internetSettingsStore.identityTrust(), now: callAccessNow())
+        }
+        try groupRepository.completeContactNotification(
+            id, invitee: invitee, currentSigner: signer, restoring: restored)
+        if let restored, let group = groupRepository.storedGroup(restored.credential.groupID) {
+            groups.insert(group, at: 0)
+        }
         refreshContactInvitationGroup(id)
+    }
+
+    func prepareContactAccountCallOffer(
+        _ verified: VerifiedDirectInvitation, now: TimeInterval
+    ) -> StoredContactAccountCallOffer? {
+        guard let context = verified.receipt.invitation,
+              let signer = try? internetSettingsStore.invitationSigner(
+                memberID: localMemberIdentity.memberID, expectedPublicKey: context.inviterDeviceKey) else { return nil }
+        return groupRepository.prepareContactAccountCallOffer(
+            for: verified, signer: signer, authority: invitationAuthority,
+            displayName: localMemberIdentity.displayName, now: now)
+    }
+
+    func makeContactAcknowledgement(
+        _ receipt: DirectInvitationReceipt, signer: DeviceIdentitySigner
+    ) throws -> DirectInvitationReceipt {
+        let base = try receipt.acknowledged(by: signer)
+        guard let offer = groupRepository.contactAccountCallOfferForAcknowledgement(receipt, now: callAccessNow())
+        else { return base }
+        var reply = base
+        reply.contactAccountCallOffer = offer
+        let size = (try? JSONEncoder().encode(reply).count) ?? Int.max
+        return size <= 8192 ? reply : base
     }
 
     /// A checkpoint read failure needs the same reload path as a failed registration write.

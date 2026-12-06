@@ -14,7 +14,8 @@ final class ContactInvitationSession {
     private let now: () -> TimeInterval
     private let confirm: (VerifiedDeviceProof, String) throws -> Void
     private let confirmReceipt: ((VerifiedDirectInvitation) throws -> Void)?
-    private let acknowledged: ((VerifiedDeviceProof) throws -> Void)?
+    private let makeAcknowledgement: ((DirectInvitationReceipt) throws -> DirectInvitationReceipt)?
+    private let acknowledged: ((DirectInvitationReceipt, VerifiedDeviceProof) throws -> Void)?
     private var issued: GroupInviteToken?
     private var received: (token: GroupInviteToken, accepted: AcceptedDirectInvitation)?
     private var boundReceipt: DirectInvitationReceipt?
@@ -38,12 +39,14 @@ final class ContactInvitationSession {
          internetConfiguration: RTC.CloudflareRealtimeConfiguration? = nil,
          now: @escaping () -> TimeInterval = { Date().timeIntervalSince1970 },
          confirmReceipt: ((VerifiedDirectInvitation) throws -> Void)? = nil,
-         acknowledged: ((VerifiedDeviceProof) throws -> Void)? = nil,
+         makeAcknowledgement: ((DirectInvitationReceipt) throws -> DirectInvitationReceipt)? = nil,
+         acknowledged: ((DirectInvitationReceipt, VerifiedDeviceProof) throws -> Void)? = nil,
          confirm: @escaping (VerifiedDeviceProof, String) throws -> Void) {
         self.transport = ContactInvitationTransport(memberID: signer.memberID, routes: routes,
             internetConfiguration: internetConfiguration, injectedSession: transport)
         self.authority = authority; self.signer = signer
         self.confirmReceipt = confirmReceipt; self.acknowledged = acknowledged
+        self.makeAcknowledgement = makeAcknowledgement
         self.name = displayName; self.trust = trust; self.now = now; self.confirm = confirm
         self.transport.onEvent = { [weak self] event in self?.receive(event) }
     }
@@ -195,7 +198,7 @@ final class ContactInvitationSession {
                 isConfirmed = true
                 registeredPeerID = peer
             }
-            send(try receipt.acknowledged(by: signer))
+            send(try makeAcknowledgement?(receipt) ?? receipt.acknowledged(by: signer))
             failure = nil
             announceRegisteredPeer()
         } else if let pending = received {
@@ -204,7 +207,7 @@ final class ContactInvitationSession {
                   let proof = receipt.acknowledgementProof,
                   proof.publicKey == pending.accepted.inviter.publicKey else { return }
             let invitee = try receipt.verifyAcknowledgement(of: pending.accepted.receipt, trust: trust, now: now())
-            try acknowledged?(invitee)
+            try acknowledged?(receipt, invitee)
             isAcknowledged = true
             registeredPeerID = peer
             failure = nil
