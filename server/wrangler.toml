@@ -135,7 +135,6 @@ enabled = true
 
 # Ordinary variables and env bindings must be declared separately from production.
 [previews.vars]
-TEST_PREVIEW_MEDIA_TRIAL = "{\"room\":\"67769a8f2b1d4b6b04c6ecd8ac47eb88e703a599fe0db351d3683742d4438928\",\"issuedAt\":1796521107624,\"expiresAt\":1796522307624,\"participants\":{\"d5334ba8cbe30918507feae5ecaf31c778f4d36c58188e78fa0194aad7b94cfd\":\"e2e-a-5574D3B5\",\"85ab2ad6a5c0e8991057043c9f09d704eead8e001dce21f02c919d6db52d9dfc\":\"e2e-b-5574D3B5\"}}"
 APPLE_AUTH_ENABLED = "true"
 APPLE_CLIENT_ID = "com.yowamushi-inc.RideIntercom.RideIntercom"
 APPLE_TEAM_ID = "UAY8FH5FF8"
