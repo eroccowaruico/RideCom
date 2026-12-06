@@ -19,7 +19,7 @@ extension AudioE2ETests {
     @MainActor
     func startWorker(for options: AudioE2ENetworkRun) async throws -> AudioE2EWorkerConnection {
         let room = RTCCredential.derived(groupID: options.groupID.uuidString, secret: options.groupSecret).groupHash
-        guard options.usesInternet || options.waitsForLateParticipant else {
+        guard options.usesInternet || options.waitsForLateParticipant || options.dualRouteRole != nil else {
             return AudioE2EWorkerConnection(url: nil, fixture: nil, room: room)
         }
         let url = try XCTUnwrap(URL(string: try XCTUnwrap(options.workerURL)))

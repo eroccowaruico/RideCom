@@ -1,0 +1,96 @@
+import Foundation
+import XCTest
+@testable import RideIntercom
+
+extension AudioE2ETests {
+    @MainActor
+    func verifyDuplex(
+        _ endpoint: AudioE2EEndpoint, invitation: URL?, routes: AudioE2ERouteFixture
+    ) async throws {
+        let admission = endpoint.run.dualRouteRole.map { _ in AudioE2EAdmissionTrace(viewModel: endpoint.viewModel) }
+        if admission != nil { continueAfterFailure = true }
+        let sampling = admission?.samplePeriodically()
+        defer {
+            sampling?.cancel()
+            admission?.finish(in: self, run: endpoint.run)
+        }
+        try await runDuplex(endpoint, invitation: invitation, routes: routes, admission: admission)
+        admission?.verifyContinuity(peerID: endpoint.run.otherMemberID)
+    }
+
+    @MainActor
+    private func runDuplex(
+        _ endpoint: AudioE2EEndpoint, invitation: URL?, routes: AudioE2ERouteFixture, admission: AudioE2EAdmissionTrace?
+    ) async throws {
+        let run = endpoint.run
+        let viewModel = endpoint.viewModel
+        try await endpoint.waitForFirstParticipantIfNeeded()
+        try await synchronizeAsymmetricStart(endpoint)
+        let joiningStarted = ContinuousClock.now
+        admission?.markJoinRequested()
+        try await endpoint.join(invitation: invitation)
+        admission?.sample()
+        let trace = NetworkAudioTrace(
+            pipeline: viewModel.audioPipeline, decodedProbe: endpoint.audio.decodedProbe
+        )
+        let originalTransmit = viewModel.audioPipeline.onTransmitPacket
+        if run.recordsStartupAudio {
+            // Joining binds the audio callbacks synchronously. Observe the
+            // first packets without changing the callbacks during playback.
+            viewModel.callSession.processReceivedAudio = trace.process
+            viewModel.audioPipeline.onTransmitPacket = trace.transmitObserver(forwarding: originalTransmit)
+        }
+        defer {
+            if run.recordsStartupAudio { viewModel.audioPipeline.onTransmitPacket = originalTransmit }
+        }
+        let waiting = AudioE2EWaitingCall(viewModel: viewModel)
+        if run.mutedWait > 0 {
+            XCTAssertTrue(viewModel.setCallMuted(true, for: waiting.reference))
+        }
+        if run.movesToBackground && run.waitsForLateParticipant {
+            try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
+        }
+        let barrier = try endpoint.makeBarrier()
+        defer { attachEndpointStatus(endpoint) }
+        if run.waitsForLateParticipant, run.role == "a" {
+            try await verifyWaitingParticipant(endpoint, waiting: waiting)
+        }
+        let peerID = try await endpoint.waitForAuthenticatedPeer()
+        if run.movesToBackground && !run.waitsForLateParticipant {
+            try await leaveForSettingsAfterStartingCall(viewModel: viewModel, joiningStarted: joiningStarted)
+        }
+        let pair = AudioE2EPair(endpoint: endpoint, peerID: peerID, barrier: barrier)
+        if run.deadlineTrial { return try await verifyTimedTrial(pair) }
+        if run.waitsForLateParticipant {
+            try await verifyLateParticipant(pair, routes: routes, waiting: waiting, joiningStarted: joiningStarted)
+            return
+        }
+        #if DEBUG
+        if let instrumentedRoutes = routes.instrumentedRoutes {
+            try await verifyMixedRoutes(pair, routes: instrumentedRoutes)
+            return
+        }
+        #endif
+        if !run.recordsStartupAudio { viewModel.callSession.processReceivedAudio = trace.process }
+        try await measureNetworkScenarios(pair, trace: trace)
+    }
+
+    @MainActor
+    private func synchronizeAsymmetricStart(_ endpoint: AudioE2EEndpoint) async throws {
+        guard let delay = endpoint.run.dualRouteStartDelay else { return }
+        try await AudioE2EWorker.waitForPairStage(
+            at: XCTUnwrap(endpoint.worker.url), room: endpoint.worker.room, run: endpoint.run,
+            phase: "asymmetric-ready-to-join", timeout: 30
+        )
+        if endpoint.run.role == "b" {
+            try await Task.sleep(for: .seconds(delay))
+        }
+    }
+
+    #if DEBUG
+    @MainActor
+    private func verifyMixedRoutes(_ pair: AudioE2EPair, routes: MixedRouteAudioE2E) async throws {
+        try await routes.verify(test: self, pair: pair)
+    }
+    #endif
+}

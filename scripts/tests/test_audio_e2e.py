@@ -242,6 +242,9 @@ class AudioE2ELifecycleTests(unittest.TestCase):
             (['--background'], 'requires --credential-continuation'),
             (['--group-peer-isolation', '--transport', 'webrtc', '--matrix', 'smoke'],
              'requires --transport local --matrix smoke'),
+            (['--dual-route-role', 'a', '--transport', 'webrtc', '--matrix', 'smoke', '--saved-group-start'],
+             'requires a saved-group duplex smoke test on two Simulators'),
+            (['--dual-route-start-delay', '0'], 'requires --dual-route-role and 0–30 seconds'),
         ]
         out = self.root / 'unstarted'
         for arguments, message in examples:

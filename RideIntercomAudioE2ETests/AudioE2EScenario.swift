@@ -186,6 +186,8 @@ struct AudioE2ENetworkRun {
     let recordsLocalStartup: Bool
     let measuresDuplexLatency: Bool
     let deadlineTrial: Bool
+    let dualRouteRole: String?
+    let dualRouteStartDelay: Int?
 
     var mixed: Bool { transport == "mixed" }
     var measuresIsolationNoise: Bool { isolationNoise != nil }
@@ -194,7 +196,7 @@ struct AudioE2ENetworkRun {
     var initialInternetToken: String {
         rejectsInitialCredential ? AudioE2ECredentialRecovery.rejectedToken(run: identifier) : identifier
     }
-    var usesInternet: Bool { transport == "webrtc" || mixed || waitsForInternet }
+    var usesInternet: Bool { enabledRoutes.contains(.webRTC) }
     var recovery: Bool { checksInternetRecovery || checksLocalRecovery }
     var tracesInternetRecovery: Bool {
         #if DEBUG
@@ -204,7 +206,7 @@ struct AudioE2ENetworkRun {
         #endif
     }
     var recordsStartupAudio: Bool { waitsForInternet || measuresIsolationNoise || recordsLocalStartup }
-    var soleRoute: RouteKind { usesInternet ? .webRTC : .multipeer }
+    var soleRoute: RouteKind { transport == "webrtc" || mixed || waitsForInternet ? .webRTC : .multipeer }
     var groupSecret: String { "fixture-only-\(identifier)" }
     let memberRoles: [String]
     var memberID: String { memberID(for: role) }
@@ -226,8 +228,8 @@ struct AudioE2ENetworkRun {
 
     private func memberID(for role: String) -> String { "e2e-\(role)-\(identifier.prefix(8))" }
     var enabledRoutes: Set<RouteKind> {
-        if mixed || waitsForInternet { return [.multipeer, .webRTC] }
-        return transport == "webrtc" ? [.webRTC] : [.multipeer]
+        if mixed || waitsForInternet || dualRouteRole == role { return [.multipeer, .webRTC] }
+        return [soleRoute]
     }
 
     init(environment env: [String: String], memberRoles: [String] = ["a", "b"]) throws {
@@ -268,11 +270,14 @@ struct AudioE2ENetworkRun {
         recordsLocalStartup = env["AUDIO_E2E_RECORD_LOCAL_STARTUP"] == "1"
         measuresDuplexLatency = env["AUDIO_E2E_DUPLEX_LATENCY"] == "1"
         deadlineTrial = env["AUDIO_E2E_TIMED_TRIAL"] == "1"
+        dualRouteRole = env["AUDIO_E2E_DUAL_ROUTE_ROLE"]
+        dualRouteStartDelay = env["AUDIO_E2E_DUAL_ROUTE_START_DELAY"].map { Int($0) ?? -1 }
     }
 
     func verifyConfiguration() {
         XCTAssertTrue((0...300).contains(mutedWait))
         XCTAssertFalse(startsFromSavedGroup && startsFromSavedContact)
+        verifyDualRouteConfiguration()
         if standaloneDiagnostics { XCTAssertTrue(standaloneReceiver) }
         XCTAssertFalse(observesStandaloneTrialSender && (!standaloneReceiver || standaloneDiagnostics))
         if standaloneReceiver {
@@ -308,6 +313,15 @@ struct AudioE2ENetworkRun {
         if waitsForLateParticipant { XCTAssertTrue(["local", "webrtc"].contains(transport)) }
         if startsBeforeInternet { XCTAssertTrue(mixed) }
         verifyBackgroundConfiguration()
+    }
+
+    private func verifyDualRouteConfiguration() {
+        if let dualRouteStartDelay {
+            XCTAssertTrue((0...30).contains(dualRouteStartDelay) && dualRouteRole != nil)
+        }
+        guard let dualRouteRole else { return }
+        XCTAssertTrue(["a", "b"].contains(dualRouteRole))
+        XCTAssertTrue(startsFromSavedGroup && ["local", "webrtc"].contains(transport) && !recovery)
     }
 
     private func verifyBackgroundConfiguration() {
