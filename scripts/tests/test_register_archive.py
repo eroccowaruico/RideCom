@@ -93,7 +93,7 @@ class RegisterArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'WebRTC.*dSYM'):
             register_archive.archive_info(self.source)
 
-    def test_mac_archive_can_be_registered_without_webrtc_symbols(self) -> None:
+    def prepare_mac_archive(self) -> None:
         self.bundle['CFBundleSupportedPlatforms'] = ['MacOSX']
         self.write_metadata()
         contents = self.product / 'Contents'
@@ -101,8 +101,41 @@ class RegisterArchiveTests(unittest.TestCase):
         executables.mkdir(parents=True)
         (self.product / 'Info.plist').rename(contents / 'Info.plist')
         self.binary.rename(executables / 'RideIntercom')
+        self.webrtc.parent.parent.rename(contents / 'Frameworks')
+
+    def test_mac_archive_rejects_missing_webrtc_symbols(self) -> None:
+        self.prepare_mac_archive()
         self.webrtc_symbols.unlink()
-        self.assertEqual(register_archive.archive_info(self.source)[1], 'Mac')
+        with self.assertRaisesRegex(ValueError, 'WebRTC.*dSYM'):
+            register_archive.archive_info(self.source)
+
+    def test_mac_archive_requires_apple_silicon_with_matching_symbols(self) -> None:
+        self.prepare_mac_archive()
+        arm = (b'arm-uuid', b'arm64')
+        intel = (b'intel-uuid', b'x86_64')
+        for binary, symbols, message in (
+            ({arm}, {arm}, None),
+            ({arm, intel}, {arm, intel}, 'WebRTC has incorrect binary architectures'),
+            ({intel}, {intel}, 'WebRTC has incorrect binary architectures'),
+            ({arm}, {(b'wrong-uuid', b'arm64')}, 'WebRTC dSYM UUIDs'),
+        ):
+            with self.subTest(message=message, binary=binary, symbols=symbols):
+                self.read_uuids.side_effect = [{arm}, {arm}, binary, symbols]
+                if message:
+                    with self.assertRaisesRegex(ValueError, message):
+                        register_archive.archive_info(self.source)
+                else:
+                    self.assertEqual(register_archive.archive_info(self.source)[1], 'Mac')
+
+    def test_verify_only_does_not_register_or_copy(self) -> None:
+        with (
+            patch.object(register_archive.sys, 'argv', ['register_archive.py', '--verify-only', str(self.source)]),
+            patch.object(register_archive, 'register') as register,
+            patch('builtins.print'),
+        ):
+            self.assertEqual(register_archive.main(), 0)
+        register.assert_not_called()
+        self.verify.assert_called_once()
 
     def test_copy_failure_does_not_publish_partial_archive(self) -> None:
         def interrupt(command: list[str | Path], **_: object) -> None:

@@ -37,7 +37,7 @@ class WebRTCPrivacyTests(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(self.commands) + os.pathsep + os.environ['PATH'])
         # Stub only Mach-O tools; the real verify/import scripts inspect all paths/plists.
         self.command('lipo', '''case "$*" in
-*-archs*ios-arm64*) echo arm64;;
+*-archs*ios-arm64*|*-archs*macos-arm64*) echo arm64;;
 *-archs*) echo arm64 x86_64;;
 *) cp "$4" "$3";;
 esac''')
@@ -48,7 +48,7 @@ fi''')
         libraries = []
         for identifier, platform, variant in [('ios-arm64', 'ios', ''),
                 ('ios-x86_64_arm64-simulator', 'ios', 'simulator'),
-                ('macos-x86_64_arm64', 'macos', '')]:
+                ('macos-arm64', 'macos', '')]:
             framework = self.root / identifier / 'WebRTC.framework'
             contents = framework / 'Versions/A' if platform == 'macos' else framework
             (contents / 'Headers').mkdir(parents=True)
@@ -65,11 +65,11 @@ fi''')
                 self.mac = framework
             entry = {'LibraryIdentifier': identifier, 'LibraryPath': 'WebRTC.framework',
                          'SupportedPlatform': platform, 'SupportedArchitectures': ['arm64']}
-            if variant or platform == 'macos':
+            if variant:
                 entry['SupportedArchitectures'].append('x86_64')
             if variant:
                 entry['SupportedPlatformVariant'] = variant
-            if identifier == 'ios-arm64':
+            if identifier == 'ios-arm64' or platform == 'macos':
                 entry['DebugSymbolsPath'] = 'dSYMs'
                 dwarf = framework.parent / 'dSYMs/WebRTC.framework.dSYM/Contents/Resources/DWARF/WebRTC'
                 dwarf.parent.mkdir(parents=True)
@@ -92,6 +92,24 @@ fi''')
         result = self.verify()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.mac / 'Resources/PrivacyInfo.xcprivacy').read_bytes(), PRIVACY)
+
+    def test_mac_distribution_requires_arm64_debug_symbols(self) -> None:
+        manifest_path = self.root / 'Info.plist'
+        manifest = plistlib.loads(manifest_path.read_bytes())
+        mac = next(item for item in manifest['AvailableLibraries'] if item['SupportedPlatform'] == 'macos')
+        symbol_path = mac.pop('DebugSymbolsPath')
+        manifest_path.write_bytes(plistlib.dumps(manifest))
+        self.assertIn('Missing dSYM declaration', self.verify().stderr)
+
+        mac['DebugSymbolsPath'] = symbol_path
+        manifest_path.write_bytes(plistlib.dumps(manifest))
+        self.command('xcrun', """if [ "$1" = dwarfdump ]; then
+case "$*" in
+*macos-*.dSYM*) printf 'UUID: 22222222-2222-2222-2222-222222222222 (arm64) fixture\n';;
+*) printf 'UUID: 11111111-1111-1111-1111-111111111111 (arm64) fixture\n';;
+esac
+fi""")
+        self.assertIn('dSYM UUID mismatch', self.verify().stderr)
 
     def use_modular_headers(self) -> None:
         for framework in self.root.glob('*/WebRTC.framework'):

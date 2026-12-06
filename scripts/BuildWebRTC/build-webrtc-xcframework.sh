@@ -8,6 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPOSITORY_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 REPOSITORY_PARENT="$(cd "${REPOSITORY_ROOT}/.." && pwd)"
 DEPOT_TOOLS_DIR="${DEPOT_TOOLS_DIR:-${REPOSITORY_PARENT}/depot_tools}"
+# The staged lint workspace may omit the shared helper.
+# shellcheck disable=SC1091
 # shellcheck source=scripts/BuildWebRTC/webrtc-build-root.sh
 source "${SCRIPT_DIR}/webrtc-build-root.sh"
 WEBRTC_BRANCH="${WEBRTC_BRANCH:-}"
@@ -110,14 +112,13 @@ prepare_ios() {
 prepare_macos() {
   local arch="$1"
   prepare_slice "${OUTPUT_DIR}/macos-${arch}" \
-    "enable_dsyms=false target_cpu=\"${arch}\" target_os=\"mac\" mac_deployment_target=\"${MACOS_DEPLOYMENT_TARGET}\""
+    "enable_dsyms=true target_cpu=\"${arch}\" target_os=\"mac\" mac_deployment_target=\"${MACOS_DEPLOYMENT_TARGET}\""
 }
 
 if [[ "${ASSEMBLE_ONLY}" != "true" ]]; then
   prepare_ios x64 simulator
   prepare_ios arm64 simulator
   prepare_ios arm64 device
-  prepare_macos x64
   prepare_macos arm64
 fi
 

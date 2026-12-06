@@ -41,7 +41,7 @@ try:
     with (root / 'Info.plist').open('rb') as source:
         libraries = plistlib.load(source)['AvailableLibraries']
     expected = {('ios', ''): {'arm64'}, ('ios', 'simulator'): {'arm64', 'x86_64'},
-                ('macos', ''): {'arm64', 'x86_64'}}
+                ('macos', ''): {'arm64'}}
     found = {}
     for library in libraries:
         platform = (library['SupportedPlatform'], library.get('SupportedPlatformVariant', ''))
@@ -52,15 +52,16 @@ try:
         if actual != declared:
             raise ValueError(f'{binary}: declared {declared}, actual {actual}')
         symbols_path = library.get('DebugSymbolsPath')
-        # iOS device symbols are required for App Store distribution.
-        if not symbols_path and platform == ('ios', ''):
+        # Device and desktop symbols are required for App Store distribution.
+        if not symbols_path and platform in {('ios', ''), ('macos', '')}:
             raise ValueError(f'Missing dSYM declaration: {binary}')
         if symbols_path:
             dwarf = (framework.parent / symbols_path / 'WebRTC.framework.dSYM'
                      / 'Contents/Resources/DWARF/WebRTC')
             if not dwarf.is_file():
                 raise ValueError(f'Missing dSYM: {dwarf}')
-            if uuids(binary) != uuids(dwarf):
+            binary_uuids = uuids(binary)
+            if {architecture for _, architecture in binary_uuids} != actual or binary_uuids != uuids(dwarf):
                 raise ValueError(f'dSYM UUID mismatch: {binary} and {dwarf}')
         found.setdefault(platform, set()).update(actual)
         modular = sys.argv[2] == 'modular'
@@ -76,8 +77,8 @@ try:
                     raise ValueError(f'Camera API present in modular SDK ({sdk})')
                 print(f'Camera API present in vendor SDK ({sdk}).')
     for platform, architectures in expected.items():
-        if not architectures <= found.get(platform, set()):
-            raise ValueError(f'Missing slice or architectures: {platform} {architectures}')
+        if architectures != found.get(platform, set()):
+            raise ValueError(f'Incorrect or missing architectures: {platform} {architectures}')
 except Exception as error:
     print(f'Invalid WebRTC.xcframework: {error}', file=sys.stderr)
     sys.exit(1)

@@ -15,7 +15,7 @@ WebRTC本体とChromium依存ソースは巨大なため、`RideIntercom` reposi
 | `scripts/BuildWebRTC/resolve-webrtc-branch.sh` | Chromium Dashboardからstable milestoneのWebRTC branch-headを取得する | 直接実行またはbuild scriptから自動実行する |
 | `scripts/BuildWebRTC/build-current-webrtc-xcframework.sh` | 現在stableのWebRTC branchを自動取得して `WebRTC.xcframework` をビルドする | 上位スクリプトが内部で使う。buildだけを確認したい場合に使う |
 | `scripts/BuildWebRTC/build-webrtc-xcframework.sh` | 指定されたbranchと最小OSバージョンで公式C++ターゲットを組み立てる | 上位スクリプトが内部で使う。branchを固定したい場合にも使う |
-| `scripts/BuildWebRTC/verify-webrtc-xcframework.sh` | Info.plist、実バイナリのarchitecture、必須platform、iOS実機dSYMのUUID、public headersを検証する | 上位スクリプトが内部で使う。成果物だけを検証したい場合に使う |
+| `scripts/BuildWebRTC/verify-webrtc-xcframework.sh` | Info.plist、実バイナリのarchitecture、必須platform、iOS実機とMacのdSYMのUUID、public headersを検証する | 上位スクリプトが内部で使う。成果物だけを検証したい場合に使う |
 | `scripts/BuildWebRTC/import-webrtc-xcframework.sh` | 検証済みzipをRTC package配下のbinary target入力へ取り込む | 上位スクリプトが内部で使う。既存zipだけを取り込み直す場合に使う |
 | `scripts/BuildWebRTC/import_webrtc_artifact.py` | 同一filesystemでzipとmetadataを準備・検証し、directory単位で採用する | import shellから内部呼び出し。利用者の追加操作は不要 |
 | `scripts/BuildWebRTC/webrtc_provenance.py` | 新規ビルドのupstreamのコミットとビルドツールのバージョン、対象別のGN設定とZIPの照合値を記録・検証する | buildとimportから内部呼び出し |
@@ -47,7 +47,7 @@ scripts/BuildWebRTC/update-webrtc-binary.sh
 | branch解決 | `WEBRTC_BRANCH` 未指定時にstable branch-headを取得する | 取得不能なら `WEBRTC_BRANCH=branch-heads/<number>` の指定を案内する |
 | source取得 | `WEBRTC_BUILD_ROOT/src` がなければ `fetch --nohooks webrtc_ios` から開始する | `depot_tools` 不備なら設定値を案内する |
 | sync/build | cleanなsourceをbranchへ切り替え、`gclient sync` と `gn gen` を済ませる。公式C++ファクトリーの依存をNinjaでビルドし、3つのフレームワークに組み立てる | 中断する。旧出力の自動再組み立てで成功に置き換えない |
-| 成果物検証 | Info.plistと実バイナリのarchitecture、必須slice、iOS実機dSYMのUUID、公開Cヘッダーとファクトリー、カメラ参照を検証する | 欠落があれば採用しない。空のdirectoryも失敗 |
+| 成果物検証 | Info.plistと実バイナリのarchitecture、必須slice、iOS実機とMacのdSYMのUUID、公開Cヘッダーとファクトリー、カメラ参照を検証する | 欠落があれば採用しない。空のdirectoryも失敗 |
 | 隔離取り込み | 一時directoryへRTC packageをコピーし、候補zipを取り込む | repository内の採用済みzipとmetadataは維持 |
 | SwiftPM検証 | 一時packageで `RTCNativeWebRTC` をビルドする | 失敗時は旧成果物を維持 |
 | テスト | 一時packageで `RTC` testsを実行する | 失敗時は旧成果物を維持 |
@@ -164,7 +164,7 @@ SDKの統計から、選択されたICE候補ペアの現在の往復時間を�
 
 #### 公式C++ターゲットのXCFrameworkを組み立てる
 
-iOS向けの動的リンクには、XCFrameworkに含まれる各バイナリをフレームワークに収める。次のコマンドは5構成のGN出力を読み、iPhone、iOS Simulator、macOSの3つのフレームワークを作る。Swiftからは `WebRTC` モジュールとして読む。[AppleのXCFramework作成手順](https://developer.apple.com/documentation/xcode/creating-a-multi-platform-binary-framework-bundle)
+iOS向けの動的リンクには、XCFrameworkに含まれる各バイナリをフレームワークに収める。次のコマンドは4構成のGN出力を読み、iPhone、iOS Simulator、macOSの3つのフレームワークを作る。Swiftからは `WebRTC` モジュールとして読む。[AppleのXCFramework作成手順](https://developer.apple.com/documentation/xcode/creating-a-multi-platform-binary-framework-bundle)
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
@@ -195,7 +195,7 @@ scripts/BuildWebRTC/doctor-webrtc-binary.sh
 | depot_tools | `gclient` と `fetch` が存在するか |
 | branch解決 | Chromium Dashboardからstable branchを取れるか |
 | source checkout | `${WEBRTC_BUILD_ROOT}/src` があるか |
-| build output | iOS実機、iOS Simulator、macOSの5構成に `build.ninja` があるか |
+| build output | iOS実機、iOS Simulator、macOSの4構成に `build.ninja` があるか |
 | xcframework | header検証に通る `WebRTC.xcframework` があるか |
 | zip | `WebRTC-<branch>.xcframework.zip` があるか |
 | 採用済みの組 | RTC package配下のZIPと採用記録があり、記録のSHA-256がZIPと一致するか |
@@ -284,7 +284,7 @@ scripts/BuildWebRTC/build-webrtc-xcframework.sh
 
 ## platform指定
 
-RTC packageに採用する成果物はiOS実機、iOS Simulator、macOSの全5構成を必須とする。`IOS` と `MACOS` には既定の `true` を使う。全構成を生成できない設定は配布候補を作る前に停止する。
+RTC packageに採用する成果物はiOS実機、iOS Simulator、macOSの全4構成を必須とする。`IOS` と `MACOS` には既定の `true` を使う。全構成を生成できない設定は配布候補を作る前に停止する。
 
 各構成で `gn gen` とGN設定の記録を済ませ、[公式C++ターゲットの組み立て](#公式cターゲットのxcframeworkを組み立てる)へ渡す。組み立て側が公式ファクトリーの依存だけをNinjaでビルドする。全構成で `rtc_enable_protobuf=false` を指定し、WebRTCのイベントログをProtobufで出力する機能を外す。
 
@@ -318,13 +318,13 @@ scripts/BuildWebRTC/build-webrtc-xcframework.sh
 |---|---|---|
 | iOS実機 | `WebRTC.framework/Headers` | arm64の実行ファイルと対応するdSYMを追加する |
 | iOS Simulator | `WebRTC.framework/Headers` | x86_64とarm64を `lipo` で統合する |
-| macOS | `WebRTC.framework/Versions/A/Headers` | x86_64とarm64を `lipo` で統合する |
+| macOS | `WebRTC.framework/Versions/A/Headers` | arm64の実行ファイルと対応するdSYMを追加する |
 
 ## iOS配布用デバッグシンボル
 
-iOS実機sliceは `enable_dsyms=true` でビルドする。生成された `WebRTC.dSYM` をxcframework内の `ios-arm64/dSYMs/WebRTC.framework.dSYM` へ同梱し、Info.plistの `DebugSymbolsPath` に `dSYMs` を登録する。XcodeがArchiveへコピーできる形でbinaryと一体管理する。SimulatorとmacOSのdSYM同梱は今回のiOS配布修復の対象外とする。
+iOS実機とMacは `enable_dsyms=true` でビルドする。MacはApple Silicon用のarm64をビルドし、リンク直後にdSYMを生成する。両プラットフォームともXCFrameworkの対応するsliceに `WebRTC.framework.dSYM` を同梱し、Info.plistの `DebugSymbolsPath` に `dSYMs` を登録する。iOS SimulatorにはdSYMを同梱しない。
 
-検証スクリプトはiOS実機dSYMの宣言・DWARFファイル・binaryとのUUID/architecture一致を必須とする。別sliceのファイルや空の代用品では通らない。AppのArchiveでも `dSYMs/WebRTC.framework.dSYM` が存在し、App内のWebRTC.frameworkとUUIDが一致することを確認する。再ビルド前のArchiveには新しいdSYMを流用せず、新Archiveを配布する。
+検証スクリプトはiOS実機とMacのdSYMの宣言、DWARFファイル、実行ファイルとのUUIDとアーキテクチャの一致を検査する。別sliceのファイルや空の代用品では通らない。AppのArchiveでも `dSYMs/WebRTC.framework.dSYM` が存在し、App内のWebRTC.frameworkとUUIDが一致することを確認する。再ビルド前のArchiveには新しいdSYMを流用せず、新Archiveを配布する。
 
 ## SDKプライバシーマニフェストの配置
 
@@ -339,7 +339,7 @@ iOS実機sliceは `enable_dsyms=true` でビルドする。生成された `WebR
 
 ## 成果物検証
 
-取り込み前に、公開Cヘッダー `WebRTC.h` と `RideComRTC.h`、公開ファクトリー、全5構成のカメラ参照、マニフェスト、実機dSYMのUUIDを検証する。
+取り込み前に、公開Cヘッダー `WebRTC.h` と `RideComRTC.h`、公開ファクトリー、全4構成のカメラ参照、マニフェスト、実機dSYMのUUIDを検証する。
 
 ```bash
 cd <RideIntercom repository>
@@ -412,7 +412,7 @@ DRY_RUN=false scripts/BuildWebRTC/clean-webrtc-build-resources.sh
 | zipをrelease等へ置く | repository本体を軽く保てる。SwiftPM checksumで固定できる | private配布、URL管理、checksum更新の運用が必要 |
 | xcframework directoryをrepositoryに含める | 中身を直接確認しやすい | ファイル数が多く、symlinkやframework構造の差分管理が重い |
 
-iOS実機dSYMの同梱でzip容量が増えるため、更新ごとに実サイズを確認する。更新頻度が上がる、またはartifactが大きくなる場合はrelease配布へ移す。
+iOS実機とMacのdSYMの同梱でzip容量が増えるため、更新ごとに実サイズを確認する。更新頻度が上がる、またはartifactが大きくなる場合はrelease配布へ移す。
 ## 更新処理の回帰テスト
 
 ```bash
@@ -422,7 +422,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer python3 -m unittest dis
 | ケース | 確認 |
 |---|---|
 | 空のxcframework | headersが見つからないまま成功にしない |
-| iOS実機dSYMの欠落・UUID不一致 | 宣言の欠落、DWARF欠落、別sliceのUUIDをそれぞれ拒否する |
+| iOS実機とMacのdSYMの欠落・UUID不一致 | 宣言の欠落、DWARFの欠落、別sliceのUUIDをそれぞれ拒否する。Macはarm64を確認する |
 | candidateのSwiftPM検証失敗 | 採用済みzipとmetadataが変わらない |
 
 resolverはOSの証明書ストアを利用するcurlで公式Chromium Dashboardへアクセスする。証明書検証を無効化しない。

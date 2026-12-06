@@ -1,4 +1,6 @@
 """Place an existing signed RideCom release archive in Xcode's local Archives."""
+from __future__ import annotations
+
 import argparse
 import ctypes
 import os
@@ -27,10 +29,15 @@ def macho_uuids(file: Path) -> set[tuple[bytes, bytes]]:
     return set(re.findall(rb'^UUID: ([0-9A-Fa-f-]+) \(([^)]+)\)', output, re.MULTILINE))
 
 
-def check_symbols(archive_root: Path, binary: Path, symbols: Path, component: str) -> None:
+def check_symbols(
+    archive_root: Path, binary: Path, symbols: Path, component: str,
+    *, architectures: frozenset[bytes] | None = None,
+) -> None:
     if any(not path.is_file() or not path.resolve().is_relative_to(archive_root) for path in (binary, symbols)):
         raise ValueError(f'Archive must contain the {component} executable and its dSYM')
     executable_uuids = macho_uuids(binary)
+    if architectures is not None and {arch for _, arch in executable_uuids} != architectures:
+        raise ValueError(f'Archive {component} has incorrect binary architectures')
     if not executable_uuids or executable_uuids != macho_uuids(symbols):
         raise ValueError(f'Archive {component} dSYM UUIDs must match the executable')
 
@@ -79,11 +86,11 @@ def archive_info(archive: Path) -> tuple[date, str, str, str]:
     binary = contents / ('MacOS/RideIntercom' if contents != product else 'RideIntercom')
     symbols = archive / 'dSYMs/RideIntercom.app.dSYM/Contents/Resources/DWARF/RideIntercom'
     check_signature(product)
-    check_symbols(archive_root, binary, symbols, 'App')
-    if platform_name == 'iOS':
-        web_rtc = product / 'Frameworks/WebRTC.framework/WebRTC'
-        web_rtc_symbols = archive / 'dSYMs/WebRTC.framework.dSYM/Contents/Resources/DWARF/WebRTC'
-        check_symbols(archive_root, web_rtc, web_rtc_symbols, 'WebRTC')
+    app_architectures = frozenset({b'arm64'}) if platform_name == 'Mac' else None
+    check_symbols(archive_root, binary, symbols, 'App', architectures=app_architectures)
+    web_rtc = contents / 'Frameworks/WebRTC.framework/WebRTC'
+    web_rtc_symbols = archive / 'dSYMs/WebRTC.framework.dSYM/Contents/Resources/DWARF/WebRTC'
+    check_symbols(archive_root, web_rtc, web_rtc_symbols, 'WebRTC', architectures=frozenset({b'arm64'}))
     archive_date = created.replace(tzinfo=created.tzinfo or timezone.utc).astimezone().date()
     return archive_date, platform_name, version, build
 
@@ -122,14 +129,20 @@ def register(source: Path, archives: Path) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path, help='Path to an existing signed RideIntercom .xcarchive')
+    parser.add_argument('--verify-only', action='store_true', help='Check signature and dSYMs without copying')
     args = parser.parse_args()
     if sys.platform != 'darwin':
         parser.error('Xcode Archives registration requires macOS')
     os.environ.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
     try:
-        destination = register(args.archive, Path.home() / 'Library/Developer/Xcode/Archives')
+        if args.verify_only:
+            destination = args.archive.resolve(strict=True)
+            archive_info(destination)
+        else:
+            destination = register(args.archive, Path.home() / 'Library/Developer/Xcode/Archives')
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError) as error:
-        print(f'Archive registration failed: {error}', file=sys.stderr)
+        operation = 'verification' if args.verify_only else 'registration'
+        print(f'Archive {operation} failed: {error}', file=sys.stderr)
         return 1
     print(destination)
     return 0

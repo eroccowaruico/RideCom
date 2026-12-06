@@ -85,7 +85,7 @@ class ArtifactPublicationTests(unittest.TestCase):
             'xcode_build': '27B52',
             'sdks': {'iphoneos': '27.2', 'iphonesimulator': '27.2', 'macosx': '27.2'},
             'gn_args_sha256': dict.fromkeys(('ios-x64-simulator', 'ios-arm64-simulator',
-                                             'ios-arm64-device', 'macos-x64', 'macos-arm64'), 'd' * 64),
+                                             'ios-arm64-device', 'macos-arm64'), 'd' * 64),
         }
         provenance.update(overrides)
         self.source.with_suffix('.provenance.json').write_text(json.dumps(provenance))
@@ -108,7 +108,7 @@ class ArtifactPublicationTests(unittest.TestCase):
             tool.write_text(f"#!/bin/sh\nprintf '%s\\n' '{response}'\n")
             tool.chmod(0o755)
         self.source.with_suffix('.provenance.json').unlink()
-        for output in ('macos-arm64', 'macos-x64'):
+        for output in ('macos-arm64',):
             (self.root / output).mkdir()
             (self.root / output / 'args.gn').write_text(output)
         env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'])
@@ -121,7 +121,7 @@ class ArtifactPublicationTests(unittest.TestCase):
         self.assertEqual(metadata['source_policy'], 'official-unmodified')
         self.assertEqual(metadata['sdks'], {'macosx': '27.2'})
         self.assertEqual(metadata['gn_args_sha256'], {output: hashlib.sha256(output.encode()).hexdigest()
-                                                     for output in ('macos-arm64', 'macos-x64')})
+                                                     for output in ('macos-arm64',)})
 
     def test_provenance_for_a_different_zip_keeps_installed_pair(self) -> None:
         self.write_provenance(checksum='0' * 64)

@@ -24,6 +24,8 @@ default_developer_dir() {
 }
 
 RTC_PACKAGE_DIR="${RTC_PACKAGE_DIR:-${REPOSITORY_ROOT}/RideIntercom/packages/RTC}"
+# The staged lint workspace may omit the shared helper.
+# shellcheck disable=SC1091
 # shellcheck source=scripts/BuildWebRTC/webrtc-build-root.sh
 source "${SCRIPT_DIR}/webrtc-build-root.sh"
 DEPOT_TOOLS_DIR="${DEPOT_TOOLS_DIR:-${REPOSITORY_PARENT}/depot_tools}"
@@ -82,7 +84,6 @@ base_outputs=(
   "ios-arm64-device/build.ninja"
   "ios-x64-simulator/build.ninja"
   "ios-arm64-simulator/build.ninja"
-  "macos-x64/build.ninja"
   "macos-arm64/build.ninja"
 )
 

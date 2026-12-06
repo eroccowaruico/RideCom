@@ -1421,3 +1421,24 @@ Build 3667をXcode標準の保存先へ直接Archiveし、署名とdSYM、コン
 両方の署名とApp・WidgetのdSYMの一致を確認した。iOSには試験コンソールとWebRTCのdSYMがある。MacにはWebRTCのdSYMが入っていない。[Mac版Archiveの既知の課題](../../backlog/未実装課題.md#mac版archiveでwebrtcのdsym欠落を防ぐ)
 
 実機はiPhone 12 miniのBuild 3662。新しいArchiveのOrganizer画面、配布、TestFlightの起動は未確認。入室試験のMac側は署名を照合したDebug Build 3652を使う。ホスト試験5件が合格した。[本番の両端入室手順](../../development/自動検証.md#mac-debugとiphone-testflightで本番の両端入室を確かめる)
+
+### 現行本番の入室とiOSの接続先切替を照合する
+
+2026-12-06 11:46 JST。本番と固定PreviewのヘルスはともにHTTP 200。本番WorkerではTURNと本番APNsが有効。固定PreviewはTURNが有効で、通常通知は無効だった。
+
+署名済みMac Debug Build 3652の本番資格照会が1.46秒で承認された。別起動のミュート単独通話は8.90秒でWebRTCが接続し、91.27秒で自動切断した。試験用の招待キャッシュを回収した。実際のTURN選択、iPhoneと相手の認証、双方向音声は今回未確認。
+
+iPhone Simulatorで接続先の往復切替、資格の分離、通話中の切替拒否と通知処理を含むSwift Testing 75件が合格した。隔離Workerの通知とPreview資格関連は44件が合格した。TestFlight上での往復切替、両環境の通常アカウントによる二者通話と実APNsの受付・到着・通知からの接続は未確認。
+
+### Macの配布をarm64に揃えてiOSと同じ回にArchiveする
+
+2026-12-06。macOS 26.4向けのWebRTCビルドから引き継いだIntel向けの設定を見直した。macOS 27以降を対象とするMacのAppとWebRTCをarm64に揃えた。既採用の公式WebRTCリビジョンのまま、iOS実機用とMac用にdSYMを生成した。[macOS 27の対応機種](https://support.apple.com/en-us/127255)
+
+RTCパッケージの182テストと生成・取り込み・Archive検査の56テストが合格した。候補ZIPの来歴とチェックサムを照合した。dSYM内の個人ホームパスは検出されなかった。iOS Simulator用のarm64とx86_64は既存の構成を維持した。
+
+| プラットフォーム | Build | 標準保存先 |
+| --- | --- | --- |
+| iOS | 3673 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.51.xcarchive` |
+| macOS | 3674 | `~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.52.xcarchive` |
+
+両方の署名とApp・Widget・WebRTCのdSYMを確認した。Macの3つの実行ファイルとdSYMはいずれもarm64。iOS 3673には試験コンソールが入っている。次回用Buildは3675。新しいArchiveのTestFlight配布、iPhone実機での本番通話・通知、Mac配布版のキーチェーン許可要求は未確認。

@@ -12,7 +12,7 @@ from pathlib import Path
 PLATFORM_OUTPUTS = {
     'iphoneos': {'ios-arm64-device'},
     'iphonesimulator': {'ios-arm64-simulator', 'ios-x64-simulator'},
-    'macosx': {'macos-arm64', 'macos-x64'},
+    'macosx': {'macos-arm64'},
 }
 BUILD_FIELDS = {
     'checksum': r'[0-9a-f]{64}',

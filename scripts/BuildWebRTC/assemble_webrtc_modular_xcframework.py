@@ -43,7 +43,7 @@ def build_framework(
     contents = framework / 'Versions/A' if mac else framework
     resources = contents / 'Resources' if mac else contents
     contents.mkdir(parents=True)
-    debug_symbols = directory / 'WebRTC.framework.dSYM' if sdk == 'iphoneos' else None
+    debug_symbols = directory / 'WebRTC.framework.dSYM' if sdk != 'iphonesimulator' else None
     install_name = f'@rpath/WebRTC.framework/{"Versions/A/" if mac else ""}WebRTC'
     builds = [(build_root / name).resolve() for name in sorted(PLATFORM_OUTPUTS[sdk])]
     libraries = []
@@ -107,7 +107,7 @@ def assemble(source: Path, build_root: Path, output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path, help='Unmodified WebRTC source checkout')
-    parser.add_argument('build_root', type=Path, help='Directory containing the five Apple GN outputs')
+    parser.add_argument('build_root', type=Path, help='Directory containing the four Apple GN outputs')
     parser.add_argument('output', type=Path, help='New WebRTC.xcframework path')
     options = parser.parse_args()
     if options.output.name != 'WebRTC.xcframework':

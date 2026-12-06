@@ -231,7 +231,7 @@ class WebRTCScriptTests(unittest.TestCase):
                 'upstream_revision': '1' * 40, 'depot_tools_revision': '2' * 40,
                 'gn_version': '1234 (abcdef0)', 'xcode_version': '27.2', 'xcode_build': '27B52',
                 'sdks': {'macosx': '27.2'},
-                'gn_args_sha256': dict.fromkeys(('macos-arm64', 'macos-x64'), '3' * 64),
+                'gn_args_sha256': dict.fromkeys(('macos-arm64',), '3' * 64),
             }
             candidate.with_suffix('.provenance.json').write_text(json.dumps(build_record))
             (scripts / 'build-webrtc-xcframework.sh').write_text('#!/bin/bash\ntest "$ASSEMBLE_ONLY" = false\n')
