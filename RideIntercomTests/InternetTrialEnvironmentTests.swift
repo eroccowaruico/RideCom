@@ -11,9 +11,12 @@ struct InternetTrialEnvironmentTests {
         #expect(RunRideComBackgroundTestActionIntent.supportedModes == .background)
         #expect(RunRideComBackgroundTestActionIntent.authenticationPolicy == .alwaysAllowed)
         #expect(RunRideComTestActionIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
+        #expect(AuthorizeRideComBackgroundCallIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
+        #expect(AuthorizeRideComBackgroundCallIntent.supportedModes == .foreground(.immediate))
         #expect(MakeRideComTestInvitationIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
         #expect(OpenRideComTestInvitationIntent.authenticationPolicy == .requiresLocalDeviceAuthentication)
-        #expect(Set(TestCallBackgroundAction.caseDisplayRepresentations.keys) == [.readRoutes, .status, .mute, .end])
+        #expect(Set(TestCallBackgroundAction.caseDisplayRepresentations.keys.map(\.rawValue))
+            == ["readRoutes", "startMuted", "status", "mute", "end"])
     }
 
     @Test func testActionsKeepTheLayoutAndCannotControlAnOrdinaryCall() async throws {

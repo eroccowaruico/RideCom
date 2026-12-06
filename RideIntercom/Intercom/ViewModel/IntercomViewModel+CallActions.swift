@@ -1,5 +1,6 @@
 import CallControl
 import Foundation
+import RTC
 
 /// Choosing from a list: `opened` started or reopened that call; `showsLiveCall` kept you where you are,
 /// because a connection is one place at a time and leaving it takes ending the call first.
@@ -14,6 +15,7 @@ enum CallStartSource {
     case thisDevice
     case watchRemote
     case watchAudio
+    case backgroundTrial
 }
 
 enum CallMicrophonePermission { case undetermined, denied, granted }
@@ -145,6 +147,24 @@ extension IntercomViewModel {
         return .started(call)
     }
 
+    var canStartBackgroundTrial: Bool {
+        canStartCalls && activeGroupID == nil && canControlMicrophone && accountCallWaitingForEnrollment == nil
+            && callMicrophonePermissionRequest == nil && contactInvitationSession == nil
+            && !audioCheckPhase.isInProgress && callMicrophonePermission() == .granted
+            && (!enabledRTCTransportRoutes.contains(.webRTC) || hasInternetCredentials)
+    }
+
+    func requestBackgroundTrialStart(groupID: UUID, accountAccessID: UUID, disconnectDeadline: Date) -> CallReference? {
+        guard !Task.isCancelled, canStartBackgroundTrial, validateCallStartAccount(accountAccessID),
+              disconnectDeadline > callAccessNow(),
+              let group = regularGroups.first(where: { $0.id == groupID }) else { return nil }
+        connectGroup(group, to: .group(groupID), source: .backgroundTrial, disconnectDeadline: disconnectDeadline) {
+            true
+        }
+        guard activeGroupID == groupID, hasAnyActiveGroupConnection else { return nil }
+        return currentCallReference
+    }
+
     private func validateCallStartAccount(_ requestedAccess: UUID) -> Bool {
         guard !disconnectIfTimerExpired(now: callAccessNow().timeIntervalSince1970) else { return false }
         guard canStartCalls, requestedAccess == accountAccessID else {
@@ -190,11 +210,11 @@ extension IntercomViewModel {
         case .user(let id):
             guard selectUser(id, connectIfIdle: false, allowSwitchingCall: allowSwitchingCall) else { return nil }
         }
-        guard let selectedGroup else { return nil }
-        if activeGroupID == selectedGroup.id, hasAnyActiveGroupConnection { return currentCallReference }
-        connectSelectedGroup(to: destination, source: source,
-                             disconnectDeadline: disconnectDeadline, isStillAllowed: isStillAllowed)
-        guard activeGroupID == selectedGroup.id, hasAnyActiveGroupConnection else { return nil }
+        guard let group = selectedGroup else { return nil }
+        if activeGroupID == group.id, hasAnyActiveGroupConnection { return currentCallReference }
+        connectGroup(group, to: destination, source: source,
+                     disconnectDeadline: disconnectDeadline, isStillAllowed: isStillAllowed)
+        guard activeGroupID == group.id, hasAnyActiveGroupConnection else { return nil }
         // Every new one-to-one connection notifies the person once, from a list, Widget, Watch or Siri.
         if automaticInternetEnrollment.waitingCall == nil, case .user(let id) = destination {
             noticeNewDirectCall(to: id)

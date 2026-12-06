@@ -49,17 +49,19 @@ struct RunRideComTestActionIntent: AppIntent {
 }
 
 nonisolated enum TestCallBackgroundAction: String, AppEnum {
-    case readRoutes, status, mute, end
+    case readRoutes, startMuted, status, mute, end
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "RideCom background test action"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .readRoutes: "Read communication routes", .status: "Read test call status",
+        .readRoutes: "Read communication routes", .startMuted: "Start a muted test call",
+        .status: "Read test call status",
         .mute: "Mute test call", .end: "End test call"
     ]
 
     fileprivate var testCallAction: TestCallAction {
         switch self {
         case .readRoutes: .readRoutes
+        case .startMuted: .startMuted
         case .status: .status
         case .mute: .mute
         case .end: .end
@@ -86,6 +88,31 @@ struct RunRideComBackgroundTestActionIntent: AppIntent {
         let result = try await owner.runBackgroundTestCallAction(action, groupID: groupID)
         return .result(value: result)
     }
+}
+
+struct AuthorizeRideComBackgroundCallIntent: AppIntent {
+    static let title: LocalizedStringResource = "Authorize one RideCom background test call"
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Test group ID") var groupID: String
+    @Parameter(title: "Test call duration in seconds") var duration: Int?
+    @AppDependency var owner: AppCallOwner
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        try await owner.authorizeBackgroundTestCallStart(groupID: groupID, duration: duration ?? 120)
+        return .result(value: "start-authorized")
+    }
+}
+
+struct BackgroundTestCallStart {
+    let groupID: UUID
+    let idleReference: CallReference
+    let environment: InternetTrialEnvironment
+    let credentialDigest: Data
+    let routes: Set<RTC.RouteKind>
+    let duration: Int
+    let expires: ContinuousClock.Instant
 }
 
 struct MakeRideComTestInvitationIntent: AppIntent {
@@ -180,12 +207,48 @@ extension AppCallOwner {
         let model = try await verifiedTrialModel()
         if action == .readRoutes { return try await runTestConnectionAction(.readRoutes, model: model) }
         let id = try TestCallGroup.identifier(groupID)
+        if action == .startMuted {
+            try startAuthorizedBackgroundTestCall(id, in: model)
+            return "started-muted"
+        }
         guard let reference = backgroundTestCallReference, reference.groupID == id,
               model.matchesCurrentCall(reference), TestCallGroup.exists(id, in: model) else {
             throw TestCallGroup.unavailable
         }
         if action == .status { return testGroupStatus(id, in: model) }
         return try runActiveTestCallAction(action.testCallAction, groupID: id, model: model)
+    }
+
+    fileprivate func authorizeBackgroundTestCallStart(groupID: String, duration: Int) async throws {
+        let model = try await verifiedTrialModel()
+        let id = try TestCallGroup.identifier(groupID)
+        guard (1...600).contains(duration), model.canStartBackgroundTrial,
+              TestCallGroup.exists(id, in: model), let digest = preparedTestGroupCredentials[id],
+              TestCallGroup.credentialDigest(id, in: model) == digest else {
+            throw TestCallGroup.unavailable
+        }
+        backgroundTestCallStart = .init(
+            groupID: id, idleReference: model.currentCallReference, environment: internetTrialEnvironment,
+            credentialDigest: digest, routes: model.enabledRTCTransportRoutes,
+            duration: duration, expires: .now.advanced(by: .seconds(120)))
+    }
+
+    private func startAuthorizedBackgroundTestCall(_ id: UUID, in model: IntercomViewModel) throws {
+        guard let permit = backgroundTestCallStart, permit.groupID == id else { throw TestCallGroup.unavailable }
+        backgroundTestCallStart = nil
+        guard permit.expires > .now, model.matchesCurrentCall(permit.idleReference),
+              permit.environment == internetTrialEnvironment, model.canStartBackgroundTrial,
+              permit.routes == model.enabledRTCTransportRoutes,
+              TestCallGroup.exists(id, in: model), preparedTestGroupCredentials[id] == permit.credentialDigest,
+              TestCallGroup.credentialDigest(id, in: model) == permit.credentialDigest else {
+            throw TestCallGroup.unavailable
+        }
+        let reference = model.requestBackgroundTrialStart(
+            groupID: id, accountAccessID: permit.idleReference.accountAccessID,
+            disconnectDeadline: model.callAccessNow().addingTimeInterval(TimeInterval(permit.duration))
+        )
+        guard let reference else { throw TestCallGroup.unavailable }
+        backgroundTestCallReference = reference
     }
 
     func runTestCallAction(

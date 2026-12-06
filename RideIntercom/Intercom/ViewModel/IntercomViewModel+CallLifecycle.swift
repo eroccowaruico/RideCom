@@ -13,47 +13,48 @@ extension IntercomViewModel {
     }
 
     /// Internal lifecycle after the destination and account have been resolved.
-    func connectSelectedGroup(to destination: CallDestination, source: CallStartSource,
-                              disconnectDeadline: Date?,
-                              isStillAllowed: @escaping @MainActor () -> Bool) {
+    func connectGroup(_ group: IntercomGroup, to destination: CallDestination, source: CallStartSource,
+                      disconnectDeadline: Date?, isStillAllowed: @escaping @MainActor () -> Bool) {
         guard canStartCalls else {
             groupErrorMessage = groupStorageNotice ?? "Sign in with Apple to start a call."
             return
         }
-        guard let selectedGroup else { return }
         let storedCredential: GroupAccessCredential?
-        do { storedCredential = try credential(for: selectedGroup) } catch {
+        do { storedCredential = try credential(for: group) } catch {
             groupErrorMessage = "Could not read the group key. Try again."; return
         }
         guard let credential = storedCredential else {
-            groupErrorMessage = missingCallCredentialNotice(for: selectedGroup)
+            groupErrorMessage = missingCallCredentialNotice(for: group)
             return
         }
         let startsNearby = enabledRTCTransportRoutes.contains(.multipeer)
         let hasProof = hasAutomaticInternetEnrollmentProof
-        let waitsForEnrollment = hasProof || canWaitForSavedInternetCredential
-            || (needsInternetEnrollment && source == .thisDevice)
+        let waitsForEnrollment = source != .backgroundTrial && (
+            hasProof || canWaitForSavedInternetCredential || (needsInternetEnrollment && source == .thisDevice)
+        )
         if !startsNearby, !waitsForEnrollment, let internetSetupNotice = internetCallSetupNotice {
             groupErrorMessage = internetSetupNotice
             return
         }
         let startsConnectionNow = startsNearby || !waitsForEnrollment
-        if startsConnectionNow { prepareInvitationsForCall(to: selectedGroup) }
+        if source == .backgroundTrial { selectGroup(group, connectIfIdle: false) }
+        if startsConnectionNow { prepareInvitationsForCall(to: group) }
         groupErrorMessage = nil
         internetTransportFailure = nil
         cancelAudioCheck()
 
-        switchActiveCallIfNeeded(to: selectedGroup.id, source: source, disconnectDeadline: disconnectDeadline)
+        switchActiveCallIfNeeded(to: group.id, source: source, disconnectDeadline: disconnectDeadline)
+        if source == .backgroundTrial { applyLocalMute(true) }
 
         connectionState = routeConnectionState(isConnected: !connectedPeerIDs.isEmpty)
         markMembers(connectedPeerIDs.isEmpty ? .connecting : .connected)
         let call = CallAwaitingInternetEnrollment(
             destination: destination, reference: currentCallReference, startsNearby: startsNearby,
-            isStillAllowed: isStillAllowed, needsAppleConfirmation: !hasProof)
+            isStillAllowed: isStillAllowed, needsAppleConfirmation: !hasProof, source: source)
         automaticInternetEnrollment.startedCall = call
         if waitsForEnrollment { automaticInternetEnrollment.waitingCall = call }
         if startsConnectionNow {
-            startPreparedCall(group: selectedGroup, credential: credential)
+            startPreparedCall(group: group, credential: credential)
         } else {
             startAudioPipelineIfNeeded()
             callTicker.start()
@@ -115,7 +116,8 @@ extension IntercomViewModel {
             resetConnectionRuntimeState()
             if changedInputRoute { applyEffectiveInputMute() }
             bindConnectionEvents()
-            let interval = source == .thisDevice ? callDisconnectInterval : watchCallDisconnectInterval
+            let interval = source == .watchAudio || source == .watchRemote
+                ? watchCallDisconnectInterval : callDisconnectInterval
             callDisconnectDeadline = disconnectDeadline ?? callAccessNow().addingTimeInterval(interval.seconds)
         }
     }
@@ -142,7 +144,7 @@ extension IntercomViewModel {
         audioStartTask = Task { [weak self] in
             guard let self, !Task.isCancelled, self.audioGeneration == generation,
                   self.connectionGeneration == connection else { return }
-            let authorized = self.isUsingWatchAudio ? true : await self.requestMicrophoneAccess()
+            let authorized = await self.callAudioPermission()
             // Permission may complete after end, sign-out, or a different call.
             // Register activation only while this same call still requests it.
             guard !Task.isCancelled, self.audioGeneration == generation,
@@ -168,6 +170,14 @@ extension IntercomViewModel {
             }
             self.finishCallAudioStart(resumingDevice: resumingDevice)
         }
+    }
+
+    private func callAudioPermission() async -> Bool {
+        if isUsingWatchAudio { return true }
+        if automaticInternetEnrollment.startedCall?.source == .backgroundTrial {
+            return callMicrophonePermission() == .granted
+        }
+        return await requestMicrophoneAccess()
     }
 
     private func prepareCallAudio(_ report: AudioSessionOperationReport) -> Bool {

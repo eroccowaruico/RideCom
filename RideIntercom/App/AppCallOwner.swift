@@ -51,6 +51,7 @@ final class AppCallOwner: CallSurfaceActions {
     var watchBridge: WatchPhoneBridge?
     @ObservationIgnored var preparedTestGroupCredentials: [UUID: Data] = [:]
     @ObservationIgnored var backgroundTestCallReference: CallReference?
+    @ObservationIgnored var backgroundTestCallStart: BackgroundTestCallStart?
     #endif
 
     init(
@@ -117,6 +118,7 @@ final class AppCallOwner: CallSurfaceActions {
         #if os(iOS)
         preparedTestGroupCredentials.removeAll()
         backgroundTestCallReference = nil
+        backgroundTestCallStart = nil
         defer { savedCommunicationBackgroundRefresh.accountDidChange() }
         #endif
         backupSession?.bind(to: nil)

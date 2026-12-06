@@ -29,6 +29,7 @@ struct CallAwaitingInternetEnrollment {
     var accountRecipient: AccountPrincipal?
     var replacesRejectedCredential = false
     var allowsMicrophonePrompt = true
+    var source: CallStartSource = .thisDevice
 }
 
 extension IntercomViewModel {
@@ -163,7 +164,8 @@ extension IntercomViewModel {
         isCheckingInternet = false
         internetCheckMessage = InternetTransportFailure.blocked(.deviceCredentialRejected).notice
         callSession.updateInternetConfiguration(nil, preservingCall: true)
-        if var call = automaticInternetEnrollment.startedCall, isCurrentEnrollmentCall(call) {
+        if var call = automaticInternetEnrollment.startedCall, call.source != .backgroundTrial,
+           isCurrentEnrollmentCall(call) {
             call.replacesRejectedCredential = true
             call.needsAppleConfirmation = !hasAutomaticInternetEnrollmentProof
             automaticInternetEnrollment.startedCall = call
