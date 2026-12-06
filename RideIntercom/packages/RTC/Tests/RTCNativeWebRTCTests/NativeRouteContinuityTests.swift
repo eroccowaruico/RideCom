@@ -4,6 +4,69 @@ import RTCTestSupport
 @testable import RTC
 
 @Suite(.serialized) struct NativeRouteContinuityTests {
+    @Test(.timeLimit(.minutes(1)))
+    func delayedInternetSubscriptionCompletesTheCurrentCall() async throws {
+        let pair = NativeContinuityPair(delaysInternetSubscription: true)
+        let tasks = pair.recordEvents()
+        defer { tasks.forEach { $0.cancel() } }
+        let credential = RTCCredential.derived(groupID: UUID().uuidString, secret: "native-route-fixture")
+        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
+        await pair.startCalls(credential: credential, deadline: deadline)
+        do {
+            try await verifyDelayedSubscription(pair: pair, credential: credential, deadline: deadline)
+        } catch {
+            for manager in pair.managers { await manager.stopConnection() }
+            await pair.server.stop()
+            throw error
+        }
+        for manager in pair.managers { await manager.stopConnection() }
+        await pair.server.stop()
+    }
+
+    private func verifyDelayedSubscription(
+        pair: NativeContinuityPair, credential: RTCCredential, deadline: ContinuousClock.Instant
+    ) async throws {
+        let receiver = pair.managers[0], sender = pair.managers[1]
+        let aRecord = pair.records[0], bRecord = pair.records[1]
+        let generations = (await receiver.generation, await sender.generation)
+        try await requireContinuity("Only B authenticates while A's subscription is delayed") {
+            let members = await bRecord.authenticatedMembers
+            let knownPeers = await aRecord.internetPeers
+            return knownPeers == [pair.ids[1]] && members.map(\.peer.id) == [pair.ids[0]]
+        }
+        let firstMembership = try #require(await bRecord.authenticatedMembers.first?.membershipID)
+        #expect(await aRecord.authenticatedMembers.isEmpty)
+        await pair.server.releaseSubscription(for: pair.ids[0])
+
+        try await requireContinuity("Current presence authenticates B once A can receive it") {
+            await aRecord.authenticatedMembers.contains { $0.peer.id == pair.ids[1] && $0.membershipID != nil }
+        }
+        let control = ApplicationDataMessage(namespace: "control-proof", payload: Data([2]))
+        var oldCall = GroupRelay(request: .init(
+            sessionID: "previous-call", localPeer: .init(id: pair.ids[1], displayName: "Rider"), credential: credential
+        ))
+        let oldTraffic = try oldCall.make(.application(control), now: ProcessInfo.processInfo.systemUptime)
+        let oldSend = await pair.internet[1].sendApplicationData(
+            .init(namespace: GroupRelay.namespace, payload: oldTraffic))
+        try #require(oldSend.transportAccepted == true)
+        await receiver.sendApplicationData(control)
+        await sender.sendApplicationData(control)
+        try await requireContinuity("Both sides receive current reliable control over native SCTP") {
+            let onA = await aRecord.applications, onB = await bRecord.applications
+            return onA.contains(.init(peerID: pair.ids[1], message: control))
+                && onB.contains(.init(peerID: pair.ids[0], message: control))
+        }
+        #expect(await aRecord.applications.filter { $0.message == control }.count == 1)
+        #expect(await bRecord.authenticatedMembers.first?.membershipID == firstMembership)
+        #expect(await receiver.generation == generations.0)
+        #expect(await sender.generation == generations.1)
+        for index in pair.managers.indices {
+            #expect(await pair.managers[index].request?.sessionID == "continuity")
+            #expect(await pair.managers[index].relay?.continuationDeadline == deadline)
+            #expect(await pair.internet[index].starts == 1)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
     func nativeQUICControlSurvivesMediaBlackholesAndWebRTCRecovers(bothDirections: Bool, blockedAtStart: Bool)
         async throws {
