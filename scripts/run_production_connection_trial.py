@@ -30,6 +30,8 @@ MAC_RESULTS = frozenset(b'''
         b'timeout', b'no_response', b'unexpected_response',
     )
 )
+PHONE_STATUS_RESULTS = frozenset(b'idle internet-connected nearby-connected waiting rejected failed unavailable'.split())
+PHONE_STATUS_WINDOW = 18
 MAC_DEBUG_SIGNATURE = (
     f'identifier "{APP_ID}" and anchor apple generic and certificate leaf[subject.OU] = "UAY8FH5FF8" '
     'and certificate leaf[field.1.2.840.113635.100.6.1.2] exists'
@@ -40,36 +42,51 @@ MAC_OPTIONS = (
 )
 
 
-def observe_connection(mac: subprocess.Popen[bytes], phone: Callable[[str], bytes]) -> None:
-    output = mac.stdout
-    assert output is not None
-    with selectors.DefaultSelector() as reader:
-        reader.register(output, selectors.EVENT_READ)
-        result = read_result(output, reader, 45, prefix=MAC_PREFIX, results=MAC_RESULTS)
-    print(f'mac:{result.decode("ascii")}', flush=True)
-    if result != b'transportConnected':
-        raise TrialError('Mac did not connect to production')
-    for _ in range(6):
-        if phone('status') == b'internet-connected':
-            print('iphone:internet-connected', flush=True)
-            return
-        time.sleep(3)
-    raise TrialError('iPhone did not connect to production')
+def observe_phone_status(phone: Callable[[str, float], bytes]) -> bytes:
+    deadline = time.monotonic() + PHONE_STATUS_WINDOW
+    status = b'status-unobserved'
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            status = phone('status', min(10, remaining))
+        except (OSError, TrialError):
+            return b'status-unobserved'
+        if status not in PHONE_STATUS_RESULTS:
+            return b'status-unobserved'
+        if status not in {b'waiting', b'nearby-connected'}:
+            break
+        if (remaining := deadline - time.monotonic()) > 0:
+            time.sleep(min(3, remaining))
+    return status
 
 
-def stop_mac(mac: subprocess.Popen[bytes], connected: bool) -> None:
+def observe_connection(mac: subprocess.Popen[bytes], phone: Callable[[str, float], bytes]) -> tuple[bytes, bytes]:
     output = mac.stdout
     assert output is not None
     try:
-        if connected:
-            with selectors.DefaultSelector() as reader:
-                reader.register(output, selectors.EVENT_READ)
-                try:
+        with selectors.DefaultSelector() as reader:
+            reader.register(output, selectors.EVENT_READ)
+            mac_result = read_result(output, reader, 45, prefix=MAC_PREFIX, results=MAC_RESULTS)
+    except (OSError, TrialError):
+        mac_result = b'networkResultUnobserved'
+    print(f'mac:{mac_result.decode("ascii")}', flush=True)
+    phone_result = observe_phone_status(phone)
+    print(f'iphone:{phone_result.decode("ascii")}', flush=True)
+    return mac_result, phone_result
+
+
+def stop_mac(mac: subprocess.Popen[bytes], wait_for_end: bool) -> None:
+    output = mac.stdout
+    assert output is not None
+    try:
+        if wait_for_end:
+            try:
+                with selectors.DefaultSelector() as reader:
+                    reader.register(output, selectors.EVENT_READ)
                     read_result(output, reader, 95, prefix=MAC_PREFIX, results=frozenset({b'ended'}))
-                except TrialError:
-                    print('mac:call-end-unobserved', flush=True)
-                else:
-                    print('mac:ended', flush=True)
+            except (OSError, TrialError):
+                print('mac:call-end-unobserved', flush=True)
+            else:
+                print('mac:ended', flush=True)
     finally:
         if mac.poll() is None:
             mac.terminate()
@@ -87,10 +104,10 @@ def check_iphone(send: Callable[[bytes, float], bytes]) -> None:
     if send(encode_request({'operation': 'action', 'action': 'checkService'}), 20) != b'authorized':
         raise TrialError('iPhone production authorization did not pass')
     print('iphone:authorized', flush=True)
-    if send(encode_request({'operation': 'action', 'action': 'readRoutes'}), 10) not in {
-        b'internetOnly', b'allRoutes',
-    }:
+    routes = send(encode_request({'operation': 'action', 'action': 'readRoutes'}), 10)
+    if routes not in {b'internetOnly', b'allRoutes'}:
         raise TrialError('Internet is disabled on the iPhone')
+    print(f'iphone:routes-{routes.decode("ascii")}', flush=True)
 
 
 def cleanup_iphone(phone: Callable[[str], bytes], started: bool) -> None:
@@ -129,13 +146,13 @@ def run(mac_app: Path, device: str, build: str, restart: bool) -> None:
         group = uuid4()
         print(f'trial:{group}', flush=True)
 
-        def phone(action: str) -> bytes:
+        def phone(action: str, timeout: float = 10) -> bytes:
             request = {'operation': 'action', 'action': action, 'groupID': str(group)}
-            return send(encode_request(request), 10)
+            return send(encode_request(request), timeout)
 
         invitation_attempted, start_attempted = False, False
         mac = None
-        connected = False
+        wait_for_mac_end = False
         try:
             prepare(executable, group, Path(folder))
             print('mac:invitation-prepared', flush=True)
@@ -152,13 +169,17 @@ def run(mac_app: Path, device: str, build: str, restart: bool) -> None:
                 [executable, '--ridecom-join-production-trial', str(group)],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             )
-            observe_connection(mac, phone)
-            connected = True
+            wait_for_mac_end = True
+            mac_result, phone_result = observe_connection(mac, phone)
+            wait_for_mac_end = mac_result != b'refused'
+            if (mac_result, phone_result) != (b'transportConnected', b'internet-connected'):
+                raise TrialError('Production transport did not connect on both devices')
+            print('result:both-transports-connected', flush=True)
         finally:
             if invitation_attempted:
                 cleanup_iphone(phone, start_attempted)
             if mac is not None:
-                stop_mac(mac, connected)
+                stop_mac(mac, wait_for_mac_end)
             try:
                 result = subprocess.run(
                     [executable, '--ridecom-cleanup-production-trial', str(group)],
