@@ -1396,3 +1396,15 @@ Build 3647の実機で実行した旧XCTestによる資格照会は中止し、�
 2026-12-06。iPhone SimulatorのSwift Testingで、招待を作るIntentの返したファイルを、招待を開くIntentへ渡した。本番相当とPreview相当の2条件で、同じ環境の別アカウントはグループを保存した。環境を取り違えた端末と同一アカウントの別端末では受取を拒否した。準備と受取の後も通話を開始しなかった。署名は試験用の環境で発行した。対象の10テストが合格し、この試験は2条件とも成功した。次回用Buildは3664。
 
 iOS Build 3662の標準Archiveを、既存のXcode書き出し設定で配布署名付きIPAにした。Appの署名、本番APNs、3種類の試験用App Intentsの登録を確認した。接続中のiPhone 12 miniにあったRideComはBuild 3647。TestFlightの配布と、実機のショートカットからの実行は未確認。控えは `.validation/testflight-invitation-intents/`。
+
+### 接続済みiPhoneの試験操作をMacから始める
+
+2026-12-06。iPhone 12 miniにTestFlight Build 3662が入り、ロック中もアプリが起動済みであることをXcodeの端末情報で確認した。このビルドに含まれるのはショートカットからの試験操作まで。
+
+新しいBuild 3667では、接続済みiPhoneのXcodeコンソールから同じ通話・招待処理を呼べる。試験配布とサインインを確認してから受け付ける。端末の保護データが利用できない間の操作は、試験通話の状態確認、ミュート、終了に限る。Mac側の試験では、資格照会と架空の招待ファイルの送受信、公開範囲が広い招待ファイルの拒否を確認した。iPhone SimulatorのSwift Testing 10件が合格した。操作を拒否したときのグループ未作成と招待未保存も確認した。[Macから実行する手順](../../development/自動検証.md#macから接続済みのiphoneで試験する)
+
+Build 3667をXcode標準の保存先へ直接Archiveし、署名とdSYM、コンソールの起動引数、3件のApp Intents登録を確認した。次回用Buildは3668。Archiveの控えと試験結果は `.validation/testflight-console/`。Build 3667の実機について、開発端末用コンソールとの送受信、ロック後の通話、双方向の音声と本番通知は未確認。
+
+```text
+~/Library/Developer/Xcode/Archives/2026-12-06/RideIntercom 2026-12-06, 11.20.xcarchive
+```

@@ -60,6 +60,9 @@ struct RideIntercomApp: App {
         #endif
         AppDependencyManager.shared.add(dependency: owner)
         AppDependencyManager.shared.add(dependency: owner as any CallSurfaceActions)
+        #if os(iOS)
+        TestCallConsole.startIfRequested(in: owner)
+        #endif
         AppLoggers.app.info(
             "app.lifecycle.started",
             metadata: .event("app.lifecycle.started", [

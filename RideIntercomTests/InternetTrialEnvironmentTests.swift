@@ -23,6 +23,10 @@ struct InternetTrialEnvironmentTests {
             _ = try await owner.runTestCallAction(.removeGroup, groupID: ordinary.id.uuidString, partnerID: nil)
         }
         let id = UUID().uuidString
+        await #expect(throws: CallIntentError.self) {
+            _ = try await owner.runTestCallAction(.prepareGroup, groupID: id, partnerID: nil, authorize: { false })
+        }
+        #expect(!preview.regularGroups.contains { $0.id.uuidString == id })
         #expect(try await owner.runTestCallAction(.prepareGroup, groupID: id, partnerID: nil) == "prepared")
         #expect(try await owner.runTestCallAction(.status, groupID: id, partnerID: nil) == "idle")
         await #expect(throws: CallIntentError.self) {
@@ -82,8 +86,13 @@ struct InternetTrialEnvironmentTests {
             #expect(blocked.groups.isEmpty)
             #expect(blocked.activeGroupID == nil)
         }
+        let recipientOwner = testOwner(for: recipient)
+        await #expect(throws: CallIntentError.self) {
+            _ = try await recipientOwner.openTestInvitation(file.data, authorize: { false })
+        }
+        #expect(recipient.groups.isEmpty)
         let open = OpenRideComTestInvitationIntent()
-        open.owner = testOwner(for: recipient)
+        open.owner = recipientOwner
         open.invitation = file
         #expect(try await open.perform().value == "saved")
         #expect(recipient.regularGroups.map(\.id) == [id])

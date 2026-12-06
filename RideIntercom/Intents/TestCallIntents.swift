@@ -77,22 +77,7 @@ struct OpenRideComTestInvitationIntent: AppIntent {
     @AppDependency var owner: AppCallOwner
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let model = try await owner.verifiedTrialModel()
-        let data = invitation.data
-        guard data.count <= 8192, let value = String(data: data, encoding: .utf8), let url = URL(string: value),
-              let token = try? GroupInviteTokenCodec.decodeJoinURL(url),
-              token.groupName == TestCallGroup.name(token.groupID),
-              let local = model.localAccountPrincipal, let trust = try? model.internetSettingsStore.identityTrust(),
-              let proof = token.identityProof,
-              let sender = try? proof.certificate?.verify(origin: trust.origin, trustedIssuerKey: trust.issuerKey),
-              sender.userID != local.userID, sender.memberID == token.inviterMemberID,
-              sender.deviceKey == proof.publicKey,
-              !model.groups.contains(where: { $0.id == token.groupID })
-                  || TestCallGroup.exists(token.groupID, in: model) else {
-            throw TestCallGroup.unavailable
-        }
-        do { try model.acceptInviteURL(url, connectIfIdle: false) } catch { throw TestCallGroup.unavailable }
-        return .result(value: TestCallGroup.exists(token.groupID, in: model) ? "saved" : "waiting")
+        .result(value: try await owner.openTestInvitation(invitation.data))
     }
 }
 
@@ -114,10 +99,31 @@ struct OpenRideComTestInvitationIntent: AppIntent {
 }
 
 extension AppCallOwner {
+    func openTestInvitation(_ data: Data, authorize: () -> Bool = { true }) async throws -> String {
+        let model = try await verifiedTrialModel()
+        guard authorize(), data.count <= 8192,
+              let value = String(data: data, encoding: .utf8), let url = URL(string: value),
+              let token = try? GroupInviteTokenCodec.decodeJoinURL(url),
+              token.groupName == TestCallGroup.name(token.groupID),
+              let local = model.localAccountPrincipal, let trust = try? model.internetSettingsStore.identityTrust(),
+              let proof = token.identityProof,
+              let sender = try? proof.certificate?.verify(origin: trust.origin, trustedIssuerKey: trust.issuerKey),
+              sender.userID != local.userID, sender.memberID == token.inviterMemberID,
+              sender.deviceKey == proof.publicKey,
+              !model.groups.contains(where: { $0.id == token.groupID })
+                  || TestCallGroup.exists(token.groupID, in: model) else {
+            throw TestCallGroup.unavailable
+        }
+        do { try model.acceptInviteURL(url, connectIfIdle: false) } catch { throw TestCallGroup.unavailable }
+        return TestCallGroup.exists(token.groupID, in: model) ? "saved" : "waiting"
+    }
+
     func runTestCallAction(
-        _ action: TestCallAction, groupID: String?, partnerID: String?, duration: Int? = nil
+        _ action: TestCallAction, groupID: String?, partnerID: String?, duration: Int? = nil,
+        authorize: () -> Bool = { true }
     ) async throws -> String {
         let model = try await verifiedTrialModel()
+        guard authorize() else { throw TestCallGroup.unavailable }
         switch action {
         case .production, .preview, .checkService, .readRoutes, .internetOnly, .nearbyOnly, .allRoutes:
             return try await runTestConnectionAction(action, model: model)
