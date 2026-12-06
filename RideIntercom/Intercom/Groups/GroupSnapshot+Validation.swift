@@ -112,12 +112,12 @@ extension GroupSnapshot {
     }
 
     private func validateGroupLinkReceipts() throws {
-        let regularGroupIDs = Set(groups.filter { $0.kind == .group }.map(\.id))
+        let groupIDs = Set(groups.map(\.id))
         guard version >= 16 || groupLinkReceipts.isEmpty,
               Set(groupLinkReceipts.map { [$0.groupID, $0.receiptID] }).count == groupLinkReceipts.count,
               groupLinkReceipts.allSatisfy({ record in
                   (record.expiresAt.map { $0.isFinite && $0 >= 0 } ?? record.retired)
-                      && (record.retired || regularGroupIDs.contains(record.groupID))
+                      && (record.retired || groupIDs.contains(record.groupID))
               }) else { throw IntercomGroupError.invalidStoredGroups }
     }
 

@@ -36,7 +36,7 @@ enum InviteRejection: String {
     var notice: String {
         switch self {
         case .expired: "This invitation has expired. Ask the sender for a new invitation."
-        case .retiredGroupLink: "This link was already used to join this group. Ask the sender for a new invitation."
+        case .retiredGroupLink: "This invitation has already been used. Ask the sender for a new invitation."
         case .unsupportedVersion:
             "This invitation uses a different app version. Update RideCom and ask for a new invitation."
         case .unverified: "This invitation could not be verified. Ask the sender for a new invitation."

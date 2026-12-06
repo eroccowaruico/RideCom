@@ -49,8 +49,8 @@ extension GroupRepository {
         if next.groups[index].excludesMember(accepted.inviter.memberID, principal: accepted.inviter.principal) {
             throw GroupStorageError.identityConflict
         }
-        if next.groups[index].kind == .group, let expiry = receipt.invitation?.expiresAt {
-            guard !next.hasRetiredGroupLink(receipt) else { throw GroupInviteTokenError.retiredGroupLink }
+        guard !next.hasRetiredGroupLink(receipt) else { throw GroupInviteTokenError.retiredGroupLink }
+        if let expiry = receipt.invitation?.expiresAt {
             if !next.groupLinkReceipts.contains(where: {
                 $0.groupID == receipt.groupID && $0.receiptID == receipt.id
             }) {

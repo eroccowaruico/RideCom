@@ -7112,6 +7112,17 @@
         }
       }
     },
+    "This invitation has already been used. Ask the sender for a new invitation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この招待は使用済みです。送信者に新しい招待を依頼してください。"
+          }
+        }
+      }
+    },
     "This link was already used to join this group. Ask the sender for a new invitation." : {
       "extractionState" : "manual",
       "localizations" : {

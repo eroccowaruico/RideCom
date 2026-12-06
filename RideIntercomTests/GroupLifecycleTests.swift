@@ -52,7 +52,7 @@ struct GroupLifecycleTests {
         #expect(viewModel.inviteStatusMessage == nil)
             #expect(
                 viewModel.groupErrorMessage
-                    == "This link was already used to join this group. Ask the sender for a new invitation.")
+                    == "This invitation has already been used. Ask the sender for a new invitation.")
 
         viewModel.disconnect()
         try viewModel.acceptInviteURL(link(secret: "fresh-key"), now: now)

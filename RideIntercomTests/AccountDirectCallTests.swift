@@ -6,6 +6,42 @@ import Testing
 
 @MainActor @Suite(.serialized)
 struct AccountDirectCallTests {
+    @Test func removingAContactRetiresAcceptedCallLinksBeforeReinviting() throws {
+        let fixture = AccountCallFixture(); defer { fixture.disconnect() }
+        let author = try fixture.peer("alice-phone", account: "a")
+        let recipient = try fixture.peer("bob-phone", account: "b")
+        let inviter = author.viewModel, invitee = recipient.viewModel
+        try fixture.introduce(recipient, to: author)
+        inviter.disconnect()
+        let user = try #require(inviter.savedRemoteUsers.first)
+        try #require(inviter.selectUser(user.id, connectIfIdle: false))
+        let callID = try #require(inviter.selectedGroup?.id)
+        let oldLinks = try (0..<2).map { _ in try #require(inviter.makeSelectedGroupInviteURL()) }
+        for link in oldLinks { try invitee.acceptInviteURL(link, connectIfIdle: false) }
+        let formerContact = try #require(invitee.savedRemoteUsers.first)
+        try #require(invitee.removeSavedUser(formerContact.id))
+        invitee.reloadSavedGroups()
+
+        for link in oldLinks {
+            #expect(throws: GroupInviteTokenError.retiredGroupLink) {
+                try invitee.acceptInviteURL(link, connectIfIdle: false)
+            }
+        }
+        #expect(invitee.savedRemoteUsers.isEmpty)
+        #expect(invitee.groups.allSatisfy { $0.kind != .direct })
+        #expect(try invitee.groupRepository.credential(for: callID) == nil)
+
+        let fresh = try #require(inviter.makeSelectedGroupInviteURL())
+        try invitee.acceptInviteURL(fresh, connectIfIdle: false)
+        let saved = try #require(invitee.savedRemoteUsers.first)
+        #expect(saved.id != formerContact.id)
+        #expect(invitee.groups.filter { $0.kind == .direct }.map(\.id) == [callID])
+        #expect(try invitee.groupRepository.credential(for: callID) == inviter.groupRepository.credential(for: callID))
+        #expect(throws: GroupInviteTokenError.retiredGroupLink) {
+            try invitee.acceptInviteURL(oldLinks[0], connectIfIdle: false)
+        }
+    }
+
     @Test func multipleDevicesResolveOneCallAndAccountAddressAcceptsAnotherDevice() throws {
         let fixture = AccountCallFixture(); defer { fixture.disconnect() }
         let firstPeer = try fixture.peer("alice-phone", account: "a")

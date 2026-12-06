@@ -43,8 +43,13 @@ final class GroupRepository {
             // Loading happens with no call running. Repair checkpoints left by older deletion paths
             // in the same commit as orphan cleanup, before reclaiming their keys.
             let beforeMaintenance = current
-            current.groups.removeAll { isOrphanedDirectGroup($0, users: current.users) }
-            current.discardIssuedOrdinaryGroupInvitations(now: Date().timeIntervalSince1970)
+            let orphans = current.groups.filter { isOrphanedDirectGroup($0, users: current.users) }
+            let orphanIDs = Set(orphans.map(\.id))
+            current.groups.removeAll { orphanIDs.contains($0.id) }
+            for orphan in orphans { current.retireGroupLinks(from: orphan) }
+            let now = Date().timeIntervalSince1970
+            current.discardExpiredRetiredGroupLinks(now: now)
+            current.discardIssuedOrdinaryGroupInvitations(now: now)
             reconcileInvitations(in: &current)
             if current != beforeMaintenance {
                 current.generation = UUID()
@@ -128,7 +133,7 @@ final class GroupRepository {
             let allCredentials = (credential.map { [$0] } ?? []) + additionalCredentials
             next.discardIssuedOrdinaryGroupInvitations(now: now, replacingKeys: Set(allCredentials.map(\.groupID)))
             let retainedGroupIDs = Set(next.groups.map(\.id))
-            for removed in previous.groups where removed.kind == .group && !retainedGroupIDs.contains(removed.id) {
+            for removed in previous.groups where !retainedGroupIDs.contains(removed.id) {
                 next.retireGroupLinks(from: removed)
             }
             next.discardExpiredRetiredGroupLinks(now: now)

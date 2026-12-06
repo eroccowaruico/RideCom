@@ -116,7 +116,7 @@ extension IntercomViewModel {
             signer: internetSettingsStore.invitationSigner(memberID: localMemberIdentity.memberID),
             displayName: localMemberIdentity.displayName, trust: try internetSettingsStore.identityTrust(),
             now: now)
-        guard kind != .group || !groupRepository.hasRetiredGroupLink(accepted) else {
+        guard !groupRepository.hasRetiredGroupLink(accepted) else {
             throw GroupInviteTokenError.retiredGroupLink
         }
         let previous: GroupAccessCredential?
