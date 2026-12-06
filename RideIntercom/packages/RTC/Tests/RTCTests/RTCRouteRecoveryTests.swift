@@ -51,6 +51,61 @@ func fallbackStartsWhileThePreferredRouteIsStillStarting(preferredKind: RouteKin
     #expect(!values.contains { if case .error(.connectionFailed) = $0 { true } else { false } })
 }
 
+@Test func fallbackStartsOnlyTheAlternateWhileThePreferredRetryIsPreparing() async throws {
+    let retryEntered = Mutex(false)
+    let (retryRelease, releaseRetry) = AsyncStream<Void>.makeStream()
+    let local = FakeRoute(kind: .multipeer, onRetryPrepare: { _ in
+        retryEntered.withLock { $0 = true }
+        for await _ in retryRelease { break }
+    })
+    let internetStarted = Mutex(false)
+    let internet = FakeRoute(kind: .webRTC, onStart: { internetStarted.withLock { $0 = true } })
+    let configuration = CallRouteConfiguration(
+        enabledRoutes: [.multipeer, .webRTC], preferredRoute: .multipeer, selectionMode: .automaticFallback
+    )
+    let manager = RouteManager(routes: [local, internet], configuration: configuration)
+    var request = makeRequest(configuration: configuration)
+    let continuationDeadline = ContinuousClock.now.advanced(by: .seconds(60))
+    request.continuationDeadline = continuationDeadline
+    await manager.prepare(request)
+    await manager.setLocalMute(true)
+    let generation = await manager.generation
+    await manager.startConnection()
+    await manager.scheduleRetry(for: .multipeer, minimumDelay: 0)
+    let retryAt = try #require(await manager.retries[.multipeer]?.deadline)
+    let retry = Task { await manager.retryDueRoutes(at: retryAt) }
+    defer { releaseRetry.finish(); retry.cancel() }
+    let retryDeadline = ContinuousClock.now.advanced(by: .seconds(1))
+    while !retryEntered.withLock({ $0 }), ContinuousClock.now < retryDeadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(retryEntered.withLock { $0 })
+
+    let fallbackDeadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while !internetStarted.withLock({ $0 }), ContinuousClock.now < fallbackDeadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(internetStarted.withLock { $0 })
+    #expect(await manager.started == [.webRTC])
+    #expect(local.startConnectionCount == 1)
+
+    releaseRetry.finish()
+    await retry.value
+    #expect(local.prepareCount == 2)
+    #expect(local.startConnectionCount == 2)
+    #expect(internet.prepareCount == 1)
+    #expect(internet.startConnectionCount == 1)
+    #expect(await manager.request?.sessionID == request.sessionID)
+    #expect(await manager.request?.continuationDeadline == continuationDeadline)
+    #expect(await manager.generation == generation)
+    #expect(await manager.localMute)
+    await manager.stopConnection()
+    await manager.startRemaining(generation: generation)
+    #expect(await manager.started.isEmpty)
+    #expect(local.startConnectionCount == 2)
+    #expect(internet.startConnectionCount == 1)
+}
+
 /// Waiting alone is not a lost connection: while a started route is still searching, a failed
 /// route that will retry leaves the call connecting. Reconnecting starts once nothing is attempting.
 @Test func aRouteStillSearchingKeepsTheCallConnectingWhileAnotherRetries() async throws {

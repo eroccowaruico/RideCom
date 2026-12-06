@@ -13,7 +13,9 @@ extension RouteManager {
 
     func startRemaining(generation token: UUID) async {
         guard generation == token, request != nil else { return }
-        for kind in configuration.enabledRoutes.sorted(by: { $0.rawValue < $1.rawValue }) {
+        // The preferred route owns its retries even while it is preparing again.
+        for kind in configuration.enabledRoutes.subtracting([configuration.preferredRoute])
+            .sorted(by: { $0.rawValue < $1.rawValue }) {
             await start(kind)
             guard generation == token else { return }
         }
