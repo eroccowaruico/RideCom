@@ -6,6 +6,30 @@ import Testing
 
 /// Real Bonjour discovery and real QUIC between transports in this process.
 struct LocalControlTransportTests {
+    @Test func onlyAWaitingDialCanUseOneDistinctEndpointForTheSamePeer() {
+        let credential = RTCCredential.derived(groupID: "local-dial-fixture", secret: "fixture")
+        let peer = PeerID(rawValue: "fixture-peer")
+        let identity = LocalControlLink.Authentication.dialing(credential, peer: peer, fingerprint: Data([1]))
+        let differentIdentity = LocalControlLink.Authentication.dialing(
+            credential, peer: peer, fingerprint: Data([2]))
+        let original = NWEndpoint.hostPort(host: .ipv4(.loopback), port: 40001)
+        let alternative = NWEndpoint.hostPort(host: .ipv4(.loopback), port: 40002)
+        var dial = LocalControlDialAttempt(endpoint: original, authentication: identity, usedAlternative: false)
+
+        #expect(!dial.canReplace(endpoint: alternative, authentication: identity))
+        dial.waitingForPath = true
+        #expect(!dial.canReplace(endpoint: original, authentication: identity))
+        #expect(!dial.canReplace(endpoint: alternative, authentication: differentIdentity))
+        let canReplace = dial.canReplace(endpoint: alternative, authentication: identity)
+        #expect(canReplace)
+        dial.waitingForPath = false
+        #expect(!dial.canReplace(endpoint: alternative, authentication: identity))
+
+        let replacement = LocalControlDialAttempt(
+            endpoint: alternative, authentication: identity, usedAlternative: true, waitingForPath: true)
+        #expect(!replacement.canReplace(endpoint: original, authentication: identity))
+    }
+
     private final class EndReference: @unchecked Sendable { weak var end: End? }
 
     private final class End: Sendable {

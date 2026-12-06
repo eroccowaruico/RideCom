@@ -14,6 +14,17 @@ enum LocalControlEvent: Equatable, Sendable {
     case handshakeRejected
 }
 
+struct LocalControlDialAttempt {
+    let endpoint: NWEndpoint
+    let authentication: LocalControlLink.Authentication
+    let usedAlternative: Bool
+    var waitingForPath = false
+
+    func canReplace(endpoint: NWEndpoint, authentication: LocalControlLink.Authentication) -> Bool {
+        waitingForPath && !usedAlternative && endpoint != self.endpoint && authentication == self.authentication
+    }
+}
+
 /// Browses for a shared group or for offers from known peers. A group member or a node making
 /// addressed offers advertises one QUIC listener with a new name and certificate for each start.
 final class LocalControlTransport: @unchecked Sendable {
@@ -32,6 +43,11 @@ final class LocalControlTransport: @unchecked Sendable {
         let authentication: LocalControlLink.Authentication
     }
 
+    private struct Dialed {
+        let link: LocalControlLink
+        var attempt: LocalControlDialAttempt
+    }
+
     private let localID: PeerID
     private let discovery: Discovery
     private let nonce: String
@@ -46,7 +62,7 @@ final class LocalControlTransport: @unchecked Sendable {
     private var listener: NWListener?
     private var browser: NWBrowser?
     private var groups: [ObjectIdentifier: NWConnectionGroup] = [:]
-    private var dialed: [String: LocalControlLink] = [:]
+    private var dialed: [String: Dialed] = [:]
     private var visible: [String: Destination] = [:]
     private var pending: [ObjectIdentifier: LocalControlLink] = [:]
     private var members: [PeerID: LocalControlLink] = [:]
@@ -204,15 +220,25 @@ final class LocalControlTransport: @unchecked Sendable {
     /// For mutual offers the smaller service name dials. For a one-way offer the recipient dials.
     private func dialVisible(token: UUID) {
         guard let identity else { return }
-        for (name, destination) in visible where dialed[name] == nil {
-            if case .addressed = discovery, pending.count >= 2 * Self.maximumPeers { return }
+        for (name, destination) in visible {
+            let previous = dialed[name]
+            if let previous, !previous.attempt.canReplace(
+                endpoint: destination.endpoint, authentication: destination.authentication) { continue }
+            if case .addressed = discovery, previous == nil, pending.count >= 2 * Self.maximumPeers { return }
+            if let previous {
+                pending[ObjectIdentifier(previous.link)] = nil
+                previous.link.close()
+            }
+            let attempt = LocalControlDialAttempt(
+                endpoint: destination.endpoint, authentication: destination.authentication,
+                usedAlternative: previous != nil)
             adopt(NWConnection(to: destination.endpoint, using: LocalControlTLS.parameters(identity: identity)),
-                  authentication: destination.authentication, dialedName: name, token: token)
+                  authentication: destination.authentication, dialedName: name, attempt: attempt, token: token)
         }
     }
 
     private func adopt(_ connection: NWConnection, authentication: LocalControlLink.Authentication,
-                       dialedName: String?, token: UUID) {
+                       dialedName: String?, attempt: LocalControlDialAttempt? = nil, token: UUID) {
         guard let identity else { connection.cancel(); return }
         if case .addressed = discovery, pending.count >= 2 * Self.maximumPeers { connection.cancel(); return }
         // The link reports on this queue; it is identified by itself, since a name is not an identity.
@@ -226,16 +252,25 @@ final class LocalControlTransport: @unchecked Sendable {
         }
         box.link = link
         pending[ObjectIdentifier(link)] = link
-        if let dialedName { dialed[dialedName] = link }
+        if let dialedName, let attempt { dialed[dialedName] = Dialed(link: link, attempt: attempt) }
         link.start()
     }
 
-    private func handle(
+    private final class LinkBox: @unchecked Sendable { weak var link: LocalControlLink? }
+}
+
+private extension LocalControlTransport {
+    func handle(
         _ event: LocalControlLink.Event, from link: LocalControlLink, dialedName: String?, token: UUID
     ) {
+        let currentDial = dialedName.flatMap { dialed[$0]?.link }
+        guard currentDial === link || pending[ObjectIdentifier(link)] != nil
+            || members.values.contains(where: { $0 === link })
+        else { return }
         switch event {
         case .authenticated(let peer, let nonce):
             pending[ObjectIdentifier(link)] = nil
+            if let dialedName { dialed[dialedName]?.attempt.waitingForPath = false }
             let previous = members[peer]
             guard previous != nil || members.count < Self.maximumPeers else { link.close(); return }
             // A member that returns on a new connection has restarted: the new connection replaces the old.
@@ -250,24 +285,36 @@ final class LocalControlTransport: @unchecked Sendable {
             onEvent(.message(data, peer))
         case .handshakeRejected:
             onEvent(.handshakeRejected)
+        case .waitingForPath(let waiting):
+            updatePathWait(waiting, for: link, dialedName: dialedName, token: token)
         case .closed:
-            pending[ObjectIdentifier(link)] = nil
-            if let dialedName, dialed[dialedName] === link {
-                dialed[dialedName] = nil
-                // Still advertised: the attempt failed or the connection dropped. Try again shortly.
-                queue.asyncAfter(deadline: .now() + Self.redialDelay) { [weak self] in
-                    guard let self, self.generation == token else { return }
-                    self.dialVisible(token: token)
-                }
-            }
-            guard let peer = members.first(where: { $0.value === link })?.key else { return }
-            members[peer] = nil
-            onEvent(.lost(peer))
-            onEvent(.members(Array(members.keys)))
-            onEvent(.state(members.isEmpty ? .disconnected : .authenticated))
+            retire(link, dialedName: dialedName, token: token)
         }
     }
 
-    private final class LinkBox: @unchecked Sendable { weak var link: LocalControlLink? }
+    func updatePathWait(_ waiting: Bool, for link: LocalControlLink, dialedName: String?, token: UUID) {
+        guard let dialedName, dialed[dialedName]?.link === link,
+              pending[ObjectIdentifier(link)] != nil else { return }
+        dialed[dialedName]?.attempt.waitingForPath = waiting
+        if waiting { dialVisible(token: token) }
+    }
+
+    func retire(_ link: LocalControlLink, dialedName: String?, token: UUID) {
+        pending[ObjectIdentifier(link)] = nil
+        if let dialedName, dialed[dialedName]?.link === link {
+            dialed[dialedName] = nil
+            // Still advertised: the attempt failed or the connection dropped. Try again shortly.
+            queue.asyncAfter(deadline: .now() + Self.redialDelay) { [weak self] in
+                guard let self, self.generation == token else { return }
+                self.dialVisible(token: token)
+            }
+        }
+        guard let peer = members.first(where: { $0.value === link })?.key else { return }
+        members[peer] = nil
+        onEvent(.lost(peer))
+        onEvent(.members(Array(members.keys)))
+        onEvent(.state(members.isEmpty ? .disconnected : .authenticated))
+    }
+
 }
 #endif

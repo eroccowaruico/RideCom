@@ -13,11 +13,12 @@ final class LocalControlLink: @unchecked Sendable {
         case authenticated(PeerID, nonce: String)
         case message(Data)
         case handshakeRejected
+        case waitingForPath(Bool)
         /// Sent once, whatever ended the link: the peer, the network, a refused handshake, `close()`.
         case closed
     }
 
-    enum Authentication: Sendable {
+    enum Authentication: Equatable, Sendable {
         case shared(RTCCredential)
         case dialing(RTCCredential, peer: PeerID, fingerprint: Data)
         case accepting([PeerID: RTCCredential])
@@ -46,6 +47,7 @@ final class LocalControlLink: @unchecked Sendable {
     private var isAuthenticated = false
     private var isClosed = false
     private var hasStarted = false
+    private var waitingForPath = false
 
     init(connection: NWConnection, identity: LocalControlIdentity, authentication: Authentication, localID: PeerID,
          nonce: String, queue: DispatchQueue, onEvent: @escaping @Sendable (Event) -> Void) {
@@ -60,7 +62,12 @@ final class LocalControlLink: @unchecked Sendable {
             connection.stateUpdateHandler = { [weak self] state in
                 guard let self else { return }
                 switch state {
-                case .ready: self.beginHandshake()
+                case .ready:
+                    self.reportPathWait(false)
+                    self.beginHandshake()
+                case .waiting:
+                    let denied = self.connection.currentPath?.unsatisfiedReason == .localNetworkDenied
+                    self.reportPathWait(!self.isAuthenticated && !denied)
                 case .failed, .cancelled: self.finish()
                 default: break
                 }
@@ -85,6 +92,12 @@ final class LocalControlLink: @unchecked Sendable {
     }
 
     func close() { queue.async { [self] in finish() } }
+
+    private func reportPathWait(_ waiting: Bool) {
+        guard waitingForPath != waiting else { return }
+        waitingForPath = waiting
+        onEvent(.waitingForPath(waiting))
+    }
 
     private func beginHandshake() {
         guard !isClosed, let fingerprint = Self.peerFingerprint(of: connection) else { finish(); return }
