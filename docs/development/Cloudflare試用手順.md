@@ -41,6 +41,8 @@ Baseの値は新しいプレビューへ引き継がれる。既存プレビュ�
 
 Cloudflareプラグインからは、その接続に許可された範囲で設定・メトリクスを確認できる。読取り成功はプレビューの作成権限を保証しない。試用を始めるときは[固定Previewの利用開始手順](#固定previewを作り直せる条件)に従う。手動で配置する場合も、再作成したブランチと同じコミットから固定Previewを指定して `npm --prefix server run preview -- --name preview` を実行する。
 
+本番SFUのApp IDは `wrangler.toml` の `vars` からGit連携のデプロイで反映する。App Secretは本番Workerに登録した実行時のSecretを通常のデプロイが引き継ぐ。デプロイ時に更新するには、対応する値を承認済みの保管先から渡す必要がある。読み取りAPIで確認できるのは登録の有無まで。2026-12-06 10:18 JSTの本番ではApp IDがリポジトリと一致し、SFUのSecretは登録済みだった。Workers Buildsの本番設定にはSFUのSecretを供給する変数がなかった。同じ設定の再デプロイでは実行時のSecretが引き継がれる。対応するSecretが配置に揃ったら、まずMacから単独で入室を確認する。[デプロイとSecretの扱い](https://developers.cloudflare.com/workers/configuration/secrets/#upload-secrets-alongside-code)・[SFU認証](https://developers.cloudflare.com/realtime/sfu/api/)
+
 ### Workers Buildsの設定を復元する
 
 Git連携の再構築に使う値は [server/cloudflare-builds.toml](../../server/cloudflare-builds.toml) に置く。自動ビルドはCloudflareに保存した設定を読む。`wrangler.toml` は配置時に読み、互換日付・ルート・実行時の変数を管理する。[Workers Buildsの設定](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
