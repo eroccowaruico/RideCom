@@ -14,9 +14,9 @@ App Layout（`interfaceModePicker`）は2つを並べた標準の`Picker(.segmen
 
 StandardのInternet接続では、設定済みの語と緑の印、または未設定の語を表示する。操作は「インターネット通話を設定」を置く。Advancedには端末資格の状態と設定の入口を表示する。両方の入口は同じApple接続シートを開く。
 
-iPhone・iPadでは、署名済みのApp TransactionでSandbox配布を確認する。確認できた場合だけ、AdvancedのInternet Connectionの先頭に「試験用接続先」を置く。選択肢は「本番」と「プレビュー」。起動時は本番を選び、変更はその起動中に有効。通話中と接続待ちは切り替えられない。マイク許可待ち、相手登録、端末登録、サービス照会、音声チェックの間も同様とする。
+iPhone・iPadでは、署名済みのApp TransactionでSandbox配布を確認する。確認できた場合だけ、AdvancedのInternet Connectionの先頭に「試験用接続先」（`internetTrialEnvironment`）を置く。選択肢は「本番」と「プレビュー」。起動時は本番を選び、変更はその起動中に有効。通話中と接続待ちは切り替えられない。マイク許可待ち、相手登録、端末登録、サービス照会、音声チェックの間も同様とする。
 
-プレビューの端末資格がなければ「インターネット通話を設定」を開く。同じApple Accountで本人確認する。プレビューではアカウント削除ボタンを無効にする。
+プレビューの端末資格がなければ「インターネット接続を設定」を開く。同じApple Accountで本人確認する。プレビューではアカウント削除ボタンを無効にする。
 
 
 Settings はアカウントのサインアウトと削除、通信経路、Audio Session、入出力、Audio Check、送信 codec、VAD、設定リセットを扱う。設定値の型、既定値、永続化は `docs/spec/App/Configuration/設定値一覧.md` を正とする。
